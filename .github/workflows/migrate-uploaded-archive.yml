@@ -1,0 +1,50 @@
+name: Migrate uploaded source archive
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  migrate:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout main
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 1
+
+      - name: Download and extract source archive
+        shell: bash
+        run: |
+          set -euo pipefail
+          archive="simul-subtitle-rebuild-gemini4-live-translation.zip"
+          curl -fL --retry 3 \
+            "https://raw.githubusercontent.com/jiashuai0224/LiveTrans/main/${archive}" \
+            -o "/tmp/${archive}"
+          mkdir -p /tmp/livetrans-source
+          unzip -q "/tmp/${archive}" -d /tmp/livetrans-source
+          roots=(/tmp/livetrans-source/*)
+          if [ "${#roots[@]}" -ne 1 ] || [ ! -d "${roots[0]}" ]; then
+            echo "Unexpected archive root layout"
+            find /tmp/livetrans-source -maxdepth 2 -print
+            exit 1
+          fi
+          cp -a "${roots[0]}"/. .
+          rm -f "${archive}"
+
+      - name: Commit migrated project to main
+        shell: bash
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          if git diff --cached --quiet; then
+            echo "No changes to commit."
+            exit 0
+          fi
+          git commit -m "Migrate Gemini 4 Live Translation source to LiveTrans"
+          git push origin HEAD:main
