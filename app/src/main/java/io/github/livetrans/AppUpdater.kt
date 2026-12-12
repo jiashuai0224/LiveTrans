@@ -57,7 +57,7 @@ internal data class UpdateRelease(
         .put("notes", notes).put("apkUrl", apkUrl).put("size", size).put("sha256", sha256).toString()
 
     companion object {
-        const val REPO = "https://github.com/KorenKrita/simul-subtitle"
+        const val REPO = "https://github.com/jiashuai0224/LiveTrans"
         const val LATEST = "$REPO/releases/latest/download/update.json"
         const val REMIND_INTERVAL = 24 * 60 * 60 * 1000L
         const val MAX_MANIFEST = 128 * 1024
@@ -93,7 +93,7 @@ internal data class UpdateRelease(
             require(code > 0 && name.matches(Regex("[0-9]+(?:\\.[0-9]+){1,3}")))
             require(size in 1..200_000_000 && hash.matches(Regex("[0-9a-f]{64}")))
             // A proxy-supplied manifest cannot point the downloader at an arbitrary site or file.
-            require(url == "$REPO/releases/download/v$name/simul-subtitle-v$name.apk")
+            require(url == "$REPO/releases/download/v$name/livetrans-v$name.apk")
             return UpdateRelease(code, name, j.getString("notes"), url, size, hash)
         }
 

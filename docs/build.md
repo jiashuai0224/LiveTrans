@@ -23,7 +23,7 @@
 ### 拉取依赖与构建
 
 ```bash
-git clone https://github.com/KorenKrita/livetrans
+git clone https://github.com/jiashuai0224/LiveTrans
 cd livetrans
 
 # 下载 sherpa-onnx AAR 到 app/libs，下载离线识别模型到 models/ 并复制进 app/src/main/assets/models
@@ -151,9 +151,9 @@ Windows 版仅构建 64 位（`x64`）绿色免安装压缩包。通过 GitHub A
 
 按以下顺序请求版本清单，以第一个合法响应为准（APK 下载同样使用清单内的具体版本地址，并按相同代理顺序回退）：
 
-1. `https://github.com/KorenKrita/livetrans/releases/latest/download/update.json`
-2. `https://gh-proxy.com/https://github.com/KorenKrita/livetrans/releases/latest/download/update.json`
-3. `https://gh.llkk.cc/https://github.com/KorenKrita/livetrans/releases/latest/download/update.json`
+1. `https://github.com/jiashuai0224/LiveTrans/releases/latest/download/update.json`
+2. `https://gh-proxy.com/https://github.com/jiashuai0224/LiveTrans/releases/latest/download/update.json`
+3. `https://gh.llkk.cc/https://github.com/jiashuai0224/LiveTrans/releases/latest/download/update.json`
 
 - **超时与体积限制**：连接超时 6 秒；读取停滞超时：清单 8 秒 / APK 10 秒；单次总超时：清单 15 秒 / APK 3 分钟；体积上限：清单 128 KiB / APK 200 MB。不携带认证头，拒绝 HTTPS 降级为 HTTP。
 
@@ -164,7 +164,7 @@ Windows 版仅构建 64 位（`x64`）绿色免安装压缩包。通过 GitHub A
   "versionCode": 4,
   "versionName": "0.4",
   "notes": "## 这次更新\n\n- 新版本可以在 App 里下载安装。",
-  "apkUrl": "https://github.com/KorenKrita/livetrans/releases/download/v0.4/livetrans-v0.4.apk",
+  "apkUrl": "https://github.com/jiashuai0224/LiveTrans/releases/download/v0.4/livetrans-v0.4.apk",
   "size": 12345678,
   "sha256": "替换为实际 APK 的 64 位小写 SHA-256"
 }
@@ -210,7 +210,7 @@ Windows 版仅构建 64 位（`x64`）绿色免安装压缩包。通过 GitHub A
    apk = folder / f"livetrans-v{version}.apk"
    manifest = dict(versionCode=code, versionName=version,
        notes=(folder / "notes.md").read_text(),
-       apkUrl=f"https://github.com/KorenKrita/livetrans/releases/download/v{version}/{apk.name}",
+       apkUrl=f"https://github.com/jiashuai0224/LiveTrans/releases/download/v{version}/{apk.name}",
        size=apk.stat().st_size, sha256=hashlib.sha256(apk.read_bytes()).hexdigest())
    (folder / "update.json").write_text(json.dumps(manifest, ensure_ascii=False, indent=2) + "\n")
    PY
@@ -223,10 +223,10 @@ Windows 版仅构建 64 位（`x64`）绿色免安装压缩包。通过 GitHub A
    cp "desktop/build/compose/binaries/main/dmg/LiveTrans-$VERSION-mac-arm64.dmg" build/release/
 
    # Windows：将版本号提交推送到 main 后，触发远端工作流并下载产物
-   gh workflow run windows.yml --repo KorenKrita/livetrans --ref main
-   gh run watch "$(gh run list --repo KorenKrita/livetrans --workflow windows.yml --limit 1 --json databaseId -q '.[0].databaseId')" --repo KorenKrita/livetrans --exit-status
-   gh run download "$(gh run list --repo KorenKrita/livetrans --workflow windows.yml --limit 1 --json databaseId -q '.[0].databaseId')" \
-     --repo KorenKrita/livetrans -n LiveTrans-windows-x64 --dir build/release/win
+   gh workflow run windows.yml --repo jiashuai0224/LiveTrans --ref main
+   gh run watch "$(gh run list --repo jiashuai0224/LiveTrans --workflow windows.yml --limit 1 --json databaseId -q '.[0].databaseId')" --repo jiashuai0224/LiveTrans --exit-status
+   gh run download "$(gh run list --repo jiashuai0224/LiveTrans --workflow windows.yml --limit 1 --json databaseId -q '.[0].databaseId')" \
+     --repo jiashuai0224/LiveTrans -n LiveTrans-windows-x64 --dir build/release/win
    (cd build/release/win && zip -qr "../LiveTrans-$VERSION-windows-x64.zip" LiveTrans)
    ```
 
@@ -235,7 +235,7 @@ Windows 版仅构建 64 位（`x64`）绿色免安装压缩包。通过 GitHub A
 
    ```bash
    git push origin main
-   gh release create "v$VERSION" --repo KorenKrita/livetrans --target "$(git rev-parse HEAD)" --latest \
+   gh release create "v$VERSION" --repo jiashuai0224/LiveTrans --target "$(git rev-parse HEAD)" --latest \
      --title "同传字幕 v$VERSION" --notes-file build/release/notes.md \
      "build/release/livetrans-v$VERSION.apk" build/release/update.json "build/release/LiveTrans-$VERSION-mac-arm64.dmg" \
      "build/release/LiveTrans-$VERSION-windows-x64.zip"
@@ -246,13 +246,13 @@ Windows 版仅构建 64 位（`x64`）绿色免安装压缩包。通过 GitHub A
 
    ```bash
    mkdir -p "build/release/readback-v$VERSION"
-   gh release download "v$VERSION" --repo KorenKrita/livetrans \
+   gh release download "v$VERSION" --repo jiashuai0224/LiveTrans \
      --pattern "livetrans-v$VERSION.apk" --dir "build/release/readback-v$VERSION"
    shasum -a 256 "build/release/livetrans-v$VERSION.apk" \
      "build/release/readback-v$VERSION/livetrans-v$VERSION.apk"
    for prefix in '' 'https://gh-proxy.com/' 'https://gh.llkk.cc/'; do
      curl -fL --connect-timeout 6 --max-time 30 -H 'Cache-Control: no-cache' \
-       "${prefix}https://github.com/KorenKrita/livetrans/releases/latest/download/update.json"
+       "${prefix}https://github.com/jiashuai0224/LiveTrans/releases/latest/download/update.json"
    done
    ```
 
