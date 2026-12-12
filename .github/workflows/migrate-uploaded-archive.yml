@@ -2,6 +2,9 @@ name: Migrate uploaded source archive
 
 on:
   workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/migrate-uploaded-archive.yml'
 
 permissions:
   contents: write
