@@ -4,11 +4,11 @@ plugins {
 }
 
 android {
-    namespace = "io.github.korenkrita.simulsub"
+    namespace = "io.github.livetrans"
     compileSdk = 35
 
     defaultConfig {
-        applicationId = "io.github.korenkrita.simulsub"
+        applicationId = "io.github.livetrans"
         minSdk = 29 // AudioPlaybackCapture
         targetSdk = 35
         versionCode = 29

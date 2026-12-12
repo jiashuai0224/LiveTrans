@@ -2,7 +2,7 @@
   <img src="docs/images/icon.svg" width="112" alt="同传字幕">
 </p>
 
-<h1 align="center">同传字幕（Simul Subtitle）</h1>
+<h1 align="center">同传字幕（LiveTrans）</h1>
 
 <p align="center">
   日语、英语视频与直播的实时同传悬浮字幕（Android / macOS / Windows）<br>

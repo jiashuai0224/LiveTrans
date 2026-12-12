@@ -55,7 +55,7 @@ export JAVA_HOME=<jdk17> ANDROID_HOME=~/Library/Android/sdk
 ### 三端打包位置
 
 - **Android**：`setup.sh` 将模型复制到 `app/src/main/assets/models/`（不纳入 Git），`.onnx` 在 APK 内配置为 `noCompress`，由 `sherpa-onnx` 直接从 `assets` 零拷贝读取。
-- **macOS**：`tools/mac-app/build.sh` 将 `models/asr` 与 `models/vad` 打入 `.app` 的资源目录；直接从源码仓库运行时读取 `./models`（可通过 `-Dsimulsub.models=<目录>` 覆盖）。
+- **macOS**：`tools/mac-app/build.sh` 将 `models/asr` 与 `models/vad` 打入 `.app` 的资源目录；直接从源码仓库运行时读取 `./models`（可通过 `-Dlivetrans.models=<目录>` 覆盖）。
 - **Windows**：`tools/win-app/build.sh` 使用 `sha256sum` 校验 `models/asr` 与 `models/vad` 后打入应用资源目录。
 
 ---
@@ -138,7 +138,7 @@ Windows 版仅构建 64 位（`x64`）绿色免安装压缩包。通过 GitHub A
 
 ### 包名与签名约束
 
-- **应用包名**：`io.github.korenkrita.simulsub`（从早期 `dev.krita.jpsub` 升级时会作为独立新应用安装）。
+- **应用包名**：`io.github.livetrans`（从早期 `dev.krita.jpsub` 升级时会作为独立新应用安装）。
 - **固定签名证书**：当前 Release 构建使用原签名机器上的 `~/.android/debug.keystore`，**严禁在其他机器上临时生成新的 debug key 发布**，否则存量用户无法覆盖升级，且应用内更新的同签名校验会拒绝安装。
   - 已发布版本（v0.3 起）的签名证书 SHA-256 指纹：
     `d75c33a978e0d78c3392ccefc7972abfbc75856fd9843a9d5e08762e2f94fdd8`

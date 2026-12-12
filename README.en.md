@@ -1,8 +1,8 @@
 <p align="center">
-  <img src="docs/images/icon.svg" width="112" alt="Simul Subtitle">
+  <img src="docs/images/icon.svg" width="112" alt="LiveTrans">
 </p>
 
-<h1 align="center">Simul Subtitle（同传字幕）</h1>
+<h1 align="center">LiveTrans（同传字幕）</h1>
 
 <p align="center">
   Real-time floating translated subtitles for Japanese and English videos &amp; livestreams on Android, macOS, and Windows.<br>
@@ -114,7 +114,7 @@ Pick a fast model whose reasoning/thinking mode can be disabled—otherwise thin
 
 ## Acknowledgements
 
-Simul Subtitle builds on these open-source projects:
+LiveTrans builds on these open-source projects:
 
 - **[ReazonSpeech](https://github.com/reazon-research/ReazonSpeech)**: Japanese and English speech recognition ([reazonspeech-k2-v2-ja-en](https://huggingface.co/csukuangfj/reazonspeech-k2-v2-ja-en) exported for sherpa-onnx).
 - **[sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx)**: On-device speech recognition and voice activity detection runtime ([Silero VAD](https://github.com/snakers4/silero-vad)).

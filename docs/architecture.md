@@ -37,7 +37,7 @@
 
 仓库分为三个 Gradle 模块：跨平台核心 `:core`、Android 客户端 `:app`、桌面客户端 `:desktop`（macOS 与 Windows 共用）。
 
-### 1. 跨平台核心（`core/src/main/java/io/github/korenkrita/simulsub/`）
+### 1. 跨平台核心（`core/src/main/java/io/github/livetrans/livetrans/`）
 
 不依赖 Android SDK，由手机端与桌面端直接共用：
 
@@ -52,7 +52,7 @@
 | `ServiceStatus.kt` | 运行时状态与错误提示定义 |
 | `SetupOrder.kt` | 首次启动与配置引导顺序判定 |
 
-### 2. Android 客户端（`app/src/main/java/io/github/korenkrita/simulsub/`）
+### 2. Android 客户端（`app/src/main/java/io/github/livetrans/livetrans/`）
 
 | 文件 | 职责 |
 |---|---|
