@@ -56,7 +56,7 @@ import java.net.URI
 import java.util.concurrent.TimeUnit
 
 private val prefs get() = Prefs.prefs
-private const val REPO = "https://github.com/KorenKrita/simul-subtitle"
+private const val REPO = "https://github.com/jiashuai0224/LiveTrans"
 
 private fun open(url: String) = runCatching { Desktop.getDesktop().browse(URI(url)) }
 private fun reveal(f: File) = runCatching {

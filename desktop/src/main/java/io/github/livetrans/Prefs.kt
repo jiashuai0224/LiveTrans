@@ -220,7 +220,7 @@ class Prefs internal constructor(private val file: File) : SessionPrefs {
 }
 
 /**
- * Secrets in the login keychain (service "SimulSub"), through /usr/bin/security. Values are written over its stdin
+ * Secrets in the LiveTrans login keychain; legacy SimulSub entries are copied on first read, through /usr/bin/security. Values are written over its stdin
  * (`security -i`), never on a command line other processes could read. Cached: [Prefs] reads keys on every setup.
  */
 object Keychain {
