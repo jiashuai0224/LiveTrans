@@ -60,7 +60,7 @@ class CompositePcmAudioSource(
     }
 
     companion object {
-        private const val TAG = "SimulSubAudioSource"
+        private const val TAG = "LiveTransAudioSource"
     }
 
     override fun close() {

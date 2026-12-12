@@ -63,7 +63,7 @@ class PlaybackAudioCapture(
             check(audioRecord.recordingState == AudioRecord.RECORDSTATE_RECORDING) {
                 "Playback AudioRecord did not enter recording state"
             }
-            reader = Thread({ captureLoop(audioRecord) }, "simulsub-playback-capture").apply {
+            reader = Thread({ captureLoop(audioRecord) }, "livetrans-playback-capture").apply {
                 isDaemon = true
                 start()
             }
@@ -176,7 +176,7 @@ class PlaybackAudioCapture(
     override fun close() = stop()
 
     companion object {
-        private const val TAG = "SimulSubPlayback"
+        private const val TAG = "LiveTransPlayback"
         const val SAMPLE_RATE = 16_000
         private const val BYTES_PER_SAMPLE = 2
         private const val FRAME_BYTES = 3_200

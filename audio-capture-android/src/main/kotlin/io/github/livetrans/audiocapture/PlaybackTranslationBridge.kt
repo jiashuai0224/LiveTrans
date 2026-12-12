@@ -65,6 +65,6 @@ class PlaybackTranslationBridge(
         sessions.close()
     }
     companion object {
-        private const val TAG = "SimulSubAudioBridge"
+        private const val TAG = "LiveTransAudioBridge"
     }
 }

@@ -1,5 +1,5 @@
 import com.k2fsa.sherpa.onnx.*
-import io.github.korenkrita.simulsub.*
+import io.github.livetrans.*
 import java.io.File
 import javax.sound.sampled.AudioSystem
 
@@ -26,7 +26,7 @@ fun main() {
     // -Dsource=<ja|en|auto> -Dtarget=<code>: languages as in the app (default ja -> zh)
     val source = (System.getProperty("source") ?: "ja").let { if (it == "auto") null else Lang.of(it) ?: error("source $it") }
     // -Dtarget=ko for a preset, -Dtarget=custom:粤语 for a typed language
-    val target = io.github.korenkrita.simulsub.Target.parse(System.getProperty("target") ?: "zh") ?: error("target")
+    val target = io.github.livetrans.Target.parse(System.getProperty("target") ?: "zh") ?: error("target")
     // translation: an OpenAI-compatible service, as in the app (BYOK_URL, BYOK_MODEL, BYOK_KEY); the switch that
     // turns thinking off is probed first, as the app does on a first use
     val url = ByokTranslator.chatUrl(System.getenv("BYOK_URL") ?: error("BYOK_URL")).let { it.second ?: error("BYOK_URL: ${it.first}") }

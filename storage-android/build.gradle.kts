@@ -3,7 +3,7 @@ plugins {
     id("org.jetbrains.kotlin.android")
 }
 android {
-    namespace = "io.github.korenkrita.simulsub.storage"
+    namespace = "io.github.livetrans.storage"
     compileSdk = 35
     defaultConfig { minSdk = 29 }
     compileOptions {

@@ -657,8 +657,8 @@ class ByokTranslator(
          * It names how many switches were tried, so a service none worked for is tried again once more are known.
          */
         val NONE_WORKED get() = "-${THINKING_OFF.size}"
-        /** Sent when the user set none: "SimulSub/<version>", set by each app at start. */
-        @Volatile var defaultUserAgent = "SimulSub"
+        /** Sent when the user set none: "LiveTrans/<version>", set by each app at start. */
+        @Volatile var defaultUserAgent = "LiveTrans"
 
         /** A failed call in words for the user (no response text: it may hold anything). */
         fun why(r: MtResult): String = when {

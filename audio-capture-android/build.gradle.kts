@@ -3,7 +3,7 @@ plugins {
     id("org.jetbrains.kotlin.android")
 }
 android {
-    namespace = "io.github.korenkrita.simulsub.audiocapture"
+    namespace = "io.github.livetrans.audiocapture"
     compileSdk = 35
     defaultConfig { minSdk = 29 }
     compileOptions {

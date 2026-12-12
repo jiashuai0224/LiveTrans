@@ -10,12 +10,20 @@ import java.util.Base64
 import java.util.concurrent.CopyOnWriteArrayList
 
 /**
- * Where the app keeps its settings and logs: ~/Library/Application Support/SimulSub, %APPDATA%\SimulSub on Windows
- * (or -Dlivetrans.data).
+ * LiveTrans settings folder. Existing desktop settings are moved to the new folder on first launch.
  */
+private val legacyDataDir: File = File(
+    if (isWindows) "${System.getenv("APPDATA") ?: System.getProperty("user.home")}\\SimulSub"
+    else "${System.getProperty("user.home")}/Library/Application Support/SimulSub"
+)
 val dataDir: File = File(System.getProperty("livetrans.data")
-    ?: if (isWindows) "${System.getenv("APPDATA") ?: System.getProperty("user.home")}\\SimulSub"
-    else "${System.getProperty("user.home")}/Library/Application Support/SimulSub").also { it.mkdirs() }
+    ?: if (isWindows) "${System.getenv("APPDATA") ?: System.getProperty("user.home")}\\LiveTrans"
+    else "${System.getProperty("user.home")}/Library/Application Support/LiveTrans").also {
+    if (System.getProperty("livetrans.data").isNullOrBlank() && !it.exists() && legacyDataDir.exists()) {
+        check(legacyDataDir.renameTo(it)) { "Unable to migrate previous settings folder to LiveTrans" }
+    }
+    it.mkdirs()
+}
 
 /**
  * The phone's settings with the same names and defaults, kept in settings.json; keys (Jev, BYOK) go to the macOS
@@ -217,17 +225,22 @@ class Prefs internal constructor(private val file: File) : SessionPrefs {
  */
 object Keychain {
     /** Tests point this at a service of their own, so they never touch the app's real secrets. */
-    internal var service: String = "SimulSub"
+    internal var service: String = "LiveTrans"
+    private const val LEGACY_SERVICE = "SimulSub"
     private val cache = HashMap<String, String?>()
+
+    private fun readFrom(serviceName: String, account: String): String? = runCatching {
+        val p = ProcessBuilder("/usr/bin/security", "find-generic-password", "-s", serviceName, "-a", account, "-w")
+            .redirectError(ProcessBuilder.Redirect.DISCARD).start()
+        val out = p.inputStream.readBytes().decodeToString().trimEnd('\n')
+        if (p.waitFor() == 0 && out.isNotEmpty()) out else null
+    }.getOrNull()
 
     @Synchronized fun get(account: String): String? = cache.getOrPut(account) {
         if (isWindows) return@getOrPut Dpapi.get(account)
-        runCatching {
-            val p = ProcessBuilder("/usr/bin/security", "find-generic-password", "-s", service, "-a", account, "-w")
-                .redirectError(ProcessBuilder.Redirect.DISCARD).start()
-            val out = p.inputStream.readBytes().decodeToString().trimEnd('\n')
-            if (p.waitFor() == 0 && out.isNotEmpty()) out else null
-        }.getOrNull()
+        readFrom(service, account) ?: if (service == "LiveTrans") {
+            readFrom(LEGACY_SERVICE, account)?.also { set(account, it) }
+        } else null
     }
 
     /** true when the keychain took it (deleting a key that is not there counts as done) */

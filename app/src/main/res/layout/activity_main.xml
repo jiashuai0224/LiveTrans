@@ -709,7 +709,7 @@
                         <TextView
                             style="@style/RowSub"
                             android:paddingHorizontal="14dp"
-                            android:text="https://github.com/KorenKrita/simul-subtitle"
+                            android:text="https://github.com/jiashuai0224/LiveTrans"
                             android:textIsSelectable="true" />
 
                         <TextView

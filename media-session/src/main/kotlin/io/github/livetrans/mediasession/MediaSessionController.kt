@@ -34,7 +34,7 @@ class MediaSessionController(
 ) : AutoCloseable {
     private val lock = Any()
     private val scheduler = Executors.newSingleThreadScheduledExecutor { runnable ->
-        Thread(runnable, "simulsub-media-reconnect").apply { isDaemon = true }
+        Thread(runnable, "livetrans-media-reconnect").apply { isDaemon = true }
     }
     private val pendingAudio = ArrayDeque<ByteArray>()
     private var epoch = 0L

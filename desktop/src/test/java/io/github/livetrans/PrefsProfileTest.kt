@@ -20,7 +20,7 @@ class PrefsProfileTest {
     private lateinit var prefs: Prefs
 
     @Before fun setUp() {
-        Keychain.service = "SimulSubTest"
+        Keychain.service = "LiveTransTest"
         file = File.createTempFile("livetrans-prefs", ".json").also { it.delete() }
         prefs = Prefs(file)
     }

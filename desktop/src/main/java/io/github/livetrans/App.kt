@@ -84,13 +84,13 @@ fun app() = application {
     var trayDark by remember { mutableStateOf(taskbarDark()) }
     if (isWindows) LaunchedEffect(Unit) { while (true) { delay(5_000); trayDark = taskbarDark() } }
 
-    Tray(icon = TrayIcon(running, trayDark), tooltip = "同传字幕", menu = {
+    Tray(icon = TrayIcon(running, trayDark), tooltip = "LiveTrans", menu = {
         if (running) {
             if (!CaptionService.endedState.value) Item(if (CaptionService.pausedState.value) "继续字幕" else "暂停字幕", onClick = { CaptionService.togglePause() })
             Item("停止字幕", onClick = { CaptionService.stop() })
         }
         else Item("开始字幕", onClick = { startError = startCaptions(); if (startError != null) mainOpen = true })
-        Item("打开同传字幕", onClick = { mainOpen = true })
+        Item("打开LiveTrans", onClick = { mainOpen = true })
         Separator()
         Item("退出", onClick = { CaptionService.stop(); exitApplication() })
     })
@@ -103,7 +103,7 @@ fun app() = application {
     if (mainOpen) {
         val state = rememberWindowState(size = DpSize(520.dp, 820.dp))
         // closing the window keeps the app (and its captions) in the menu bar
-        Window(onCloseRequest = { mainOpen = false }, state = state, title = "同传字幕", icon = painterResource("icon.png")) {
+        Window(onCloseRequest = { mainOpen = false }, state = state, title = "LiveTrans", icon = painterResource("icon.png")) {
             // the title bar is the system's: follow the page colour, not just macOS's own setting
             if (!isWindows) LaunchedEffect(dark) { window.rootPane.putClientProperty("apple.awt.windowAppearance", if (dark) "NSAppearanceNameDarkAqua" else "NSAppearanceNameAqua") }
             Themed(dark) {
@@ -155,7 +155,7 @@ private fun MainScreen(startError: String?, setStartError: (String?) -> Unit) {
     Column(Modifier.fillMaxSize()) {
         if (!settings) {
             Row(Modifier.fillMaxWidth().padding(start = 22.dp, end = 14.dp, top = 18.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text("同传字幕", fontSize = 22.sp, fontWeight = FontWeight.Bold)
+                Text("LiveTrans", fontSize = 22.sp, fontWeight = FontWeight.Bold)
                 Grow()
                 TextBtn("设置") { settings = true }
             }
@@ -203,7 +203,7 @@ private fun Home(startError: String?, setStartError: (String?) -> Unit, openTran
             running -> status(C.ok, "字幕正在显示", "回到你要看的视频或直播就行。\n点一下字幕，可以调大小、暂停或停止；关掉这个窗口字幕也会继续，${if (isWindows) "任务栏右下角" else "菜单栏"}的图标里可以停止。")
             !ready -> status(C.warn, "先填翻译用的 LLM API", "填好服务地址、模型 ID 和 API Key，点「测试连接」，就能开始。声音识别已经装在 App 里，不用下载。")
             startError != null -> status(C.err, "还不能开始", startError)
-            else -> status(C.brand, "可以开始了", "点下面的按钮开始。" + if (isWindows) "" else "第一次会问你是否允许同传字幕录制系统声音，请选「允许」。")
+            else -> status(C.brand, "可以开始了", "点下面的按钮开始。" + if (isWindows) "" else "第一次会问你是否允许LiveTrans录制系统声音，请选「允许」。")
         }
         // what is spoken → what the captions are in (a running session: from the next sentence)
         val sources = Lang.SOURCES
@@ -922,12 +922,12 @@ private fun AboutTab() {
             "2. 字幕浮在所有窗口上面：按住拖动可以换位置；点一下字幕，四个角会出现小箭头，拖它可以改大小。\n" +
             "3. 点一下字幕会出现工具栏：调字号、调背景、切换显示方式、开关原文和用时、锁定，或者停止。锁定后位置和大小都固定，点字幕不再出工具栏，只在右下角出一个解锁按钮，点它就解锁。\n" +
             "4. 字幕听的是${thisComputer}播放出来的所有声音，不用麦克风；同时有别的 App 在放声音时，它的声音也会出现在字幕里。\n" +
-            "5. 关掉这个窗口字幕也会继续，${if (isWindows) "任务栏右下角" else "菜单栏"}的同传字幕图标里可以开始、停止，或重新打开这个窗口。\n" +
+            "5. 关掉这个窗口字幕也会继续，${if (isWindows) "任务栏右下角" else "菜单栏"}的LiveTrans图标里可以开始、停止，或重新打开这个窗口。\n" +
             "6. 在「记录」里打开「记录每次使用」后，每次使用会留下一份文字记录（不含声音和 key），可以发给开发者帮助反馈问题。默认不记录。",
             fontSize = 14.sp, lineHeight = 22.sp, color = C.text)
     }
     Group("关于") {
-        Text("同传字幕  版本 $APP_VERSION", fontSize = 15.sp, modifier = Modifier.padding(vertical = 6.dp))
+        Text("LiveTrans  版本 $APP_VERSION", fontSize = 15.sp, modifier = Modifier.padding(vertical = 6.dp))
         Divider()
         SwitchRow("自动检查更新", null, prefs.autoUpdate) { prefs.autoUpdate = it }
         Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -1006,8 +1006,8 @@ private fun UpdateBox(r: Release) {
         Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Btn("打开下载页", primary = true) { open("$REPO/releases/tag/v${r.name}") }
         }
-        Hint(if (isWindows) "下载页里的 windows-x64.zip 是 Windows 版。先退出同传字幕，解压后用新的文件夹替换旧的即可，设置会保留。"
-            else "下载页里的 .dmg 是 Mac 版。打开后把同传字幕拖进「应用程序」替换旧版即可，设置会保留。")
+        Hint(if (isWindows) "下载页里的 windows-x64.zip 是 Windows 版。先退出LiveTrans，解压后用新的文件夹替换旧的即可，设置会保留。"
+            else "下载页里的 .dmg 是 Mac 版。打开后把LiveTrans拖进「应用程序」替换旧版即可，设置会保留。")
     }
 }
 
@@ -1017,7 +1017,7 @@ private fun ApplicationScope.AutoUpdateCheck() {
     LaunchedEffect(Unit) { if (prefs.autoUpdate && APP_VERSION_CODE > 0) { delay(3_000); checkNow(manual = false) } }
     val r = offered.value ?: return
     val dark = when (prefs.theme) { "light" -> false; "dark" -> true; else -> isSystemInDarkTheme() }
-    Window(onCloseRequest = { offered.value = null }, title = "同传字幕 有新版本", state = rememberWindowState(size = DpSize(440.dp, 360.dp))) {
+    Window(onCloseRequest = { offered.value = null }, title = "LiveTrans 有新版本", state = rememberWindowState(size = DpSize(440.dp, 360.dp))) {
         Themed(dark) {
             Column(Modifier.fillMaxSize().background(C.bg).padding(18.dp).verticalScroll(rememberScrollState())) {
                 UpdateBox(r)

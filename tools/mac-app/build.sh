@@ -34,19 +34,19 @@ cd "$ROOT"
 OUT=desktop/build/compose/binaries/main/dmg
 [ -d "$OUT" ] && trash "$OUT"
 VER="$(sed -nE 's/.*versionName = "([^"]+)".*/\1/p' app/build.gradle.kts)"
-./gradlew -q :desktop:createDistributable -Psimulsub.dist="$W"
+./gradlew -q :desktop:createDistributable -Plivetrans.dist="$W"
 # Finder's "Get Info" shows the release's version, not jpackage's 1.<versionCode>; re-sign (ad hoc) after the edit
-APP=desktop/build/compose/binaries/main/app/SimulSub.app
+APP=desktop/build/compose/binaries/main/app/LiveTrans.app
 /usr/libexec/PlistBuddy -c "Set :CFBundleShortVersionString $VER" "$APP/Contents/Info.plist"
 # Compose copies app resources without their mode: the helper must stay executable, or 开始字幕 cannot run it
 chmod 755 "$APP/Contents/app/resources/sysaudio"
 codesign --force --deep --sign - "$APP"
 [ -x "$APP/Contents/app/resources/sysaudio" ] || { echo "sysaudio is not executable in the app"; exit 1; }
 mkdir -p "$OUT"
-DMG="$OUT/SimulSub-$VER-mac-arm64.dmg"
+DMG="$OUT/LiveTrans-$VER-mac-arm64.dmg"
 # the usual layout: the app and a link to /Applications to drag it onto
 STAGE="$W/dmg"; [ -d "$STAGE" ] && trash "$STAGE"; mkdir -p "$STAGE"
 cp -R "$APP" "$STAGE/"; ln -s /Applications "$STAGE/Applications"
-hdiutil create -volname "同传字幕" -srcfolder "$STAGE" -fs HFS+ -format UDZO -ov "$DMG" >/dev/null
+hdiutil create -volname "LiveTrans" -srcfolder "$STAGE" -fs HFS+ -format UDZO -ov "$DMG" >/dev/null
 shasum -a 256 "$DMG"
 ls -la "$DMG"

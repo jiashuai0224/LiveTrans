@@ -36,7 +36,7 @@ class HookPcmSocketServer(
         receiver.start(listener)
         try {
             server = LocalServerSocket(socketName)
-            worker = Thread(::acceptLoop, "SimulSub-HookPcm").apply {
+            worker = Thread(::acceptLoop, "LiveTrans-HookPcm").apply {
                 isDaemon = true
                 start()
             }
@@ -86,7 +86,7 @@ class HookPcmSocketServer(
                         runCatching { accepted.close() }
                         Log.i(TAG, "TikTok PCM client disconnected activeClients=${clients.size}")
                     }
-                }, "SimulSub-HookPcmClient").apply {
+                }, "LiveTrans-HookPcmClient").apply {
                     isDaemon = true
                     start()
                 }
@@ -146,7 +146,7 @@ class HookPcmSocketServer(
     }
 
     companion object {
-        private const val TAG = "SimulSubHookPcm"
+        private const val TAG = "LiveTransHookPcm"
         const val SOCKET_NAME = "livetrans_hook_pcm_v1"
         const val FRAME_MAGIC = 0x53535043 // "SSPC"
         const val PROTOCOL_VERSION = 1

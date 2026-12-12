@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
-# Builds the Windows app (x64) as a portable zip: desktop/build/compose/binaries/main/SimulSub-<version>-windows-x64.zip
+# Builds the Windows app (x64) as a portable zip: desktop/build/compose/binaries/main/LiveTrans-<version>-windows-x64.zip
 #   tools/win-app/build.sh
 # Runs on Windows in Git Bash with a JDK 17 in JAVA_HOME and MSVC's cl.exe on PATH (a Developer prompt, or
-# .github/workflows/windows.yml). The zip holds a folder SimulSub/ with SimulSub.exe, a JRE, the native libraries, the
-# audio helper and the speech models (./models, see ./setup.sh); unzip it anywhere and run SimulSub.exe.
+# .github/workflows/windows.yml). The zip holds a folder LiveTrans/ with LiveTrans.exe, a JRE, the native libraries, the
+# audio helper and the speech models (./models, see ./setup.sh); unzip it anywhere and run LiveTrans.exe.
 set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"; ROOT="$HERE/../.."
 : "${JAVA_HOME:?set JAVA_HOME to a JDK 17}"
@@ -35,16 +35,16 @@ CL="$(command -v cl)" || { echo "cl.exe not on PATH: run from a Developer prompt
 # 4. the app folder, zipped under the name the user sees
 cd "$ROOT"
 VER="$(sed -nE 's/.*versionName = "([^"]+)".*/\1/p' app/build.gradle.kts)"
-./gradlew -q :desktop:createDistributable -Psimulsub.dist="$(cygpath -w "$W")"
-APP=desktop/build/compose/binaries/main/app/SimulSub
-[ -f "$APP/SimulSub.exe" ] && [ -f "$APP/app/resources/sysaudio.exe" ] && [ -f "$APP/app/resources/sherpa-onnx-jni.dll" ] \
+./gradlew -q :desktop:createDistributable -Plivetrans.dist="$(cygpath -w "$W")"
+APP=desktop/build/compose/binaries/main/app/LiveTrans
+[ -f "$APP/LiveTrans.exe" ] && [ -f "$APP/app/resources/sysaudio.exe" ] && [ -f "$APP/app/resources/sherpa-onnx-jni.dll" ] \
   || { echo "the app folder is missing a file"; exit 1; }
 STAGE="$W/zip"; rm -rf "$STAGE"; mkdir -p "$STAGE"
 cp -R "$APP" "$STAGE/"
-ZIP="desktop/build/compose/binaries/main/SimulSub-$VER-windows-x64.zip"
+ZIP="desktop/build/compose/binaries/main/LiveTrans-$VER-windows-x64.zip"
 rm -f "$ZIP"
 # Windows' own bsdtar: entries with "/" (Windows PowerShell's Compress-Archive writes "\", which other unzippers keep
 # in the file name)
-(cd "$STAGE" && /c/Windows/System32/tar.exe -a -c -f "$(cygpath -w "$ROOT/$ZIP")" SimulSub)
+(cd "$STAGE" && /c/Windows/System32/tar.exe -a -c -f "$(cygpath -w "$ROOT/$ZIP")" LiveTrans)
 sha256sum "$ZIP"
 ls -la "$ZIP"
