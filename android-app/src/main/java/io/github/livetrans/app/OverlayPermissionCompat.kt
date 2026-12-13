@@ -9,29 +9,47 @@ import android.util.Log
 
 /**
  * Single source of truth for overlay permission checks.
- * Some MIUI builds report Settings.canDrawOverlays inconsistently while AppOps already grants it.
+ * This version records both Android permission APIs in the app-exportable diagnostic log.
  */
 object OverlayPermissionCompat {
     private const val TAG = "LiveTransOverlay"
 
     fun hasPermission(context: Context): Boolean {
+        val packageName = context.packageName
+        val uid = Process.myUid()
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) {
-            Log.i(TAG, "Overlay permission check: pre-M platform, allowed=true sdk=${Build.VERSION.SDK_INT}")
+            val message = "Overlay check package=$packageName uid=$uid sdk=${Build.VERSION.SDK_INT} preM=true result=true"
+            Log.i(TAG, message)
+            DiagnosticLogger.info(context, "OverlayPermission", message)
             return true
         }
+
         val settingsAllowed = runCatching { Settings.canDrawOverlays(context) }
-            .onFailure { Log.w(TAG, "Settings.canDrawOverlays threw", it) }
+            .onFailure {
+                Log.w(TAG, "Settings.canDrawOverlays threw", it)
+                DiagnosticLogger.warn(
+                    context,
+                    "OverlayPermission",
+                    "Settings.canDrawOverlays threw package=$packageName uid=$uid",
+                    it,
+                )
+            }
             .getOrDefault(false)
-        Log.i(TAG, "Overlay permission check package=${context.packageName} uid=${Process.myUid()} sdk=${Build.VERSION.SDK_INT} settingsCanDrawOverlays=$settingsAllowed")
-        if (settingsAllowed) return true
+
+        if (settingsAllowed) {
+            val message = "Overlay check package=$packageName uid=$uid sdk=${Build.VERSION.SDK_INT} settingsCanDrawOverlays=true appOp=not_queried result=true"
+            Log.i(TAG, message)
+            DiagnosticLogger.info(context, "OverlayPermission", message)
+            return true
+        }
+
         return try {
             val appOps = context.getSystemService(Context.APP_OPS_SERVICE) as AppOpsManager
             val mode = appOps.checkOpNoThrow(
                 AppOpsManager.OPSTR_SYSTEM_ALERT_WINDOW,
-                Process.myUid(),
-                context.packageName,
+                uid,
+                packageName,
             )
-            val allowed = mode == AppOpsManager.MODE_ALLOWED
             val modeName = when (mode) {
                 AppOpsManager.MODE_ALLOWED -> "allowed"
                 AppOpsManager.MODE_IGNORED -> "ignored"
@@ -39,10 +57,19 @@ object OverlayPermissionCompat {
                 AppOpsManager.MODE_DEFAULT -> "default"
                 else -> "unknown"
             }
-            Log.i(TAG, "Overlay AppOp result package=${context.packageName} uid=${Process.myUid()} op=SYSTEM_ALERT_WINDOW mode=$mode($modeName) allowed=$allowed")
+            val allowed = mode == AppOpsManager.MODE_ALLOWED
+            val message = "Overlay check package=$packageName uid=$uid sdk=${Build.VERSION.SDK_INT} settingsCanDrawOverlays=false appOpMode=$mode($modeName) appOpAllowed=$allowed result=$allowed"
+            Log.i(TAG, message)
+            DiagnosticLogger.info(context, "OverlayPermission", message)
             allowed
         } catch (error: Throwable) {
             Log.w(TAG, "Unable to verify overlay AppOp", error)
+            DiagnosticLogger.error(
+                context,
+                "OverlayPermission",
+                "AppOps check failed package=$packageName uid=$uid sdk=${Build.VERSION.SDK_INT}",
+                error,
+            )
             false
         }
     }
