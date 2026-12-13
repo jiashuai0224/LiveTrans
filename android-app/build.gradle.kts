@@ -1,3 +1,6 @@
+import java.io.File
+import java.net.URL
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
@@ -61,15 +64,15 @@ val downloadSileroVadModel by tasks.registering {
         val target = sileroModelAsset.get().asFile
         if (!target.exists() || target.length() != 1_250_932L) {
             target.parentFile.mkdirs()
-            val temporary = java.io.File(target.parentFile, target.name + ".download")
-            val url = java.net.URL(
+            val temporary = File(target.parentFile, target.name + ".download")
+            val url = URL(
                 "https://raw.githubusercontent.com/snakers4/silero-vad/446da2ad95fc90d67a3b12e12ea3f5410b9b3ec4/src/silero_vad/data/silero_vad_16k_op15.onnx"
             )
-            url.openConnection().apply {
-                connectTimeout = 20_000
-                readTimeout = 60_000
-                setRequestProperty("User-Agent", "LiveTrans-Android-Build")
-            }.getInputStream().use { input ->
+            val connection = url.openConnection()
+            connection.setConnectTimeout(20_000)
+            connection.setReadTimeout(60_000)
+            connection.setRequestProperty("User-Agent", "LiveTrans-Android-Build")
+            connection.getInputStream().use { input ->
                 temporary.outputStream().use { output -> input.copyTo(output) }
             }
             check(temporary.length() == 1_250_932L) {
