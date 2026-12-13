@@ -10,7 +10,7 @@ internal object GeminiLiveProtocol {
     fun setup(config: GeminiLiveConfig): String {
         val translation = JSONObject()
             .put("targetLanguageCode", config.targetLanguageCode)
-            .put("echoTargetLanguage", false)
+            .put("echoTargetLanguage", true)
         val generation = JSONObject()
             .put("responseModalities", org.json.JSONArray().put("AUDIO"))
             .put("translationConfig", translation)
