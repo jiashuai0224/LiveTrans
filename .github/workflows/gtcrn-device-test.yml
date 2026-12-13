@@ -1,6 +1,8 @@
 name: GTCRN Device Test Package
 
 on:
+  push:
+    branches: [feature/gtcrn-standalone-test-app]
   pull_request:
     branches: [main]
     paths:
