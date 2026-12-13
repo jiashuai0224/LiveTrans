@@ -123,6 +123,21 @@ class SubtitleCoordinator {
         return listOf(CoordinatorEffect.Render(snapshot()))
     }
 
+    /**
+     * Ends the active media scope and publishes an empty display snapshot.
+     * Durable repository rows are intentionally untouched; this only clears the live view.
+     */
+    @Synchronized
+    fun deactivate(token: SessionToken): List<CoordinatorEffect> {
+        if (activeToken != token) {
+            return listOf(CoordinatorEffect.Rejected(RejectReason.STALE_SESSION))
+        }
+        activeToken = null
+        live.clear()
+        committed.clear()
+        return listOf(CoordinatorEffect.Render(snapshot()))
+    }
+
     @Synchronized
     fun snapshot(): CoordinatorSnapshot = CoordinatorSnapshot(
         activeToken = activeToken,
