@@ -185,10 +185,25 @@ class SubtitleForegroundService : Service() {
                     SystemClock.elapsedRealtime() - lastHookAudioFrameAt <= AUTO_HOOK_IDLE_GAP_MS
                 val isTikTokMedia = mediaKey?.value?.startsWith("$TIKTOK_PACKAGE:") == true
                 when {
+                    isTikTokMedia && recentHookAudio -> {
+                        // When TikTok's AudioTrack Hook is actively delivering PCM, prefer that
+                        // stream over Android Playback Capture. Some TikTok playback paths expose
+                        // a MediaSession but do not allow Playback Capture to receive its audio.
+                        // The previous unconditional Android-source selection silently masked
+                        // the working Hook stream and left Gemini with no usable audio.
+                        compositeSource?.selectSource(AudioSourceKind.LSPOSED_HOOK)
+                        val currentKey = activeBridge.activeSession()?.mediaKey
+                        if (currentKey != mediaKey) {
+                            val token = activeBridge.beginMedia(mediaKey, GeminiLiveConfig(key), listener!!)
+                            DiagnosticLogger.info(this@SubtitleForegroundService, "MediaIdentity",
+                                "TikTok MediaSession detected with fresh Hook PCM; keeping LSPOSED_HOOK source and binding media identity key=${mediaKey.value} token=$token")
+                        } else {
+                            DiagnosticLogger.info(this@SubtitleForegroundService, "MediaIdentity",
+                                "TikTok MediaSession refreshed; retaining active Hook PCM session key=${mediaKey.value}")
+                        }
+                    }
                     isTikTokMedia -> {
-                        // Prefer Android Playback Capture for TikTok media sessions. The Hook
-                        // transport is optional and may be unavailable even while TikTok plays.
-                        // Selecting it unconditionally would gate off the working playback source.
+                        // No fresh Hook PCM is available: use Android Playback Capture as fallback.
                         compositeSource?.selectSource(AudioSourceKind.ANDROID_PLAYBACK)
                         Log.i(TAG, "TikTok media session detected; selecting Android playback PCM source: ${mediaKey.value}; hookTimestamp=${hookAudioSource?.latestCaptureTimestampMs()} playbackTimestamp=${compositeSource?.latestCaptureTimestampMs()}")
                         val token = activeBridge.beginMedia(mediaKey, GeminiLiveConfig(key), listener!!)
