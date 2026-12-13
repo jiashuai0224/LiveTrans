@@ -2,6 +2,7 @@ package io.github.livetrans.app
 
 import android.content.Context
 import android.util.Log
+import android.os.SystemClock
 import ai.onnxruntime.OnnxTensor
 import ai.onnxruntime.OrtEnvironment
 import ai.onnxruntime.OrtSession
@@ -37,6 +38,9 @@ internal class SileroVadObserver(
     private var chunker = SileroVadPcmChunker()
     private var speechActive = false
     @Volatile private var modelUnavailable = false
+    private var lastAcousticLogAtMs = 0L
+    private val acousticCounts = LongArray(2)
+    private val acousticSums = Array(2) { DoubleArray(5) }
 
     override fun onPcmFrame(frame: PcmAudioFrame) {
         if (closed.get() || modelUnavailable) return
@@ -49,6 +53,7 @@ internal class SileroVadObserver(
                         val probability = activeModel.probability(chunk)
                         val nextActive = if (speechActive) probability >= END_THRESHOLD
                             else probability >= START_THRESHOLD
+                        recordAcousticWindow(chunk, nextActive)
                         if (nextActive != speechActive) {
                             speechActive = nextActive
                             onActivityChanged(nextActive, probability, frame.captureTimestampMs)
@@ -69,12 +74,50 @@ internal class SileroVadObserver(
         }
     }
 
+    private fun recordAcousticWindow(chunk: FloatArray, vadActive: Boolean) {
+        val features = AudioAcousticFeatureExtractor.extract(chunk)
+        val bucket = if (vadActive) 1 else 0
+        acousticCounts[bucket]++
+        acousticSums[bucket][0] += features.rmsDb
+        acousticSums[bucket][1] += features.peak
+        acousticSums[bucket][2] += features.zeroCrossingRate
+        acousticSums[bucket][3] += features.spectralFlatness
+        acousticSums[bucket][4] += features.spectralCentroidHz
+
+        val now = SystemClock.elapsedRealtime()
+        if (lastAcousticLogAtMs == 0L) lastAcousticLogAtMs = now
+        if (now - lastAcousticLogAtMs < ACOUSTIC_LOG_INTERVAL_MS) return
+        val inactive = acousticSummary(0)
+        val active = acousticSummary(1)
+        Log.i(TAG, "AcousticDiagnostics intervalMs=" + (now - lastAcousticLogAtMs) +
+            " vadInactive=" + inactive + " vadActive=" + active +
+            " note=descriptive-only_no_music_classification_no_audio_filtering")
+        acousticCounts.fill(0L)
+        acousticSums.forEach { it.fill(0.0) }
+        lastAcousticLogAtMs = now
+    }
+
+    private fun acousticSummary(bucket: Int): String {
+        val count = acousticCounts[bucket]
+        if (count == 0L) return "n=0"
+        val sums = acousticSums[bucket]
+        return "n=" + count + String.format(
+            java.util.Locale.US,
+            ",rmsDb=%.1f,peak=%.3f,zcr=%.3f,flatness=%.4f,centroidHz=%.0f",
+            sums[0] / count, sums[1] / count, sums[2] / count,
+            sums[3] / count, sums[4] / count
+        )
+    }
+
     override fun onMediaSessionChanged() {
         if (closed.get()) return
         runCatching {
             executor.execute {
                 chunker.reset()
                 model?.reset()
+                acousticCounts.fill(0L)
+                acousticSums.forEach { it.fill(0.0) }
+                lastAcousticLogAtMs = 0L
                 if (speechActive) {
                     speechActive = false
                     onActivityChanged(false, 0f, 0L)
@@ -167,6 +210,7 @@ internal class SileroVadObserver(
         private const val TAG = "LiveTransSileroVAD"
         private const val START_THRESHOLD = 0.55f
         private const val END_THRESHOLD = 0.35f
+        private const val ACOUSTIC_LOG_INTERVAL_MS = 5_000L
     }
 }
 
