@@ -363,8 +363,20 @@ class SubtitleForegroundService : Service() {
         }
 
         override fun onEngineEvent(event: GeminiLiveEvent) {
-            DiagnosticLogger.info(this@SubtitleForegroundService, "GeminiEvent", "Engine event type=" + event.javaClass.simpleName)
-            applyEffects(pairer?.accept(event).orEmpty())
+            val payloadChars = when (event) {
+                is GeminiLiveEvent.InputTranscript -> event.text.length
+                is GeminiLiveEvent.OutputTranscript -> event.text.length
+                else -> 0
+            }
+            DiagnosticLogger.info(this@SubtitleForegroundService, "GeminiEvent",
+                "Engine event type=" + event.javaClass.simpleName +
+                    " payloadChars=" + payloadChars +
+                    " token=" + event.token.sessionId.value)
+            val effects = pairer?.accept(event).orEmpty()
+            DiagnosticLogger.info(this@SubtitleForegroundService, "SubtitlePipeline",
+                "Pairer result event=" + event.javaClass.simpleName +
+                    " effects=" + effects.joinToString(",") { it.javaClass.simpleName })
+            applyEffects(effects)
         }
 
         override fun onSessionStopped(previous: SessionToken?) {
@@ -383,10 +395,31 @@ class SubtitleForegroundService : Service() {
             when (effect) {
                 is CoordinatorEffect.Persist -> {
                     runCatching { repository.commit(effect.segment) }
-                        .onFailure { Log.e(TAG, "Unable to persist committed subtitle", it) }
+                        .onSuccess { outcome ->
+                            DiagnosticLogger.info(this, "SubtitleHistory",
+                                "Persisted segment id=" + effect.segment.id.value +
+                                    " sequence=" + effect.segment.sequence +
+                                    " revision=" + effect.segment.revision +
+                                    " outcome=" + outcome +
+                                    " sourceChars=" + effect.segment.sourceText.length +
+                                    " translationChars=" + effect.segment.translatedText.length)
+                        }
+                        .onFailure {
+                            Log.e(TAG, "Unable to persist committed subtitle", it)
+                            DiagnosticLogger.error(this, "SubtitleHistory", "Unable to persist committed subtitle", it)
+                        }
                 }
-                is CoordinatorEffect.Render -> overlay?.render(effect.snapshot)
-                is CoordinatorEffect.Rejected -> Log.w(TAG, "Subtitle event rejected: ${effect.reason}")
+                is CoordinatorEffect.Render -> {
+                    DiagnosticLogger.info(this, "SubtitlePipeline",
+                        "Render snapshot active=" + (effect.snapshot.activeToken != null) +
+                            " liveSegments=" + effect.snapshot.liveSegments.size +
+                            " committedSegments=" + effect.snapshot.committedSegments.size)
+                    overlay?.render(effect.snapshot)
+                }
+                is CoordinatorEffect.Rejected -> {
+                    Log.w(TAG, "Subtitle event rejected: ${effect.reason}")
+                    DiagnosticLogger.error(this, "SubtitlePipeline", "Coordinator rejected subtitle event reason=" + effect.reason)
+                }
             }
         }
     }
