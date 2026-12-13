@@ -54,26 +54,24 @@ jobs:
             echo "LIVETRANS_KEY_PASSWORD=$KEY_PASSWORD"
           } >> "$GITHUB_ENV"
 
-      - name: Build signed Release app and instrumentation APK
+      - name: Build standalone GTCRN test app
         run: |
           ./gradlew --no-daemon --build-cache --max-workers=2 \
-            :android-app:assembleRelease \
-            :android-app:assembleReleaseAndroidTest \
             :android-app:assembleGtcrnTestRelease
 
-      - name: Verify both installable APKs exist
+      - name: Verify standalone APK exists
         run: |
-          test -n "$(find android-app/build/outputs/apk/release -maxdepth 1 -name '*.apk' -print -quit)"
-          test -n "$(find android-app/build/outputs/apk/androidTest/release -maxdepth 1 -name '*.apk' -print -quit)"
-          find android-app/build/outputs/apk/release android-app/build/outputs/apk/androidTest/release -maxdepth 1 -name '*.apk' -exec ls -lh {} \;
+          APK_DIR="android-app/build/outputs/apk/gtcrnTest/release"
+          test -d "$APK_DIR"
+          APK="$(find "$APK_DIR" -maxdepth 1 -type f -name '*.apk' -print -quit)"
+          test -n "$APK"
+          ls -lh "$APK"
+          echo "Standalone APK: $APK" >> "$GITHUB_STEP_SUMMARY"
 
-      - name: Upload phone test package
+      - name: Upload standalone GTCRN test APK
         uses: actions/upload-artifact@v4
         with:
-          name: gtcrn-phone-test-package
-          path: |
-            android-app/build/outputs/apk/release/*.apk
-            android-app/build/outputs/apk/androidTest/release/*.apk
-            android-app/build/outputs/apk/gtcrnTest/release/*.apk
+          name: gtcrn-standalone-test-apk
+          path: android-app/build/outputs/apk/gtcrnTest/release/*.apk
           if-no-files-found: error
           retention-days: 7
