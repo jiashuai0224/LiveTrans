@@ -63,8 +63,9 @@ class SubtitleForegroundService : Service() {
             val hookAge = if (lastHookAudioFrameAt > 0L) SystemClock.elapsedRealtime() - lastHookAudioFrameAt else -1L
             DiagnosticLogger.info(this@SubtitleForegroundService, "AudioHealth",
                 "Heartbeat runtime=" + runtimeStarted + " sessionActive=" + (session != null) +
-                    " media=" + (session?.mediaKey?.value ?: "none") + " playbackTimestamp=" + playbackAt +
-                    " hookTimestamp=" + hookAt + " hookFrameAgeMs=" + hookAge)
+                    " media=" + (session?.mediaKey?.value ?: "none") + " hookMediaActive=" + hookMediaActive +
+                    " playbackTimestamp=" + playbackAt + " hookTimestamp=" + hookAt +
+                    " hookFrameAgeMs=" + hookAge + " selectedSource=" + (compositeSource?.selectedSourceKind()?.name ?: "unknown"))
             diagnosticHandler.postDelayed(this, 15_000L)
         }
     }
@@ -129,7 +130,7 @@ class SubtitleForegroundService : Service() {
         val hookReceiver = HookAudioCaptureAdapter()
         val hookSource: PcmAudioSource = runCatching {
             val tiktokUid = packageManager.getApplicationInfo(TIKTOK_PACKAGE, 0).uid
-            HookPcmSocketServer(tiktokUid, hookReceiver, onAudioFrame = ::onTikTokAudioFrame)
+            HookPcmSocketServer(tiktokUid, hookReceiver, onAudioFrame = ::onTikTokAudioFrame, onDiagnostic = { message -> DiagnosticLogger.info(this, "HookPCM", message) })
         }.onFailure { Log.w(TAG, "TikTok package unavailable; Hook PCM socket disabled", it) }
             .getOrDefault(hookReceiver)
         val source = CompositePcmAudioSource(PlaybackAudioCapture(mediaProjection) { message ->
@@ -277,7 +278,7 @@ class SubtitleForegroundService : Service() {
         val previous = lastHookAudioFrameAt
         lastHookAudioFrameAt = now
         if (previous == 0L || now - previous > AUTO_HOOK_IDLE_GAP_MS) {
-            DiagnosticLogger.info(this, "HookPCM", "TikTok Hook PCM frame received; timestamp=" + (hookAudioSource?.latestCaptureTimestampMs() ?: 0L))
+            DiagnosticLogger.info(this, "HookPCM", "TikTok Hook PCM first/new-epoch frame received; timestamp=" + (hookAudioSource?.latestCaptureTimestampMs() ?: 0L) + " runtimeStarted=" + runtimeStarted + " hookMediaActive=" + hookMediaActive)
         }
         if (hookMediaActive) return
         if (previous == 0L || now - previous > AUTO_HOOK_IDLE_GAP_MS) {
@@ -296,7 +297,8 @@ class SubtitleForegroundService : Service() {
         Log.i(TAG, "TikTok feed audio detected; starting automatic video session epoch=$hookAutoMediaEpoch hookTimestamp=${hookAudioSource?.latestCaptureTimestampMs()} playbackTimestamp=${compositeSource?.latestCaptureTimestampMs()}")
         compositeSource?.selectSource(AudioSourceKind.LSPOSED_HOOK)
         activeBridge.stopMedia(activeListener)
-        activeBridge.beginMedia(key, GeminiLiveConfig(apiKey ?: return), activeListener)
+        val token = activeBridge.beginMedia(key, GeminiLiveConfig(apiKey ?: return), activeListener)
+        DiagnosticLogger.info(this, "MediaIdentity", "Auto TikTok video session started key=" + key.value + " token=" + token + " source=LSPOSED_HOOK")
     }
 
     private fun handleHookMediaEvent(intent: Intent) {
