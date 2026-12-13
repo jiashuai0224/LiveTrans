@@ -16,10 +16,12 @@ android {
         minSdk = 29
         targetSdk = 35
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
-        // Keep local builds installable; CI builds get a monotonically increasing code.
+        // This experimental workflow has its own run counter. Keep its APK newer than
+        // the current mainline 2.1.73 installation (versionCode 112), while allowing
+        // subsequent mainline builds to continue their normal monotonically increasing codes.
         val ciRunNumber = System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 0
-        versionCode = 39 + ciRunNumber
-        versionName = "2.1.$ciRunNumber"
+        versionCode = 111 + ciRunNumber
+        versionName = "2.1.${ciRunNumber + 72}"
     }
     signingConfigs {
         create("release") {
