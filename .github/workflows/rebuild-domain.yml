@@ -19,7 +19,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     env:
-      HAS_RELEASE_SIGNING: ${{ secrets.LIVETRANS_KEYSTORE_BASE64 != '' && secrets.LIVETRANS_KEYSTORE_PASSWORD != '' && secrets.LIVETRANS_KEY_ALIAS != '' && secrets.LIVETRANS_KEY_PASSWORD != '' }}
+      HAS_RELEASE_SIGNING: ${{ secrets.KEYSTORE_BASE64 != '' && secrets.KEYSTORE_PASSWORD != '' && secrets.KEY_ALIAS != '' && secrets.KEY_PASSWORD != '' }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
@@ -48,10 +48,10 @@ jobs:
       - name: Prepare release signing key
         if: ${{ env.HAS_RELEASE_SIGNING == 'true' }}
         env:
-          KEYSTORE_BASE64: ${{ secrets.LIVETRANS_KEYSTORE_BASE64 }}
-          KEYSTORE_PASSWORD: ${{ secrets.LIVETRANS_KEYSTORE_PASSWORD }}
-          KEY_ALIAS: ${{ secrets.LIVETRANS_KEY_ALIAS }}
-          KEY_PASSWORD: ${{ secrets.LIVETRANS_KEY_PASSWORD }}
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: |
           echo "$KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/livetrans-release.jks"
           {
