@@ -14,6 +14,9 @@ interface VoiceActivityObserver : AutoCloseable {
     /** Return false only while a fresh, high-confidence music decision is active. */
     fun shouldDeliverToTranslation(): Boolean = true
 
+    /** Frame-aware decision hook for correlating gate decisions with captured PCM timestamps. */
+    fun shouldDeliverToTranslation(frame: PcmAudioFrame): Boolean = shouldDeliverToTranslation()
+
     /** Reset recurrent VAD and any media-scoped delivery policy when identity changes. */
     fun onMediaSessionChanged() {}
 
