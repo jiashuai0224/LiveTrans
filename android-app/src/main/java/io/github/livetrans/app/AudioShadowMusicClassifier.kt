@@ -23,7 +23,7 @@ internal data class ShadowAudioClassification(
 /**
  * A rolling shadow classifier. It intentionally prefers MIXED/UNCERTAIN over aggressive
  * speech-vs-music decisions because singing and speech over music overlap acoustically.
- * This class is observational only: callers must never use its output to suppress audio.
+ * It only emits labels; any delivery decision belongs to a separate conservative gate.
  */
 internal class AudioShadowMusicClassifier(
     private val profilesRequired: Int = 3,
