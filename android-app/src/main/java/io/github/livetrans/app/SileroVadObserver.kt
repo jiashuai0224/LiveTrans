@@ -107,6 +107,7 @@ internal class SileroVadObserver(
                 check(temporary.length() == EXPECTED_MODEL_BYTES) {
                     "Unexpected Silero model size: ${temporary.length()}"
                 }
+                if (modelFile.exists()) check(modelFile.delete()) { "Unable to replace stale Silero VAD model asset" }
                 check(temporary.renameTo(modelFile)) { "Unable to install Silero VAD model asset" }
             }
             val options = OrtSession.SessionOptions()
