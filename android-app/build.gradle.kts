@@ -11,6 +11,14 @@ android {
     compileSdk = 35
     // Build the device-test APK against the same signed Release app that will be installed.
     testBuildType = "release"
+    flavorDimensions += "edition"
+    productFlavors {
+        create("gtcrnTest") {
+            dimension = "edition"
+            applicationIdSuffix = ".gtcrntest"
+            versionNameSuffix = "-gtcrn-test"
+        }
+    }
     defaultConfig {
         applicationId = "io.github.livetrans.app"
         minSdk = 29
@@ -132,4 +140,34 @@ val downloadGtcrnAndroidTestModel by tasks.registering {
 android.sourceSets.getByName("androidTest").assets.srcDir(gtcrnAndroidTestAssetsDir)
 tasks.matching { it.name == "preDebugAndroidTestBuild" || it.name == "preReleaseAndroidTestBuild" }.configureEach {
     dependsOn(downloadGtcrnAndroidTestModel)
+}
+
+
+// The standalone GTCRN tester gets its own package ID and its own model asset.
+// The production LiveTrans release variant never packages this model.
+val gtcrnStandaloneAssetsDir = layout.buildDirectory.dir("generated/gtcrn-standalone-assets")
+val gtcrnStandaloneModel = gtcrnStandaloneAssetsDir.map { it.file("gtcrn.onnx") }
+val downloadGtcrnStandaloneModel by tasks.registering {
+    outputs.file(gtcrnStandaloneModel)
+    doLast {
+        val target = gtcrnStandaloneModel.get().asFile
+        val expectedSha256 = "f648b02f2d7ff96ebcb0eec2219688a08ed12fe7e3d50f248605a90eba8cad17"
+        fun sha256(file: File): String = MessageDigest.getInstance("SHA-256")
+            .digest(file.readBytes()).joinToString("") { "%02x".format(it.toInt() and 0xff) }
+        if (!target.exists() || sha256(target) != expectedSha256) {
+            target.parentFile.mkdirs()
+            val temporary = File(target.parentFile, target.name + ".download")
+            val connection = URL("https://raw.githubusercontent.com/Xiaobin-Rong/gtcrn/3862c44808dca492ea5a8a145d2dc2a1028d08c8/stream/onnx_models/gtcrn.onnx").openConnection()
+            connection.setConnectTimeout(20_000)
+            connection.setReadTimeout(60_000)
+            connection.setRequestProperty("User-Agent", "LiveTrans-GTCRN-Standalone")
+            connection.getInputStream().use { input -> temporary.outputStream().use { output -> input.copyTo(output) } }
+            check(temporary.length() == 352_084L && sha256(temporary) == expectedSha256) { "GTCRN model verification failed" }
+            check(temporary.renameTo(target)) { "Unable to move GTCRN model into standalone assets" }
+        }
+    }
+}
+android.sourceSets.getByName("gtcrnTest").assets.srcDir(gtcrnStandaloneAssetsDir)
+tasks.matching { it.name == "preGtcrnTestReleaseBuild" }.configureEach {
+    dependsOn(downloadGtcrnStandaloneModel)
 }
