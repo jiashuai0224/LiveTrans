@@ -140,21 +140,6 @@ class SqliteSubtitleRepository(context: Context) : SubtitleRepository {
 
     private class SubtitleDbHelper(context: Context) :
         SQLiteOpenHelper(context, DATABASE_NAME, null, DATABASE_VERSION) {
-        init {
-            val legacy = context.getDatabasePath(LEGACY_DATABASE_NAME)
-            val current = context.getDatabasePath(DATABASE_NAME)
-            if (!current.exists() && legacy.exists()) {
-                for (suffix in listOf("-wal", "-shm", "-journal")) {
-                    val from = java.io.File(legacy.path + suffix)
-                    if (from.exists()) {
-                        val to = java.io.File(current.path + suffix)
-                        check(from.renameTo(to)) { "Unable to migrate existing LiveTrans history file: $from" }
-                    }
-                }
-                check(legacy.renameTo(current)) { "Unable to migrate existing LiveTrans history database" }
-            }
-        }
-
         override fun onCreate(db: SQLiteDatabase) {
             db.execSQL(
                 """CREATE TABLE $TABLE (
@@ -181,7 +166,6 @@ class SqliteSubtitleRepository(context: Context) : SubtitleRepository {
 
         companion object {
             const val DATABASE_NAME = "livetrans_history.db"
-            const val LEGACY_DATABASE_NAME = "simulsub_history.db"
             const val DATABASE_VERSION = 1
             const val TABLE = "subtitle_segments"
             const val COL_SESSION_ID = "session_id"
