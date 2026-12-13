@@ -47,7 +47,9 @@ class GeminiTranscriptPairer(
         if (activeToken != token) {
             return listOf(CoordinatorEffect.Rejected(RejectReason.STALE_SESSION))
         }
-        val effects = coordinator.discardDraft(token, segmentId)
+        // Clear both draft and committed rows from the active overlay snapshot.
+        // Persisted repository history is not deleted by a display/session stop.
+        val effects = coordinator.deactivate(token)
         activeToken = null
         resetTurn()
         return effects
