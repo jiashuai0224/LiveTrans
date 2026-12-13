@@ -69,6 +69,21 @@ class SubtitleCoordinatorTest {
         assertTrue(c.snapshot().committedSegments.isEmpty())
     }
 
+    @Test fun deactivatingSessionRendersAnEmptyOverlayAndRejectsLateEvents() {
+        val c = SubtitleCoordinator()
+        val active = token()
+        c.activate(active)
+        c.accept(update(active, 1))
+        val effects = c.deactivate(active)
+        val rendered = effects.single() as CoordinatorEffect.Render
+        assertNull(rendered.snapshot.activeToken)
+        assertTrue(rendered.snapshot.liveSegments.isEmpty())
+        assertTrue(rendered.snapshot.committedSegments.isEmpty())
+        val late = c.accept(update(active, 2))
+        assertEquals(RejectReason.NO_ACTIVE_SESSION,
+            (late.single() as CoordinatorEffect.Rejected).reason)
+    }
+
     @Test fun reconnectDoesNotImplicitlyCommitDraft() {
         val c = SubtitleCoordinator()
         c.activate(token())
