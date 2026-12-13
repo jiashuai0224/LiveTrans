@@ -9,10 +9,13 @@ plugins {
 android {
     namespace = "io.github.livetrans.app"
     compileSdk = 35
+    // Build the device-test APK against the same signed Release app that will be installed.
+    testBuildType = "release"
     defaultConfig {
         applicationId = "io.github.livetrans.app"
         minSdk = 29
         targetSdk = 35
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         // Keep local builds installable; CI builds get a monotonically increasing code.
         val ciRunNumber = System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 0
         versionCode = 39 + ciRunNumber
@@ -125,6 +128,6 @@ val downloadGtcrnAndroidTestModel by tasks.registering {
     }
 }
 android.sourceSets.getByName("androidTest").assets.srcDir(gtcrnAndroidTestAssetsDir)
-tasks.matching { it.name == "preDebugAndroidTestBuild" }.configureEach {
+tasks.matching { it.name == "preDebugAndroidTestBuild" || it.name == "preReleaseAndroidTestBuild" }.configureEach {
     dependsOn(downloadGtcrnAndroidTestModel)
 }
