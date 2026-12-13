@@ -1,5 +1,6 @@
 import java.io.File
 import java.net.URL
+import java.security.MessageDigest
 
 plugins {
     id("com.android.application")
@@ -51,6 +52,8 @@ dependencies {
     implementation("com.microsoft.onnxruntime:onnxruntime-android:1.23.1")
     compileOnly("de.robv.android.xposed:api:82")
     testImplementation("junit:junit:4.13.2")
+    androidTestImplementation("androidx.test:runner:1.6.2")
+    androidTestImplementation("androidx.test.ext:junit:1.2.1")
 }
 
 
@@ -85,4 +88,43 @@ val downloadSileroVadModel by tasks.registering {
 android.sourceSets.getByName("main").assets.srcDir(sileroAssetsDir)
 tasks.named("preBuild").configure {
     dependsOn(downloadSileroVadModel)
+}
+
+// GTCRN is an instrumentation-only candidate. Its model is placed exclusively in androidTest
+// assets and is never added to the production APK. Pin both upstream revision and SHA-256.
+val gtcrnAndroidTestAssetsDir = layout.buildDirectory.dir("generated/gtcrn-android-test-assets")
+val gtcrnModelAsset = gtcrnAndroidTestAssetsDir.map { it.file("gtcrn.onnx") }
+val downloadGtcrnAndroidTestModel by tasks.registering {
+    outputs.file(gtcrnModelAsset)
+    doLast {
+        val target = gtcrnModelAsset.get().asFile
+        val expectedSha256 = "f648b02f2d7ff96ebcb0eec2219688a08ed12fe7e3d50f248605a90eba8cad17"
+        fun sha256(file: File): String = MessageDigest.getInstance("SHA-256")
+            .digest(file.readBytes()).joinToString("") { "%02x".format(it.toInt() and 0xff) }
+        if (!target.exists() || sha256(target) != expectedSha256) {
+            target.parentFile.mkdirs()
+            val temporary = File(target.parentFile, target.name + ".download")
+            val url = URL(
+                "https://raw.githubusercontent.com/Xiaobin-Rong/gtcrn/3862c44808dca492ea5a8a145d2dc2a1028d08c8/stream/onnx_models/gtcrn.onnx"
+            )
+            val connection = url.openConnection()
+            connection.setConnectTimeout(20_000)
+            connection.setReadTimeout(60_000)
+            connection.setRequestProperty("User-Agent", "LiveTrans-GTCRN-Evaluation")
+            connection.getInputStream().use { input ->
+                temporary.outputStream().use { output -> input.copyTo(output) }
+            }
+            check(temporary.length() == 352_084L) {
+                "GTCRN model download has unexpected size: ${temporary.length()}"
+            }
+            check(sha256(temporary) == expectedSha256) {
+                "GTCRN model SHA-256 verification failed"
+            }
+            check(temporary.renameTo(target)) { "Unable to move GTCRN model into androidTest assets" }
+        }
+    }
+}
+android.sourceSets.getByName("androidTest").assets.srcDir(gtcrnAndroidTestAssetsDir)
+tasks.matching { it.name == "preDebugAndroidTestBuild" }.configureEach {
+    dependsOn(downloadGtcrnAndroidTestModel)
 }
