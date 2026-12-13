@@ -44,6 +44,11 @@ internal class SileroVadObserver(
     private val musicSuppressionGate = ConservativeMusicSuppressionGate()
     @Volatile private var lastGateSuppressed = false
     private val suppressedPcmFrames = AtomicLong(0L)
+    private val observedPcmFrames = AtomicLong(0L)
+    @Volatile private var latestClassifierLabel = "warming_up"
+    @Volatile private var latestClassifierStrength = 0.0
+    @Volatile private var latestClassifierAtMs = 0L
+    @Volatile private var gateSuppressionStartedAtMs = 0L
     private var shadowProfileCount = 0L
     private var shadowSpeechCount = 0L
     private var shadowMusicCount = 0L
@@ -62,23 +67,54 @@ internal class SileroVadObserver(
 
     override fun onPcmFrame(frame: PcmAudioFrame) {
         if (closed.get() || modelUnavailable) return
+        val enqueuedAtMs = SystemClock.elapsedRealtime()
+        val queueDepthAtEnqueue = executor.queue.size
+        val sequence = observedPcmFrames.incrementAndGet()
         try {
             executor.execute {
                 if (closed.get() || modelUnavailable) return@execute
+                val inferenceStartedAtMs = SystemClock.elapsedRealtime()
+                val queueWaitMs = inferenceStartedAtMs - enqueuedAtMs
+                val captureAgeMs = inferenceStartedAtMs - frame.captureTimestampMs
+                var chunkCount = 0
                 runCatching {
                     val activeModel = model ?: SileroVadOnnxModel(appContext).also { model = it }
                     chunker.append(frame.pcm16kMono).forEach { chunk ->
+                        chunkCount++
+                        val inferenceStart = SystemClock.elapsedRealtime()
                         val probability = activeModel.probability(chunk)
+                        val inferenceMs = SystemClock.elapsedRealtime() - inferenceStart
                         val nextActive = if (speechActive) probability >= END_THRESHOLD
                             else probability >= START_THRESHOLD
                         recordAcousticWindow(chunk, nextActive)
                         if (nextActive != speechActive) {
                             speechActive = nextActive
+                            val detectedAtMs = SystemClock.elapsedRealtime()
+                            DiagnosticLogger.info(appContext, "VADTiming",
+                                "SpeechState active=" + nextActive + " probability=" +
+                                    String.format(java.util.Locale.US, "%.3f", probability) +
+                                    " captureTimestampMs=" + frame.captureTimestampMs +
+                                    " detectedAtElapsedMs=" + detectedAtMs +
+                                    " captureToDetectionMs=" + (detectedAtMs - frame.captureTimestampMs) +
+                                    " queueWaitMs=" + queueWaitMs + " queueDepthAtEnqueue=" +
+                                    queueDepthAtEnqueue + " inferenceMs=" + inferenceMs +
+                                    " frameSequence=" + sequence)
                             onActivityChanged(nextActive, probability, frame.captureTimestampMs)
                         }
                     }
+                    if (sequence == 1L || sequence % 100L == 0L || queueWaitMs >= 100L) {
+                        DiagnosticLogger.info(appContext, "VADTiming",
+                            "FrameProcessed sequence=" + sequence + " captureTimestampMs=" +
+                                frame.captureTimestampMs + " queueWaitMs=" + queueWaitMs +
+                                " captureAgeMs=" + captureAgeMs + " inferenceMs=" +
+                                (SystemClock.elapsedRealtime() - inferenceStartedAtMs) +
+                                " queueDepthAtEnqueue=" + queueDepthAtEnqueue + " chunks=" + chunkCount)
+                    }
                 }.onFailure {
                     modelUnavailable = true
+                    DiagnosticLogger.warn(appContext, "VADTiming",
+                        "InferenceFailed sequence=" + sequence + " captureTimestampMs=" +
+                            frame.captureTimestampMs + " deliveryFailOpen=true", it)
                     onFailure("Silero VAD disabled after inference failure; Gemini PCM remains unaffected", it)
                     runCatching { model?.close() }
                     model = null
@@ -87,25 +123,54 @@ internal class SileroVadObserver(
         } catch (_: RejectedExecutionException) {
             val dropped = droppedFrames.incrementAndGet()
             if (dropped == 1L || dropped % 100L == 0L) {
-                Log.w(TAG, "VAD queue full; droppedFrames=$dropped (Gemini PCM is unaffected)")
+                DiagnosticLogger.warn(appContext, "VADTiming",
+                    "QueueRejected sequence=" + sequence + " captureTimestampMs=" +
+                        frame.captureTimestampMs + " queueDepth=" + queueDepthAtEnqueue +
+                        " droppedFrames=" + dropped + " deliveryFailOpen=true")
+                Log.w(TAG, "VAD queue full; droppedFrames=" + dropped + " (Gemini PCM is unaffected)")
             }
         }
     }
 
-    override fun shouldDeliverToTranslation(): Boolean {
-        val suppress = !closed.get() && musicSuppressionGate.shouldSuppress(SystemClock.elapsedRealtime(), speechActive)
+    override fun shouldDeliverToTranslation(frame: PcmAudioFrame): Boolean {
+        val now = SystemClock.elapsedRealtime()
+        val suppress = !closed.get() && musicSuppressionGate.shouldSuppress(now, speechActive)
         if (suppress) {
             val count = suppressedPcmFrames.incrementAndGet()
             if (!lastGateSuppressed) {
+                gateSuppressionStartedAtMs = now
                 DiagnosticLogger.info(appContext, "MusicSuppression",
-                    "Gate activated; high-strength consecutive MUSIC_LIKE decisions confirmed")
+                    "GateTransition state=ACTIVE reason=confirmed_music classifierLabel=" +
+                        latestClassifierLabel + " classifierStrength=" +
+                        String.format(java.util.Locale.US, "%.3f", latestClassifierStrength) +
+                        " classifierAgeMs=" + (now - latestClassifierAtMs) +
+                        " speechActive=" + speechActive + " captureTimestampMs=" +
+                        frame.captureTimestampMs + " suppressedFramesTotal=" + count)
             }
             if (count == 1L || count % 100L == 0L) {
-                DiagnosticLogger.info(appContext, "MusicSuppression", "Suppressed PCM frame count=$count")
+                DiagnosticLogger.info(appContext, "MusicSuppression",
+                    "SuppressedFrame sequenceTotal=" + count + " captureTimestampMs=" +
+                        frame.captureTimestampMs + " gateDurationMs=" + (now - gateSuppressionStartedAtMs))
             }
         } else if (lastGateSuppressed) {
+            val duration = now - gateSuppressionStartedAtMs
+            val reason = when {
+                speechActive -> "vad_speech_override"
+                latestClassifierLabel == "mixed" -> "classifier_mixed"
+                latestClassifierLabel == "uncertain" -> "classifier_uncertain"
+                latestClassifierLabel == "speech_like" -> "classifier_speech_like"
+                latestClassifierLabel == "quiet" -> "classifier_quiet"
+                now - latestClassifierAtMs > 1_800L -> "classifier_stale_timeout"
+                else -> "gate_inactive_or_reset"
+            }
             DiagnosticLogger.info(appContext, "MusicSuppression",
-                "Gate released; speech/mixed/uncertain decision or stale classifier state")
+                "GateTransition state=RELEASED reason=" + reason + " durationMs=" + duration +
+                    " suppressedFramesTotal=" + suppressedPcmFrames.get() +
+                    " classifierLabel=" + latestClassifierLabel + " classifierStrength=" +
+                    String.format(java.util.Locale.US, "%.3f", latestClassifierStrength) +
+                    " classifierAgeMs=" + (now - latestClassifierAtMs) +
+                    " speechActive=" + speechActive + " captureTimestampMs=" + frame.captureTimestampMs)
+            gateSuppressionStartedAtMs = 0L
         }
         lastGateSuppressed = suppress
         return !suppress
@@ -118,6 +183,9 @@ internal class SileroVadObserver(
                 shadowProfileCount++
                 shadowConfidenceSum += classification.confidence
                 shadowLatestLabel = classification.label.name.lowercase()
+                latestClassifierLabel = shadowLatestLabel
+                latestClassifierStrength = classification.confidence
+                latestClassifierAtMs = SystemClock.elapsedRealtime()
                 val gateLabel = when (classification.label) {
                     ShadowAudioClass.SPEECH_LIKE -> ConservativeMusicSuppressionGate.Label.SPEECH_LIKE
                     ShadowAudioClass.MUSIC_LIKE -> ConservativeMusicSuppressionGate.Label.MUSIC_LIKE
@@ -217,6 +285,12 @@ internal class SileroVadObserver(
         // Invalidate a previous media's music decision synchronously, before new PCM can arrive.
         musicSuppressionGate.reset()
         lastGateSuppressed = false
+        gateSuppressionStartedAtMs = 0L
+        latestClassifierLabel = "media_reset"
+        latestClassifierStrength = 0.0
+        latestClassifierAtMs = SystemClock.elapsedRealtime()
+        DiagnosticLogger.info(appContext, "MusicSuppression",
+            "GateTransition state=RESET reason=media_session_changed")
         runCatching {
             executor.execute {
                 chunker.reset()
