@@ -1,0 +1,75 @@
+name: GTCRN Device Test Package
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'android-app/**'
+      - '.github/workflows/gtcrn-device-test.yml'
+      - 'docs/audio-model-evaluation.md'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: gtcrn-device-test-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  package-device-test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: gradle
+      - uses: gradle/actions/setup-gradle@v4
+      - uses: android-actions/setup-android@v4
+        with:
+          packages: 'platforms;android-35 build-tools;35.0.0'
+
+      - name: Prepare release signing key
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          test -n "$KEYSTORE_BASE64"
+          test -n "$KEYSTORE_PASSWORD"
+          test -n "$KEY_ALIAS"
+          test -n "$KEY_PASSWORD"
+          echo "$KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/livetrans-release.jks"
+          test -s "$RUNNER_TEMP/livetrans-release.jks"
+          {
+            echo "LIVETRANS_KEYSTORE_PATH=$RUNNER_TEMP/livetrans-release.jks"
+            echo "LIVETRANS_KEYSTORE_PASSWORD=$KEYSTORE_PASSWORD"
+            echo "LIVETRANS_KEY_ALIAS=$KEY_ALIAS"
+            echo "LIVETRANS_KEY_PASSWORD=$KEY_PASSWORD"
+          } >> "$GITHUB_ENV"
+
+      - name: Build signed Release app and instrumentation APK
+        run: |
+          ./gradlew --no-daemon --build-cache --max-workers=2 \
+            :android-app:assembleRelease \
+            :android-app:assembleReleaseAndroidTest
+
+      - name: Verify both installable APKs exist
+        run: |
+          test -n "$(find android-app/build/outputs/apk/release -maxdepth 1 -name '*.apk' -print -quit)"
+          test -n "$(find android-app/build/outputs/apk/androidTest/release -maxdepth 1 -name '*.apk' -print -quit)"
+          find android-app/build/outputs/apk/release android-app/build/outputs/apk/androidTest/release -maxdepth 1 -name '*.apk' -exec ls -lh {} \;
+
+      - name: Upload phone test package
+        uses: actions/upload-artifact@v4
+        with:
+          name: gtcrn-phone-test-package
+          path: |
+            android-app/build/outputs/apk/release/*.apk
+            android-app/build/outputs/apk/androidTest/release/*.apk
+          if-no-files-found: error
+          retention-days: 7
