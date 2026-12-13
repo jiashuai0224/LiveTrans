@@ -41,6 +41,12 @@ internal class SileroVadObserver(
     private var lastAcousticLogAtMs = 0L
     private val acousticCounts = LongArray(2)
     private val acousticSums = Array(2) { DoubleArray(5) }
+    private val temporalAnalyzer = AudioTemporalAcousticAnalyzer()
+    private var temporalProfileCount = 0L
+    private var temporalStabilitySum = 0.0
+    private var temporalActiveRatioSum = 0.0
+    private var temporalRmsCvSum = 0.0
+    private var temporalCentroidCvSum = 0.0
 
     override fun onPcmFrame(frame: PcmAudioFrame) {
         if (closed.get() || modelUnavailable) return
@@ -76,6 +82,13 @@ internal class SileroVadObserver(
 
     private fun recordAcousticWindow(chunk: FloatArray, vadActive: Boolean) {
         val features = AudioAcousticFeatureExtractor.extract(chunk)
+        temporalAnalyzer.add(features, vadActive)?.let { profile ->
+            temporalProfileCount++
+            temporalStabilitySum += profile.temporalStabilityScore
+            temporalActiveRatioSum += profile.vadActiveRatio
+            temporalRmsCvSum += profile.rmsCoefficientOfVariation
+            temporalCentroidCvSum += profile.centroidCoefficientOfVariation
+        }
         val bucket = if (vadActive) 1 else 0
         acousticCounts[bucket]++
         acousticSums[bucket][0] += features.rmsDb
@@ -89,12 +102,27 @@ internal class SileroVadObserver(
         if (now - lastAcousticLogAtMs < ACOUSTIC_LOG_INTERVAL_MS) return
         val inactive = acousticSummary(0)
         val active = acousticSummary(1)
+        val temporal = if (temporalProfileCount == 0L) "n=0" else String.format(
+            java.util.Locale.US,
+            "n=%d,stability=%.3f,vadActiveRatio=%.3f,rmsCv=%.3f,centroidCv=%.3f",
+            temporalProfileCount,
+            temporalStabilitySum / temporalProfileCount,
+            temporalActiveRatioSum / temporalProfileCount,
+            temporalRmsCvSum / temporalProfileCount,
+            temporalCentroidCvSum / temporalProfileCount
+        )
         DiagnosticLogger.info(appContext, "SileroVAD",
             "AcousticDiagnostics intervalMs=" + (now - lastAcousticLogAtMs) +
                 " vadInactive=" + inactive + " vadActive=" + active +
+                " temporal=" + temporal +
                 " note=descriptive-only_no_music_classification_no_audio_filtering")
         acousticCounts.fill(0L)
         acousticSums.forEach { it.fill(0.0) }
+        temporalProfileCount = 0L
+        temporalStabilitySum = 0.0
+        temporalActiveRatioSum = 0.0
+        temporalRmsCvSum = 0.0
+        temporalCentroidCvSum = 0.0
         lastAcousticLogAtMs = now
     }
 
@@ -118,6 +146,12 @@ internal class SileroVadObserver(
                 model?.reset()
                 acousticCounts.fill(0L)
                 acousticSums.forEach { it.fill(0.0) }
+                temporalAnalyzer.reset()
+                temporalProfileCount = 0L
+                temporalStabilitySum = 0.0
+                temporalActiveRatioSum = 0.0
+                temporalRmsCvSum = 0.0
+                temporalCentroidCvSum = 0.0
                 lastAcousticLogAtMs = 0L
                 if (speechActive) {
                     speechActive = false
