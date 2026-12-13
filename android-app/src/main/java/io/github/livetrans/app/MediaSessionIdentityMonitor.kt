@@ -26,6 +26,7 @@ class MediaSessionIdentityMonitor(
     private val callbacks = mutableMapOf<MediaSession.Token, Pair<MediaController, MediaController.Callback>>()
     private var lastKey: MediaKey? = null
     private var started = false
+    private var lastDiagnosticAt = 0L
 
     private val poll = object : Runnable {
         override fun run() {
@@ -43,6 +44,7 @@ class MediaSessionIdentityMonitor(
         if (started) return
         started = true
         try {
+            DiagnosticLogger.info(appContext, "MediaSession", "Starting monitor; notificationListener=" + listenerComponent.flattenToShortString())
             manager.addOnActiveSessionsChangedListener(callback, listenerComponent, handler)
             refresh()
             handler.removeCallbacks(poll)
@@ -58,10 +60,23 @@ class MediaSessionIdentityMonitor(
         if (!started) return
         if (force) lastKey = null
         runCatching { update(manager.getActiveSessions(listenerComponent)) }
+            .onFailure { DiagnosticLogger.error(appContext, "MediaSession", "getActiveSessions failed", it) }
     }
 
     private fun update(controllers: List<MediaController>) {
         observeControllers(controllers)
+        val now = android.os.SystemClock.elapsedRealtime()
+        if (now - lastDiagnosticAt >= 10_000L) {
+            lastDiagnosticAt = now
+            val summary = controllers.joinToString(separator = " || ") { controller ->
+                val state = controller.playbackState?.state ?: -1
+                val metadata = controller.metadata
+                val title = metadata?.getString(MediaMetadata.METADATA_KEY_TITLE).orEmpty().take(80)
+                val mediaId = metadata?.getString(MediaMetadata.METADATA_KEY_MEDIA_ID).orEmpty().take(80)
+                "pkg=" + controller.packageName + ",state=" + state + ",title=" + title + ",mediaId=" + mediaId
+            }.ifBlank { "none" }
+            DiagnosticLogger.info(appContext, "MediaSession", "Active controller count=" + controllers.size + "; controllers=" + summary)
+        }
         val candidate = controllers.firstOrNull { controller ->
             val state = controller.playbackState?.state
             state == PlaybackState.STATE_PLAYING ||
@@ -72,6 +87,7 @@ class MediaSessionIdentityMonitor(
         }
         val next = candidate?.let(::mediaKey)
         if (next != lastKey) {
+            DiagnosticLogger.info(appContext, "MediaSession", "Resolved identity changed old=" + (lastKey?.value ?: "none") + " new=" + (next?.value ?: "none"))
             lastKey = next
             onIdentityChanged(next)
         }
@@ -125,6 +141,7 @@ class MediaSessionIdentityMonitor(
             runCatching { controller.unregisterCallback(observer) }
         }
         callbacks.clear()
+        DiagnosticLogger.info(appContext, "MediaSession", "Monitor stopped")
         if (lastKey != null) {
             lastKey = null
             onIdentityChanged(null)
