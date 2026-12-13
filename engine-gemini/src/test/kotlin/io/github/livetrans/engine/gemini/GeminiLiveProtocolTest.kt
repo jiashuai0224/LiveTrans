@@ -13,7 +13,7 @@ class GeminiLiveProtocolTest {
         val generation = setup.getJSONObject("generationConfig")
         assertEquals("AUDIO", generation.getJSONArray("responseModalities").getString(0))
         assertEquals("zh-Hans", generation.getJSONObject("translationConfig").getString("targetLanguageCode"))
-        assertTrue(generation.getJSONObject("translationConfig").getBoolean("echoTargetLanguage"))
+        assertFalse(generation.getJSONObject("translationConfig").getBoolean("echoTargetLanguage"))
         assertTrue(setup.has("inputAudioTranscription"))
         assertTrue(setup.has("outputAudioTranscription"))
         assertTrue(setup.has("sessionResumption"))
