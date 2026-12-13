@@ -109,7 +109,9 @@ class HookPcmSocketServer(
         var firstFrameLogged = false
         var frameCount = 0L
         var acceptedFrameCount = 0L
-        while (running.get() && !socket.isClosed) {
+        // LocalSocket.isClosed() is not implemented on some Android releases and throws
+        // UnsupportedOperationException. A closed socket is already surfaced by readInt/readFully.
+        while (running.get()) {
             val magic = input.readInt()
             val version = input.readUnsignedShort()
             val payloadSize = input.readInt()
