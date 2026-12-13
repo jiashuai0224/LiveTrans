@@ -13,7 +13,8 @@ import kotlin.math.sin
 class GtcrnOnnxStreamingProcessorTest {
     @Test
     fun modelLoadsAndProcessesContinuousSixteenMillisecondFrames() {
-        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        // The model is packaged in the instrumentation APK's androidTest assets, not the app APK.
+        val context = InstrumentationRegistry.getInstrumentation().context
         GtcrnOnnxStreamingProcessor(context).use { processor ->
             repeat(40) { frameIndex ->
                 val input = FloatArray(GtcrnOnnxStreamingProcessor.FRAME_SAMPLES) { sample ->
