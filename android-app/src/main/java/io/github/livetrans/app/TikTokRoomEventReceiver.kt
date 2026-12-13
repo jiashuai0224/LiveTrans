@@ -84,7 +84,7 @@ class TikTokRoomEventReceiver : BroadcastReceiver() {
         private const val PREF_HOOK_ROOM_EPOCH = "hookRoomEpoch"
         private const val PREF_HOOK_FORCE_TIME = "hookLastForceAt"
         private const val PREF_HOOK_EVENT_TIME = "hookLiveEventAt"
-        private const val FORCE_EVENT_DEDUP_MS = 2_000L
+        private const val FORCE_EVENT_DEDUP_MS = 600L
         private val ALLOWED_OWNERS = setOf(
             "com.ss.android.ugc.aweme.live.LivePlayActivity",
             "com.bytedance.android.livesdk.chatroom.ui.LivePlayFragment",
