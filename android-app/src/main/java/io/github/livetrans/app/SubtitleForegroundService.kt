@@ -301,13 +301,24 @@ class SubtitleForegroundService : Service() {
             Log.i(TAG, "TikTok LIVE event active room=$roomId; selecting Android playback PCM source; hookTimestamp=${hookAudioSource?.latestCaptureTimestampMs()} playbackTimestamp=${compositeSource?.latestCaptureTimestampMs()}")
             // Close the previous transport epoch before accepting the new room's PCM. This also
             // forces the TikTok sender to reconnect and discard any queued frames from the old room.
-            if (activeBridge.activeSession()?.mediaKey != key) {
+            val previousKey = activeBridge.activeSession()?.mediaKey
+            if (previousKey != key) {
+                // Clear immediately, before stopping the old engine or opening the new one.
+                // This is display-only; committed history remains in the repository.
+                overlay?.clear()
+                DiagnosticLogger.info(this, "SubtitleOverlay",
+                    "TikTok LIVE room transition old=${previousKey?.value ?: "none"} new=${key.value}; overlay cleared")
                 activeBridge.stopMedia(activeListener)
                 activeBridge.beginMedia(key, GeminiLiveConfig(apiKey ?: return), activeListener)
+            } else {
+                DiagnosticLogger.info(this, "TikTokRoomEvent",
+                    "Ignored duplicate LIVE active event for unchanged media key=${key.value}")
             }
         } else {
             Log.i(TAG, "TikTok LIVE event inactive; stopping hook media session")
             hookMediaActive = false
+            overlay?.clear()
+            DiagnosticLogger.info(this, "SubtitleOverlay", "Cleared overlay after TikTok LIVE leave event room=$roomId")
             activeBridge.stopMedia(activeListener)
             monitor?.refresh(force = true)
         }
@@ -316,8 +327,15 @@ class SubtitleForegroundService : Service() {
     private fun createSessionListener() = object : MediaSessionListener {
         override fun onMediaChanged(previous: SessionToken?, current: SessionToken) {
             val oldKey = previous?.mediaKey ?: lastMediaKey
-            // A media switch clears only the active overlay snapshot. Previously committed
-            // rows remain in SQLite so leaving a room/video never erases the user's history.
+            val changed = previous == null || previous.mediaKey != current.mediaKey
+            // Clear the visible overlay synchronously at the media-epoch boundary. The
+            // coordinator activation below invalidates the old token, so late old-media
+            // transcripts cannot repopulate this blank overlay. SQLite history is untouched.
+            if (changed) {
+                overlay?.clear()
+                DiagnosticLogger.info(this@SubtitleForegroundService, "SubtitleOverlay",
+                    "Cleared overlay at media epoch boundary old=${oldKey?.value ?: "none"} new=${current.mediaKey.value}")
+            }
             DiagnosticLogger.info(this@SubtitleForegroundService, "SubtitleHistory",
                 "Media changed old=${oldKey?.value ?: "none"} new=${current.mediaKey.value}; persisted history preserved")
             lastMediaKey = current.mediaKey
