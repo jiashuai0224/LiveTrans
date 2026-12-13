@@ -1,6 +1,8 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
-    <application android:label="GTCRN Test">
+    <application
+        android:label="GTCRN Test"
+        tools:replace="android:label">
         <activity
             android:name="io.github.livetrans.app.MainActivity"
             tools:node="remove" />
