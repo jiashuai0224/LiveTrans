@@ -166,4 +166,24 @@ class GeminiTranscriptPairerTest {
         assertEquals(10L, state.liveSegments.single().sequence)
     }
 
+    @Test fun stoppingAfterCommittedSpeechPublishesAnEmptyOverlaySnapshot() {
+        val coordinator = SubtitleCoordinator()
+        val pairer = GeminiTranscriptPairer(coordinator) { 2100L }
+        val active = token()
+        pairer.activate(active)
+        pairer.accept(GeminiLiveEvent.InputTranscript("Finished sentence.", active))
+        pairer.accept(GeminiLiveEvent.OutputTranscript("已完成的句子。", active))
+        pairer.accept(GeminiLiveEvent.TurnCompleted(active))
+
+        assertEquals(1, coordinator.snapshot().committedSegments.size)
+        val stopEffects = pairer.stopSession(active)
+
+        assertTrue(stopEffects.single() is io.github.livetrans.domain.CoordinatorEffect.Render)
+        assertNull(coordinator.snapshot().activeToken)
+        assertTrue(coordinator.snapshot().liveSegments.isEmpty())
+        assertTrue(coordinator.snapshot().committedSegments.isEmpty())
+        assertTrue(pairer.accept(GeminiLiveEvent.InputTranscript("late old text", active)).single()
+            is io.github.livetrans.domain.CoordinatorEffect.Rejected)
+    }
+
 }
