@@ -9,5 +9,7 @@ import io.github.livetrans.domain.PcmAudioFrame
  */
 interface VoiceActivityObserver : AutoCloseable {
     fun onPcmFrame(frame: PcmAudioFrame)
+    /** Reset recurrent VAD state when the active media identity changes. */
+    fun onMediaSessionChanged() {}
     override fun close()
 }
