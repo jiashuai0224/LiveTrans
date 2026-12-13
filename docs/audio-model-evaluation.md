@@ -5,11 +5,29 @@ Silero VAD, music gating, Gemini delivery, subtitle handling, or media-session b
 
 ## Candidate contract
 
-Implement `StreamingAudioProcessor` under the test source set. A candidate receives ordered
+The JVM-side `StreamingAudioProcessor` contract and metric evaluator live under
+`src/test`. Device-dependent candidates live under `src/androidTest`, because ONNX Runtime's
+Android native backend must be exercised on an Android device. A candidate receives ordered
 16 kHz mono float PCM frames and must return exactly the same number of samples. Stateful
-processors must keep their recurrent/STFT state between calls and clear it in `reset()`.
+processors retain recurrent/STFT state between calls and clear it in `reset()`.
 
 No candidate is wired into `PlaybackTranslationBridge` or the production app in this phase.
+
+## GTCRN candidate
+
+The first device-side candidate is a streaming ONNX Runtime adapter for the official GTCRN model.
+
+- Upstream model revision: `Xiaobin-Rong/gtcrn@3862c44808dca492ea5a8a145d2dc2a1028d08c8`
+- Model SHA-256 is checked at build time; unexpected bytes fail the build.
+- The model is downloaded only for the `androidTest` asset source set.
+- The production `main` assets and Release APK do not include the GTCRN model.
+- Input is 16 kHz mono float PCM, 256 samples per frame (16 ms).
+- The adapter maintains STFT overlap and the model's convolution, temporal and recurrent caches.
+- The instrumentation smoke test checks model loading, frame length, finite output, inference timing
+  and reset behavior. It does not claim speech/music separation quality.
+
+CI compiles the instrumentation test but does not execute it on a physical Android device. Device
+execution is required before any quality or performance conclusion can be made.
 
 ## Required test groups
 
