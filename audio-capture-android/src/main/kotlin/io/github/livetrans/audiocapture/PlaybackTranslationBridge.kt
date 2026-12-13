@@ -23,6 +23,7 @@ class PlaybackTranslationBridge(
     private val sessions = MediaSessionController(engineFactory)
     private val receivedFrames = AtomicLong(0L)
     private val suppressedFrames = AtomicLong(0L)
+    private val forwardedFrames = AtomicLong(0L)
 
     fun startCapture() = audioSource.start(this)
 
@@ -58,14 +59,18 @@ class PlaybackTranslationBridge(
         runCatching { voiceActivityObserver?.onPcmFrame(frame) }
             .onFailure { runCatching { onCaptureError("Local voice activity observer failed; Gemini audio delivery continues", it) } }
         val shouldDeliver = runCatching {
-            voiceActivityObserver?.shouldDeliverToTranslation() ?: true
+            voiceActivityObserver?.shouldDeliverToTranslation(frame) ?: true
         }.getOrDefault(true)
         if (shouldDeliver) {
             sessions.sendAudioFrame(frame)
+            val forwarded = forwardedFrames.incrementAndGet()
+            if (forwarded == 1L || forwarded % 500L == 0L) {
+                Log.i(TAG, "GeminiPcmForwarded count=" + forwarded + " captureTimestampMs=" + frame.captureTimestampMs)
+            }
         } else {
             val dropped = suppressedFrames.incrementAndGet()
             if (dropped == 1L || dropped % 100L == 0L) {
-                Log.i(TAG, "Conservative music gate suppressed PCM frames=$dropped")
+                Log.i(TAG, "Conservative music gate suppressed PCM frames=" + dropped + " captureTimestampMs=" + frame.captureTimestampMs + " forwardedFrames=" + forwardedFrames.get())
             }
         }
     }
