@@ -30,7 +30,7 @@ jobs:
         with:
           packages: 'platforms;android-35 build-tools;35.0.0'
 
-      - name: Run unit tests
+      - name: Run unit tests and compile device-side model tests
         run: |
           ./gradlew --no-daemon --build-cache --max-workers=2 \
             :domain:test \
@@ -40,7 +40,8 @@ jobs:
             :storage-android:compileDebugKotlin \
             :audio-capture-android:compileDebugKotlin \
             :audio-capture-android:testDebugUnitTest \
-            :android-app:testDebugUnitTest
+            :android-app:testDebugUnitTest \
+            :android-app:compileDebugAndroidTestKotlin
 
       - name: Prepare release signing key
         env:
