@@ -9,8 +9,10 @@ android {
         applicationId = "io.github.livetrans.app"
         minSdk = 29
         targetSdk = 35
-        versionCode = 39
-        versionName = "2.1.0"
+        // Keep local builds installable; CI builds get a monotonically increasing code.
+        val ciRunNumber = System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 0
+        versionCode = 39 + ciRunNumber
+        versionName = "2.1.$ciRunNumber"
     }
     signingConfigs {
         create("release") {
