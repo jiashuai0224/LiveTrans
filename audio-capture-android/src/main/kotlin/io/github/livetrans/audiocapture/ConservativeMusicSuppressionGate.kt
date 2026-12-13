@@ -41,7 +41,12 @@ class ConservativeMusicSuppressionGate(
     }
 
     @Synchronized
-    fun shouldSuppress(nowMs: Long): Boolean {
+    fun shouldSuppress(nowMs: Long, speechActive: Boolean = false): Boolean {
+        if (speechActive) {
+            musicStreak = 0
+            active = false
+            return false
+        }
         if (nowMs < 0L) return false
         if (lastDecisionAtMs == Long.MIN_VALUE) return false
         val age = nowMs - lastDecisionAtMs
