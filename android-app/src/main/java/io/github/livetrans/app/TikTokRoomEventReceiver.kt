@@ -33,20 +33,33 @@ class TikTokRoomEventReceiver : BroadcastReceiver() {
         val lastForcedAt = prefs.getLong(PREF_HOOK_FORCE_TIME, 0L)
         val wasActive = prefs.getBoolean(PREF_HOOK_ACTIVE, false)
         if (epoch == 0L) epoch = 1L
-        if (forceNewRoom && (!wasActive || now - lastForcedAt > FORCE_EVENT_DEDUP_MS)) {
-            epoch += 1L
-        }
+
+        // Debounce duplicate lifecycle callbacks from one room transition using a leading-edge
+        // timestamp. Do not move the timestamp for rejected duplicates: doing so creates a
+        // sliding debounce window that can suppress every subsequent room switch.
+        val acceptForceNewRoom = forceNewRoom &&
+            (!wasActive || lastForcedAt <= 0L || now - lastForcedAt > FORCE_EVENT_DEDUP_MS)
+        if (acceptForceNewRoom) epoch += 1L
         val roomId = "room-$epoch"
         prefs.edit()
             .putLong(PREF_HOOK_ROOM_EPOCH, epoch)
-            .putLong(PREF_HOOK_FORCE_TIME, if (forceNewRoom) now else lastForcedAt)
+            .putLong(PREF_HOOK_FORCE_TIME, if (acceptForceNewRoom) now else lastForcedAt)
             .putBoolean(PREF_HOOK_ACTIVE, active)
             .putString(PREF_HOOK_ROOM_ID, roomId)
             .putLong(PREF_HOOK_EVENT_TIME, now)
             .apply()
 
         // Persist state even if LiveTrans is not running. The service reads it when started later.
-        Log.i(TAG, "Accepted TikTok lifecycle event type=$type owner=$owner method=$method room=$roomId")
+        val decision = when {
+            acceptForceNewRoom -> "new-room"
+            forceNewRoom -> "duplicate-force-event"
+            !active -> "room-left"
+            else -> "same-room"
+        }
+        DiagnosticLogger.info(context, "TikTokRoomEvent",
+            "type=$type owner=$owner method=$method active=$active wasActive=$wasActive " +
+                "force=$forceNewRoom accepted=$acceptForceNewRoom decision=$decision room=$roomId")
+        Log.i(TAG, "TikTok lifecycle event type=$type owner=$owner method=$method force=$forceNewRoom accepted=$acceptForceNewRoom room=$roomId")
         if (!SubtitleForegroundService.running) {
             Log.i(TAG, "Persisted TikTok lifecycle state; service is not running")
             return
