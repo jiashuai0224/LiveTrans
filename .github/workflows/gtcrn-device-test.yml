@@ -56,7 +56,8 @@ jobs:
         run: |
           ./gradlew --no-daemon --build-cache --max-workers=2 \
             :android-app:assembleRelease \
-            :android-app:assembleReleaseAndroidTest
+            :android-app:assembleReleaseAndroidTest \
+            :android-app:assembleGtcrnTestRelease
 
       - name: Verify both installable APKs exist
         run: |
@@ -71,5 +72,6 @@ jobs:
           path: |
             android-app/build/outputs/apk/release/*.apk
             android-app/build/outputs/apk/androidTest/release/*.apk
+            android-app/build/outputs/apk/gtcrnTest/release/*.apk
           if-no-files-found: error
           retention-days: 7
