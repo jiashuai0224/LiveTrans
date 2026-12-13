@@ -131,8 +131,10 @@ class SubtitleForegroundService : Service() {
         val hookSource: PcmAudioSource = runCatching {
             val tiktokUid = packageManager.getApplicationInfo(TIKTOK_PACKAGE, 0).uid
             HookPcmSocketServer(tiktokUid, hookReceiver, onAudioFrame = ::onTikTokAudioFrame, onDiagnostic = { message -> DiagnosticLogger.info(this, "HookPCM", message) })
-        }.onFailure { Log.w(TAG, "TikTok package unavailable; Hook PCM socket disabled", it) }
-            .getOrDefault(hookReceiver)
+        }.onFailure {
+            Log.w(TAG, "TikTok package unavailable; Hook PCM socket disabled", it)
+            DiagnosticLogger.error(this, "HookPCM", "Unable to resolve TikTok package UID; Hook PCM socket disabled. Check Android package visibility and TikTok installation.", it)
+        }.getOrDefault(hookReceiver)
         val source = CompositePcmAudioSource(PlaybackAudioCapture(mediaProjection) { message ->
             DiagnosticLogger.info(this, "PlaybackPCM", message)
         }, hookSource)
