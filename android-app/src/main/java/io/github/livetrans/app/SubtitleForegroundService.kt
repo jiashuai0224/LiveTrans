@@ -316,12 +316,10 @@ class SubtitleForegroundService : Service() {
     private fun createSessionListener() = object : MediaSessionListener {
         override fun onMediaChanged(previous: SessionToken?, current: SessionToken) {
             val oldKey = previous?.mediaKey ?: lastMediaKey
-            // A new media epoch starts with a blank overlay and blank history. Do not reload
-            // rows previously stored for the same media key (TikTok may reuse a session token).
-            runCatching { repository.clearAllHistory() }
-                .onFailure { Log.e(TAG, "Unable to clear subtitle history on media switch", it) }
+            // A media switch clears only the active overlay snapshot. Previously committed
+            // rows remain in SQLite so leaving a room/video never erases the user's history.
             DiagnosticLogger.info(this@SubtitleForegroundService, "SubtitleHistory",
-                "Media changed old=${oldKey?.value ?: "none"} new=${current.mediaKey.value}; persisted history cleared")
+                "Media changed old=${oldKey?.value ?: "none"} new=${current.mediaKey.value}; persisted history preserved")
             lastMediaKey = current.mediaKey
             mediaPrefs.edit().putString(PREF_LAST_MEDIA_KEY, current.mediaKey.value).apply()
             applyEffects(pairer?.activate(current, emptyList()).orEmpty())
@@ -333,7 +331,13 @@ class SubtitleForegroundService : Service() {
         }
 
         override fun onSessionStopped(previous: SessionToken?) {
-            if (previous != null) applyEffects(pairer?.stopSession(previous).orEmpty())
+            if (previous != null) {
+                applyEffects(pairer?.stopSession(previous).orEmpty())
+                // Explicitly invalidate queued overlay renders from the ended media epoch.
+                overlay?.clear()
+                DiagnosticLogger.info(this@SubtitleForegroundService, "SubtitleOverlay",
+                    "Cleared floating subtitle overlay after session stop media=${previous.mediaKey.value}")
+            }
         }
     }
 
