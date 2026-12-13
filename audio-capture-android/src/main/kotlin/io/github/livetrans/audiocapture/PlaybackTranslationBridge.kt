@@ -22,6 +22,7 @@ class PlaybackTranslationBridge(
 ) : PlaybackCaptureListener, AutoCloseable {
     private val sessions = MediaSessionController(engineFactory)
     private val receivedFrames = AtomicLong(0L)
+    private val suppressedFrames = AtomicLong(0L)
 
     fun startCapture() = audioSource.start(this)
 
@@ -51,11 +52,22 @@ class PlaybackTranslationBridge(
         val count = receivedFrames.incrementAndGet()
         if (count == 1L) Log.i(TAG, "First PCM frame reached translation bridge")
         else if (count % 500L == 0L) Log.d(TAG, "PCM frames delivered to bridge=$count")
-        // Gemini always receives the original PCM first. Local VAD is an independent,
-        // best-effort side channel and must never gate or mutate translation audio.
-        sessions.sendAudioFrame(frame)
+        // Update the asynchronous local observer first, then consult its latest conservative
+        // delivery decision. The observer never mutates or delays this frame. Its decision is
+        // time-limited and defaults to delivery whenever uncertain or stale.
         runCatching { voiceActivityObserver?.onPcmFrame(frame) }
             .onFailure { runCatching { onCaptureError("Local voice activity observer failed; Gemini audio delivery continues", it) } }
+        val shouldDeliver = runCatching {
+            voiceActivityObserver?.shouldDeliverToTranslation() ?: true
+        }.getOrDefault(true)
+        if (shouldDeliver) {
+            sessions.sendAudioFrame(frame)
+        } else {
+            val dropped = suppressedFrames.incrementAndGet()
+            if (dropped == 1L || dropped % 100L == 0L) {
+                Log.i(TAG, "Conservative music gate suppressed PCM frames=$dropped")
+            }
+        }
     }
 
     override fun onCaptureError(message: String, cause: Throwable?) {
