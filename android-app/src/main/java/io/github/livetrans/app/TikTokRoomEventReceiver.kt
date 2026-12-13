@@ -29,6 +29,8 @@ class TikTokRoomEventReceiver : BroadcastReceiver() {
         val prefs = context.getSharedPreferences("media_identity", Context.MODE_PRIVATE)
         val now = intent.getLongExtra("time", System.currentTimeMillis())
         val forceNewRoom = active && intent.getBooleanExtra("force_new_room", false)
+        val instanceId = intent.getIntExtra("instance_id", 0)
+        val roomSignal = intent.getStringExtra("room_signal").orEmpty().take(1800)
         var epoch = prefs.getLong(PREF_HOOK_ROOM_EPOCH, 0L)
         val lastForcedAt = prefs.getLong(PREF_HOOK_FORCE_TIME, 0L)
         val wasActive = prefs.getBoolean(PREF_HOOK_ACTIVE, false)
@@ -58,7 +60,8 @@ class TikTokRoomEventReceiver : BroadcastReceiver() {
         }
         DiagnosticLogger.info(context, "TikTokRoomEvent",
             "type=$type owner=$owner method=$method active=$active wasActive=$wasActive " +
-                "force=$forceNewRoom accepted=$acceptForceNewRoom decision=$decision room=$roomId")
+                "force=$forceNewRoom accepted=$acceptForceNewRoom decision=$decision room=$roomId " +
+                "instance=$instanceId signal=$roomSignal")
         Log.i(TAG, "TikTok lifecycle event type=$type owner=$owner method=$method force=$forceNewRoom accepted=$acceptForceNewRoom room=$roomId")
         if (!SubtitleForegroundService.running) {
             Log.i(TAG, "Persisted TikTok lifecycle state; service is not running")
