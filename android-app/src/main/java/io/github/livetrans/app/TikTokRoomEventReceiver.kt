@@ -5,7 +5,95 @@ import android.content.Context
 import android.content.Intent
 import android.util.Log
 
-/** Validates TikTok lifecycle hook events and forwards room identity to the new session controller. */
+/**
+ * Turns TikTok LivePlayFragment lifecycle callbacks into room epochs.
+ *
+ * Activity and LiveRoomFragment callbacks are deliberately ignored: they describe the
+ * containing screen/container and can arrive late or overlap during ViewPager transitions.
+ * Only the actual LivePlayFragment instance is allowed to own the active LIVE session.
+ */
+internal object TikTokRoomIdentityReducer {
+    data class State(
+        val epoch: Long = 1L,
+        val activeInstanceId: Int = 0,
+        val lastInstanceId: Int = 0,
+        val active: Boolean = false,
+        val lastForceAt: Long = 0L,
+    )
+
+    data class Decision(
+        val state: State,
+        val accepted: Boolean,
+        val roomChanged: Boolean,
+        val reason: String,
+    )
+
+    fun reduce(
+        state: State,
+        owner: String,
+        method: String,
+        active: Boolean,
+        instanceId: Int,
+        forceNewRoom: Boolean,
+        now: Long,
+    ): Decision {
+        if (owner != LIVE_PLAY_FRAGMENT || instanceId == 0) {
+            return Decision(state, false, false, "non-authoritative-source")
+        }
+
+        if (active) {
+            val instanceChanged = state.active && state.activeInstanceId != instanceId
+            val resumedAfterLeave = !state.active && state.lastInstanceId != 0
+            val forceAccepted = forceNewRoom &&
+                (state.lastForceAt <= 0L || now - state.lastForceAt > FORCE_EVENT_DEDUP_MS) &&
+                !instanceChanged && !resumedAfterLeave
+
+            val changed = instanceChanged || resumedAfterLeave || forceAccepted
+            val nextEpoch = if (changed) state.epoch + 1L else state.epoch
+            val nextForceAt = when {
+                forceAccepted -> now
+                instanceChanged || resumedAfterLeave -> now
+                else -> state.lastForceAt
+            }
+            val reason = when {
+                instanceChanged -> "fragment-instance-handoff"
+                resumedAfterLeave -> "fragment-resumed-after-leave"
+                forceAccepted -> "explicit-room-change"
+                state.active && state.activeInstanceId == instanceId -> "same-fragment"
+                else -> "first-live-fragment"
+            }
+            return Decision(
+                state.copy(
+                    epoch = nextEpoch,
+                    activeInstanceId = instanceId,
+                    lastInstanceId = instanceId,
+                    active = true,
+                    lastForceAt = nextForceAt,
+                ),
+                true,
+                changed,
+                reason,
+            )
+        }
+
+        // A delayed onPause/onConceal from a previous page must never stop the new room.
+        if (!state.active || state.activeInstanceId != instanceId) {
+            return Decision(state, false, false, "stale-hidden-instance")
+        }
+        return Decision(
+            state.copy(activeInstanceId = 0, lastInstanceId = instanceId, active = false),
+            true,
+            false,
+            "active-fragment-hidden",
+        )
+    }
+
+    private const val LIVE_PLAY_FRAGMENT =
+        "com.bytedance.android.livesdk.chatroom.ui.LivePlayFragment"
+    private const val FORCE_EVENT_DEDUP_MS = 1_200L
+}
+
+/** Validates TikTok lifecycle hook events and forwards room identity to the session controller. */
 class TikTokRoomEventReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent?) {
         if (intent?.action != ACTION) return
@@ -28,50 +116,59 @@ class TikTokRoomEventReceiver : BroadcastReceiver() {
 
         val prefs = context.getSharedPreferences("media_identity", Context.MODE_PRIVATE)
         val now = intent.getLongExtra("time", System.currentTimeMillis())
-        val forceNewRoom = active && intent.getBooleanExtra("force_new_room", false)
         val instanceId = intent.getIntExtra("instance_id", 0)
-        val roomSignal = intent.getStringExtra("room_signal").orEmpty().take(1800)
-        var epoch = prefs.getLong(PREF_HOOK_ROOM_EPOCH, 0L)
-        val lastForcedAt = prefs.getLong(PREF_HOOK_FORCE_TIME, 0L)
-        val wasActive = prefs.getBoolean(PREF_HOOK_ACTIVE, false)
-        if (epoch == 0L) epoch = 1L
+        val previous = TikTokRoomIdentityReducer.State(
+            epoch = prefs.getLong(PREF_HOOK_ROOM_EPOCH, 1L).coerceAtLeast(1L),
+            activeInstanceId = prefs.getInt(PREF_HOOK_ACTIVE_INSTANCE, 0),
+            lastInstanceId = prefs.getInt(PREF_HOOK_LAST_INSTANCE, 0),
+            active = prefs.getBoolean(PREF_HOOK_ACTIVE, false),
+            lastForceAt = prefs.getLong(PREF_HOOK_FORCE_TIME, 0L),
+        )
+        val decision = TikTokRoomIdentityReducer.reduce(
+            state = previous,
+            owner = owner,
+            method = method,
+            active = active,
+            instanceId = instanceId,
+            forceNewRoom = intent.getBooleanExtra("force_new_room", false),
+            now = now,
+        )
+        if (!decision.accepted) {
+            DiagnosticLogger.info(context, "TikTokRoomEvent",
+                "Ignored lifecycle event owner=$owner method=$method active=$active " +
+                    "instance=$instanceId reason=${decision.reason} " +
+                    "currentInstance=${previous.activeInstanceId} room=room-${previous.epoch}")
+            return
+        }
 
-        // Debounce duplicate lifecycle callbacks from one room transition using a leading-edge
-        // timestamp. Do not move the timestamp for rejected duplicates: doing so creates a
-        // sliding debounce window that can suppress every subsequent room switch.
-        val acceptForceNewRoom = forceNewRoom &&
-            (!wasActive || lastForcedAt <= 0L || now - lastForcedAt > FORCE_EVENT_DEDUP_MS)
-        if (acceptForceNewRoom) epoch += 1L
-        val roomId = "room-$epoch"
+        val next = decision.state
+        val roomId = "room-${next.epoch}"
         prefs.edit()
-            .putLong(PREF_HOOK_ROOM_EPOCH, epoch)
-            .putLong(PREF_HOOK_FORCE_TIME, if (acceptForceNewRoom) now else lastForcedAt)
-            .putBoolean(PREF_HOOK_ACTIVE, active)
+            .putLong(PREF_HOOK_ROOM_EPOCH, next.epoch)
+            .putInt(PREF_HOOK_ACTIVE_INSTANCE, next.activeInstanceId)
+            .putInt(PREF_HOOK_LAST_INSTANCE, next.lastInstanceId)
+            .putLong(PREF_HOOK_FORCE_TIME, next.lastForceAt)
+            .putBoolean(PREF_HOOK_ACTIVE, next.active)
             .putString(PREF_HOOK_ROOM_ID, roomId)
             .putLong(PREF_HOOK_EVENT_TIME, now)
             .apply()
 
-        // Persist state even if LiveTrans is not running. The service reads it when started later.
-        val decision = when {
-            acceptForceNewRoom -> "new-room"
-            forceNewRoom -> "duplicate-force-event"
-            !active -> "room-left"
-            else -> "same-room"
-        }
         DiagnosticLogger.info(context, "TikTokRoomEvent",
-            "type=$type owner=$owner method=$method active=$active wasActive=$wasActive " +
-                "force=$forceNewRoom accepted=$acceptForceNewRoom decision=$decision room=$roomId " +
-                "instance=$instanceId signal=$roomSignal")
-        Log.i(TAG, "TikTok lifecycle event type=$type owner=$owner method=$method force=$forceNewRoom accepted=$acceptForceNewRoom room=$roomId")
+            "type=$type owner=$owner method=$method active=$active " +
+                "decision=${decision.reason} roomChanged=${decision.roomChanged} " +
+                "room=$roomId instance=$instanceId activeInstance=${next.activeInstanceId}")
+        Log.i(TAG, "TikTok LIVE event owner=$owner method=$method decision=${decision.reason} room=$roomId")
+
+        // Persist the identity even if LiveTrans is not running. The service reads it on startup.
         if (!SubtitleForegroundService.running) {
-            Log.i(TAG, "Persisted TikTok lifecycle state; service is not running")
+            Log.i(TAG, "Persisted TikTok LIVE state; service is not running")
             return
         }
         val service = Intent(context, SubtitleForegroundService::class.java)
             .setAction(SubtitleForegroundService.ACTION_HOOK_MEDIA_CHANGED)
             .putExtra(EXTRA_PACKAGE_NAME, TIKTOK_PACKAGE)
             .putExtra(EXTRA_ROOM_ID, roomId)
-            .putExtra(EXTRA_ACTIVE, active)
+            .putExtra(EXTRA_ACTIVE, next.active)
         runCatching { context.startService(service) }
     }
 
@@ -85,9 +182,10 @@ class TikTokRoomEventReceiver : BroadcastReceiver() {
         private const val PREF_HOOK_ACTIVE = "hookLiveActive"
         private const val PREF_HOOK_ROOM_ID = "hookRoomId"
         private const val PREF_HOOK_ROOM_EPOCH = "hookRoomEpoch"
+        private const val PREF_HOOK_ACTIVE_INSTANCE = "hookActiveFragmentInstance"
+        private const val PREF_HOOK_LAST_INSTANCE = "hookLastFragmentInstance"
         private const val PREF_HOOK_FORCE_TIME = "hookLastForceAt"
         private const val PREF_HOOK_EVENT_TIME = "hookLiveEventAt"
-        private const val FORCE_EVENT_DEDUP_MS = 600L
         private val ALLOWED_OWNERS = setOf(
             "com.ss.android.ugc.aweme.live.LivePlayActivity",
             "com.bytedance.android.livesdk.chatroom.ui.LivePlayFragment",
