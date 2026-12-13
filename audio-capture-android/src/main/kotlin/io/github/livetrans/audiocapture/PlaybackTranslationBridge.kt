@@ -30,6 +30,7 @@ class PlaybackTranslationBridge(
         config: GeminiLiveConfig,
         listener: MediaSessionListener,
     ): SessionToken {
+        runCatching { voiceActivityObserver?.onMediaSessionChanged() }
         val token = sessions.start(
             mediaKey = mediaKey,
             config = config,
@@ -42,6 +43,7 @@ class PlaybackTranslationBridge(
 
     fun stopMedia(listener: MediaSessionListener? = null) {
         audioSource.setAcceptingAudio(false)
+        runCatching { voiceActivityObserver?.onMediaSessionChanged() }
         sessions.stop(listener)
     }
 
@@ -53,7 +55,7 @@ class PlaybackTranslationBridge(
         // best-effort side channel and must never gate or mutate translation audio.
         sessions.sendAudioFrame(frame)
         runCatching { voiceActivityObserver?.onPcmFrame(frame) }
-            .onFailure { onCaptureError("Local voice activity observer failed; Gemini audio delivery continues", it) }
+            .onFailure { runCatching { onCaptureError("Local voice activity observer failed; Gemini audio delivery continues", it) } }
     }
 
     override fun onCaptureError(message: String, cause: Throwable?) {
