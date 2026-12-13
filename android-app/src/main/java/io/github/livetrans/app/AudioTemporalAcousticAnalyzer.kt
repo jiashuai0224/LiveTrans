@@ -8,6 +8,7 @@ import kotlin.math.sqrt
  */
 internal data class AudioTemporalProfile(
     val windowCount: Int,
+    val meanRmsDb: Double,
     val vadActiveRatio: Double,
     val rmsCoefficientOfVariation: Double,
     val centroidCoefficientOfVariation: Double,
@@ -21,6 +22,7 @@ internal class AudioTemporalAcousticAnalyzer(
     private val windowsPerProfile: Int = 32,
 ) {
     private val rms = ArrayList<Double>(windowsPerProfile)
+    private val rmsDb = ArrayList<Double>(windowsPerProfile)
     private val centroid = ArrayList<Double>(windowsPerProfile)
     private val flatness = ArrayList<Double>(windowsPerProfile)
     private val periodicity = ArrayList<Double>(windowsPerProfile)
@@ -35,6 +37,7 @@ internal class AudioTemporalAcousticAnalyzer(
 
     fun add(features: AudioAcousticFeatures, vadActive: Boolean): AudioTemporalProfile? {
         rms += dbToLinear(features.rmsDb)
+        rmsDb += features.rmsDb
         centroid += features.spectralCentroidHz
         flatness += features.spectralFlatness
         periodicity += features.periodicity.coerceIn(0.0, 1.0)
@@ -63,6 +66,7 @@ internal class AudioTemporalAcousticAnalyzer(
 
         val result = AudioTemporalProfile(
             windowCount = windowsPerProfile,
+            meanRmsDb = rmsDb.average(),
             vadActiveRatio = activeRatio,
             rmsCoefficientOfVariation = rmsCv,
             centroidCoefficientOfVariation = centroidCv,
@@ -77,6 +81,7 @@ internal class AudioTemporalAcousticAnalyzer(
 
     fun reset() {
         rms.clear()
+        rmsDb.clear()
         centroid.clear()
         flatness.clear()
         periodicity.clear()

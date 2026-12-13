@@ -39,6 +39,15 @@ internal class SileroVadObserver(
     private val acousticCounts = LongArray(2)
     private val acousticSums = Array(2) { DoubleArray(5) }
     private val temporalAnalyzer = AudioTemporalAcousticAnalyzer()
+    private val shadowClassifier = AudioShadowMusicClassifier()
+    private var shadowProfileCount = 0L
+    private var shadowSpeechCount = 0L
+    private var shadowMusicCount = 0L
+    private var shadowMixedCount = 0L
+    private var shadowQuietCount = 0L
+    private var shadowUncertainCount = 0L
+    private var shadowConfidenceSum = 0.0
+    private var shadowLatestLabel = "warming_up"
     private var temporalProfileCount = 0L
     private var temporalStabilitySum = 0.0
     private var temporalActiveRatioSum = 0.0
@@ -82,6 +91,18 @@ internal class SileroVadObserver(
     private fun recordAcousticWindow(chunk: FloatArray, vadActive: Boolean) {
         val features = AudioAcousticFeatureExtractor.extract(chunk)
         temporalAnalyzer.add(features, vadActive)?.let { profile ->
+            shadowClassifier.add(profile)?.let { classification ->
+                shadowProfileCount++
+                shadowConfidenceSum += classification.confidence
+                shadowLatestLabel = classification.label.name.lowercase()
+                when (classification.label) {
+                    ShadowAudioClass.SPEECH_LIKE -> shadowSpeechCount++
+                    ShadowAudioClass.MUSIC_LIKE -> shadowMusicCount++
+                    ShadowAudioClass.MIXED -> shadowMixedCount++
+                    ShadowAudioClass.QUIET -> shadowQuietCount++
+                    ShadowAudioClass.UNCERTAIN -> shadowUncertainCount++
+                }
+            }
             temporalProfileCount++
             temporalStabilitySum += profile.temporalStabilityScore
             temporalActiveRatioSum += profile.vadActiveRatio
@@ -114,11 +135,18 @@ internal class SileroVadObserver(
             temporalPeriodicitySum / temporalProfileCount,
             temporalSpectralFluxSum / temporalProfileCount
         )
+        val shadow = if (shadowProfileCount == 0L) "n=0,label=warming_up" else String.format(
+            java.util.Locale.US,
+            "n=%d,last=%s,speech=%d,music=%d,mixed=%d,quiet=%d,uncertain=%d,meanStrength=%.3f",
+            shadowProfileCount, shadowLatestLabel, shadowSpeechCount, shadowMusicCount,
+            shadowMixedCount, shadowQuietCount, shadowUncertainCount,
+            shadowConfidenceSum / shadowProfileCount
+        )
         DiagnosticLogger.info(appContext, "SileroVAD",
             "AcousticDiagnostics intervalMs=" + (now - lastAcousticLogAtMs) +
                 " vadInactive=" + inactive + " vadActive=" + active +
-                " temporal=" + temporal +
-                " note=descriptive-only_no_music_classification_no_audio_filtering")
+                " temporal=" + temporal + " shadow=" + shadow +
+                " note=shadow-only_no_music_classification_gate_no_audio_filtering")
         acousticCounts.fill(0L)
         acousticSums.forEach { it.fill(0.0) }
         temporalProfileCount = 0L
@@ -128,6 +156,14 @@ internal class SileroVadObserver(
         temporalCentroidCvSum = 0.0
         temporalPeriodicitySum = 0.0
         temporalSpectralFluxSum = 0.0
+        shadowProfileCount = 0L
+        shadowSpeechCount = 0L
+        shadowMusicCount = 0L
+        shadowMixedCount = 0L
+        shadowQuietCount = 0L
+        shadowUncertainCount = 0L
+        shadowConfidenceSum = 0.0
+        shadowLatestLabel = "warming_up"
         lastAcousticLogAtMs = now
     }
 
@@ -152,6 +188,15 @@ internal class SileroVadObserver(
                 acousticCounts.fill(0L)
                 acousticSums.forEach { it.fill(0.0) }
                 temporalAnalyzer.reset()
+                shadowClassifier.reset()
+                shadowProfileCount = 0L
+                shadowSpeechCount = 0L
+                shadowMusicCount = 0L
+                shadowMixedCount = 0L
+                shadowQuietCount = 0L
+                shadowUncertainCount = 0L
+                shadowConfidenceSum = 0.0
+                shadowLatestLabel = "warming_up"
                 temporalProfileCount = 0L
                 temporalStabilitySum = 0.0
                 temporalActiveRatioSum = 0.0
