@@ -89,9 +89,10 @@ internal class SileroVadObserver(
         if (now - lastAcousticLogAtMs < ACOUSTIC_LOG_INTERVAL_MS) return
         val inactive = acousticSummary(0)
         val active = acousticSummary(1)
-        Log.i(TAG, "AcousticDiagnostics intervalMs=" + (now - lastAcousticLogAtMs) +
-            " vadInactive=" + inactive + " vadActive=" + active +
-            " note=descriptive-only_no_music_classification_no_audio_filtering")
+        DiagnosticLogger.info(appContext, "SileroVAD",
+            "AcousticDiagnostics intervalMs=" + (now - lastAcousticLogAtMs) +
+                " vadInactive=" + inactive + " vadActive=" + active +
+                " note=descriptive-only_no_music_classification_no_audio_filtering")
         acousticCounts.fill(0L)
         acousticSums.forEach { it.fill(0.0) }
         lastAcousticLogAtMs = now
