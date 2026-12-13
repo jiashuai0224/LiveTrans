@@ -148,6 +148,17 @@ class SubtitleForegroundService : Service() {
                 Log.e(TAG, message, error)
                 DiagnosticLogger.error(this, "AudioCapture", message, error)
             },
+            voiceActivityObserver = SileroVadObserver(
+                context = this,
+                onActivityChanged = { active, probability, timestampMs ->
+                    DiagnosticLogger.info(this, "SileroVAD",
+                        "speechActive=$active probability=$probability captureTimestampMs=$timestampMs")
+                },
+                onFailure = { message, error ->
+                    Log.w(TAG, message, error)
+                    DiagnosticLogger.error(this, "SileroVAD", message, error)
+                },
+            ),
         )
         val activeBridge = bridge ?: return
         pairer = GeminiTranscriptPairer(SubtitleCoordinator()) {
