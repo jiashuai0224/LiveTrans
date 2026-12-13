@@ -34,7 +34,7 @@ internal class SileroVadObserver(
     )
     @Volatile private var model: SileroVadOnnxModel? = null
     private var chunker = SileroVadPcmChunker()
-    private var speechActive = false
+    @Volatile private var speechActive = false
     @Volatile private var modelUnavailable = false
     private var lastAcousticLogAtMs = 0L
     private val acousticCounts = LongArray(2)
@@ -93,7 +93,7 @@ internal class SileroVadObserver(
     }
 
     override fun shouldDeliverToTranslation(): Boolean {
-        val suppress = !closed.get() && musicSuppressionGate.shouldSuppress(SystemClock.elapsedRealtime())
+        val suppress = !closed.get() && musicSuppressionGate.shouldSuppress(SystemClock.elapsedRealtime(), speechActive)
         if (suppress) {
             val count = suppressedPcmFrames.incrementAndGet()
             if (!lastGateSuppressed) {
@@ -177,7 +177,7 @@ internal class SileroVadObserver(
             "AcousticDiagnostics intervalMs=" + (now - lastAcousticLogAtMs) +
                 " vadInactive=" + inactive + " vadActive=" + active +
                 " temporal=" + temporal + " shadow=" + shadow +
-                " suppressionGateActive=" + musicSuppressionGate.shouldSuppress(now) +
+                " suppressionGateActive=" + musicSuppressionGate.shouldSuppress(now, speechActive) +
                 " suppressedPcmFrames=" + suppressedPcmFrames.get() +
                 " note=protected_music_gate_two_strong_music_decisions_mixed_uncertain_pass_through")
         acousticCounts.fill(0L)
