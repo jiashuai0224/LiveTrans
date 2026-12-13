@@ -5,11 +5,17 @@ import io.github.livetrans.domain.PcmAudioFrame
 /**
  * Best-effort local voice-activity side channel.
  *
- * Implementations must not mutate, delay, or gate PCM delivered to Gemini.
+ * Implementations must not mutate or delay PCM. Delivery may be conservatively suppressed
+ * only when an implementation explicitly opts in through shouldDeliverToTranslation().
  */
 interface VoiceActivityObserver : AutoCloseable {
     fun onPcmFrame(frame: PcmAudioFrame)
-    /** Reset recurrent VAD state when the active media identity changes. */
+
+    /** Return false only while a fresh, high-confidence music decision is active. */
+    fun shouldDeliverToTranslation(): Boolean = true
+
+    /** Reset recurrent VAD and any media-scoped delivery policy when identity changes. */
     fun onMediaSessionChanged() {}
+
     override fun close()
 }
