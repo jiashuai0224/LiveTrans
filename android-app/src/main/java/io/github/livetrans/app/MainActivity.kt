@@ -198,8 +198,21 @@ class MainActivity : ComponentActivity() {
                     pendingSettings = null
                     continueStartFlow()
                 } else {
-                    Log.w(TAG, "Overlay permission still denied after returning from settings")
-                    status.text = "悬浮窗权限尚未确认。请开启后返回，再点击“授权并开始翻译”。"
+                    // MIUI may briefly report MODE_IGNORED while its permission state settles.
+                    // Recheck after the settings activity has fully returned before asking again.
+                    status.text = "正在重新确认悬浮窗权限…"
+                    window.decorView.postDelayed({
+                        if (pendingSettings != "overlay" || isFinishing) return@postDelayed
+                        val allowed = OverlayPermissionCompat.hasPermission(this)
+                        DiagnosticLogger.info(this, "OverlayPermission", "Delayed return check allowed=$allowed")
+                        if (allowed) {
+                            pendingSettings = null
+                            beginStartFlow()
+                        } else {
+                            Log.w(TAG, "Overlay permission still denied after delayed return check")
+                            status.text = "悬浮窗权限尚未确认。请检查开关后，再点击“授权并开始翻译”。"
+                        }
+                    }, OVERLAY_PERMISSION_RECHECK_DELAY_MS)
                 }
             }
             "notification" -> {
@@ -231,9 +244,21 @@ class MainActivity : ComponentActivity() {
         DiagnosticLogger.info(this, "Permissions", "Start requested overlayAllowed=$overlayAllowed notificationListenerAllowed=$listenerAllowed audioPermission=" + (checkSelfPermission(Manifest.permission.RECORD_AUDIO) == android.content.pm.PackageManager.PERMISSION_GRANTED))
         if (!overlayAllowed) {
             pendingSettings = "overlay"
-            Log.w(TAG, "Launching overlay settings screen action=${Settings.ACTION_MANAGE_OVERLAY_PERMISSION} uri=package:$packageName")
-            status.text = "请允许 LiveTrans 显示悬浮字幕"
-            startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName")))
+            status.text = "正在复核悬浮窗权限…"
+            // Avoid opening MIUI's permission page on a transient false-negative.
+            window.decorView.postDelayed({
+                if (pendingSettings != "overlay" || isFinishing) return@postDelayed
+                val rechecked = OverlayPermissionCompat.hasPermission(this)
+                DiagnosticLogger.info(this, "OverlayPermission", "Delayed start check allowed=$rechecked")
+                if (rechecked) {
+                    pendingSettings = null
+                    beginStartFlow()
+                } else {
+                    Log.w(TAG, "Overlay permission denied on both immediate and delayed checks; launching settings")
+                    status.text = "请允许 LiveTrans 显示悬浮字幕"
+                    startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName")))
+                }
+            }, OVERLAY_PERMISSION_RECHECK_DELAY_MS)
             return
         }
         if (!hasNotificationListenerAccess()) {
@@ -289,5 +314,6 @@ class MainActivity : ComponentActivity() {
 
     companion object {
         private const val TAG = "LiveTransPermission"
+        private const val OVERLAY_PERMISSION_RECHECK_DELAY_MS = 700L
     }
 }
