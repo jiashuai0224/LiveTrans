@@ -16,6 +16,10 @@ Android capture adapters
   ├─ TikTok LIVE room lifecycle adapter (LSPosed / app integration)
   └─ Android playback/media-session adapter
              │ PCM frames + monotonic timestamps
+             ├──────────────────────────────► Gemini audio input (unfiltered)
+             ▼
+       Local Silero VAD (activity signal only)
+             │ speech-start / speech-end / confidence
              ▼
        MediaSessionController
              │ SessionToken(epoch, mediaIdentity)
@@ -67,6 +71,11 @@ Android capture adapters
 - A reconnect or UI recreation cannot erase committed history.
 - A media identity switch starts a new history scope and clears the previous media's active transcript/history according to the product rule.
 
+### audio-capture-android/
+- Captures and timestamps PCM frames and fans them out independently to Gemini and local Silero VAD.
+- Silero VAD is retained as a local voice-activity signal provider, not as ASR, semantic segmenter, music classifier, or translation gate.
+- VAD failure or low confidence must never block or discard PCM frames sent to Gemini.
+
 ### android-app/
 - Capture adapters, foreground service, projection/permissions, LSPosed integration, overlay, settings, and export.
 - UI observes presenter state; it does not own segmentation, translation, or persistence decisions.
@@ -84,7 +93,8 @@ Android capture adapters
 
 ## 5. Latency and segmentation policy
 - Render low-latency draft updates as soon as a valid source/translation pair exists.
-- Promote stable clauses incrementally using punctuation, model completion metadata, elapsed audio duration, and bounded silence/VAD signals where useful.
+- Promote stable clauses incrementally using model transcription revisions/completion metadata, semantic boundaries, elapsed audio duration, and bounded local Silero VAD silence signals.
+- Silero VAD only indicates likely speech activity and pauses; it cannot decide semantic completeness, identify lyrics/music, or commit a subtitle by itself.
 - Do not wait for a full long utterance or turnComplete to show/commit earlier stable clauses.
 - Keep the trailing unstable clause editable until the model revises or stabilizes it.
 - Avoid splitting solely on a fixed timer; use semantic and timing signals together.
@@ -105,12 +115,13 @@ Never log API keys, authorization headers, raw audio, or transcript text by defa
 ## 8. Rebuild sequence
 1. Freeze the legacy pipeline as reference-only; do not extend its abstractions.
 2. Define domain contracts and deterministic coordinator tests.
-3. Implement the Gemini engine against the current official protocol and protocol fixtures.
-4. Implement media-session epochs and stale-event isolation.
-5. Add durable repository and idempotent commit tests.
-6. Connect Android capture and overlay adapters.
-7. Add end-to-end tests for continuous speech, multilingual input, revisions, reconnect, duplicate events, and media switching.
-8. Build and inspect the APK, verify signing, and only then provide a test artifact.
+3. Verify the exact supported Gemini Live translation model and implement the engine against its current official protocol and protocol fixtures.
+4. Integrate Silero VAD as a non-blocking local activity signal; keep the Gemini PCM path independent.
+5. Implement media-session epochs and stale-event isolation.
+6. Add durable repository and idempotent commit tests.
+7. Connect Android capture and overlay adapters.
+8. Add end-to-end tests for continuous speech, multilingual input, revisions, reconnect, duplicate events, and media switching.
+9. Build and inspect the APK, verify signing, and only then provide a test artifact.
 
 ## 9. Explicitly out of scope for reuse
 The following legacy concepts are not architectural foundations for this rebuild: LiveAsr, ASR→MT Pipeline, legacy CaptionSession, old Segmenter/LiveInterimSegmenter, local ASR fallback, and a separate text-translation executor. Any useful low-level code must be re-evaluated and rewritten behind the new contracts rather than imported as-is.
