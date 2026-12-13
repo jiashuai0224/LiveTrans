@@ -26,6 +26,10 @@ class ConservativeMusicSuppressionGate(
     @Synchronized
     fun update(label: Label, strength: Double, nowMs: Long) {
         require(nowMs >= 0L)
+        if (lastDecisionAtMs != Long.MIN_VALUE && nowMs - lastDecisionAtMs > maximumDecisionAgeMs) {
+            musicStreak = 0
+            active = false
+        }
         lastDecisionAtMs = nowMs
         if (label == Label.MUSIC_LIKE && strength >= minimumStrength) {
             musicStreak++
@@ -36,10 +40,17 @@ class ConservativeMusicSuppressionGate(
         }
     }
 
+    @Synchronized
     fun shouldSuppress(nowMs: Long): Boolean {
-        if (!active || nowMs < 0L) return false
+        if (nowMs < 0L) return false
+        if (lastDecisionAtMs == Long.MIN_VALUE) return false
         val age = nowMs - lastDecisionAtMs
-        return age in 0L..maximumDecisionAgeMs
+        if (age !in 0L..maximumDecisionAgeMs) {
+            musicStreak = 0
+            active = false
+            return false
+        }
+        return active
     }
 
     @Synchronized
