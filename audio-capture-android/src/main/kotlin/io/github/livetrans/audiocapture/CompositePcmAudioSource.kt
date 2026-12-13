@@ -24,6 +24,8 @@ class CompositePcmAudioSource(
         applyGate()
     }
 
+    fun selectedSourceKind(): AudioSourceKind = selected
+
     fun selectSource(kind: AudioSourceKind) {
         val previous = selected
         selected = kind
