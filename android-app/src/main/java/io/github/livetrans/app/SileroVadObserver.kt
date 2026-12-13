@@ -1,0 +1,205 @@
+package io.github.livetrans.app
+
+import android.content.Context
+import android.util.Log
+import ai.onnxruntime.OnnxTensor
+import ai.onnxruntime.OrtEnvironment
+import ai.onnxruntime.OrtSession
+import io.github.livetrans.audiocapture.VoiceActivityObserver
+import io.github.livetrans.domain.PcmAudioFrame
+import java.io.File
+import java.io.FileOutputStream
+import java.util.concurrent.ArrayBlockingQueue
+import java.util.concurrent.RejectedExecutionException
+import java.util.concurrent.ThreadPoolExecutor
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicLong
+
+/**
+ * Local Silero VAD observer. It runs asynchronously and never gates Gemini PCM delivery.
+ * VAD output is an activity signal only; it is not an ASR result or a music classifier.
+ */
+internal class SileroVadObserver(
+    context: Context,
+    private val onActivityChanged: (active: Boolean, probability: Float, timestampMs: Long) -> Unit,
+    private val onFailure: (String, Throwable?) -> Unit,
+) : VoiceActivityObserver {
+    private val appContext = context.applicationContext
+    private val closed = AtomicBoolean(false)
+    private val droppedFrames = AtomicLong(0L)
+    private val executor = ThreadPoolExecutor(
+        1, 1, 0L, TimeUnit.MILLISECONDS,
+        ArrayBlockingQueue(64),
+        { runnable -> Thread(runnable, "livetrans-silero-vad").apply { isDaemon = true } },
+    )
+    @Volatile private var model: SileroVadOnnxModel? = null
+    private var chunker = SileroVadPcmChunker()
+    private var speechActive = false
+    @Volatile private var modelUnavailable = false
+
+    override fun onPcmFrame(frame: PcmAudioFrame) {
+        if (closed.get() || modelUnavailable) return
+        try {
+            executor.execute {
+                if (closed.get() || modelUnavailable) return@execute
+                runCatching {
+                    val activeModel = model ?: SileroVadOnnxModel(appContext).also { model = it }
+                    chunker.append(frame.pcm16kMono).forEach { chunk ->
+                        val probability = activeModel.probability(chunk)
+                        val nextActive = if (speechActive) probability >= END_THRESHOLD
+                            else probability >= START_THRESHOLD
+                        if (nextActive != speechActive) {
+                            speechActive = nextActive
+                            onActivityChanged(nextActive, probability, frame.captureTimestampMs)
+                        }
+                    }
+                }.onFailure {
+                    modelUnavailable = true
+                    onFailure("Silero VAD disabled after inference failure; Gemini PCM remains unaffected", it)
+                    runCatching { model?.close() }
+                    model = null
+                }
+            }
+        } catch (_: RejectedExecutionException) {
+            val dropped = droppedFrames.incrementAndGet()
+            if (dropped == 1L || dropped % 100L == 0L) {
+                Log.w(TAG, "VAD queue full; droppedFrames=$dropped (Gemini PCM is unaffected)")
+            }
+        }
+    }
+
+    override fun onMediaSessionChanged() {
+        if (closed.get()) return
+        runCatching {
+            executor.execute {
+                chunker.reset()
+                model?.reset()
+                if (speechActive) {
+                    speechActive = false
+                    onActivityChanged(false, 0f, 0L)
+                }
+            }
+        }
+    }
+
+    override fun close() {
+        if (!closed.compareAndSet(false, true)) return
+        executor.shutdown()
+        runCatching { executor.awaitTermination(2, TimeUnit.SECONDS) }
+        runCatching { model?.close() }
+        model = null
+    }
+
+    private class SileroVadOnnxModel(context: Context) : AutoCloseable {
+        private val environment = OrtEnvironment.getEnvironment()
+        private val session: OrtSession
+        private var state = Array(2) { Array(1) { FloatArray(128) } }
+        private var contextSamples = FloatArray(CONTEXT_SAMPLES)
+
+        init {
+            val modelFile = File(context.noBackupFilesDir, MODEL_NAME)
+            if (!modelFile.exists() || modelFile.length() != EXPECTED_MODEL_BYTES) {
+                val temporary = File(modelFile.parentFile, "$MODEL_NAME.tmp")
+                context.assets.open(MODEL_NAME).use { input ->
+                    FileOutputStream(temporary).use { output -> input.copyTo(output) }
+                }
+                check(temporary.length() == EXPECTED_MODEL_BYTES) {
+                    "Unexpected Silero model size: ${temporary.length()}"
+                }
+                check(temporary.renameTo(modelFile)) { "Unable to install Silero VAD model asset" }
+            }
+            val options = OrtSession.SessionOptions()
+            options.setIntraOpNumThreads(1)
+            options.setInterOpNumThreads(1)
+            session = try {
+                environment.createSession(modelFile.absolutePath, options)
+            } finally {
+                options.close()
+            }
+        }
+
+        fun probability(samples: FloatArray): Float {
+            require(samples.size == WINDOW_SAMPLES)
+            val input = FloatArray(CONTEXT_SAMPLES + WINDOW_SAMPLES)
+            System.arraycopy(contextSamples, 0, input, 0, CONTEXT_SAMPLES)
+            System.arraycopy(samples, 0, input, CONTEXT_SAMPLES, WINDOW_SAMPLES)
+            val inputTensor = OnnxTensor.createTensor(environment, arrayOf(input))
+            val stateTensor = OnnxTensor.createTensor(environment, state)
+            val sampleRateTensor = OnnxTensor.createTensor(environment, longArrayOf(SAMPLE_RATE.toLong()))
+            try {
+                val outputs = session.run(
+                    mapOf("input" to inputTensor, "state" to stateTensor, "sr" to sampleRateTensor)
+                )
+                try {
+                    val probability = (outputs[0].value as Array<FloatArray>)[0][0]
+                    state = outputs[1].value as Array<Array<FloatArray>>
+                    System.arraycopy(input, input.size - CONTEXT_SAMPLES, contextSamples, 0, CONTEXT_SAMPLES)
+                    return probability
+                } finally {
+                    outputs.close()
+                }
+            } finally {
+                inputTensor.close()
+                stateTensor.close()
+                sampleRateTensor.close()
+            }
+        }
+
+        fun reset() {
+            state = Array(2) { Array(1) { FloatArray(128) } }
+            contextSamples = FloatArray(CONTEXT_SAMPLES)
+        }
+
+        override fun close() = session.close()
+
+        companion object {
+            private const val MODEL_NAME = "silero_vad_16k_op15.onnx"
+            private const val EXPECTED_MODEL_BYTES = 1_250_932L
+            private const val SAMPLE_RATE = 16_000
+            private const val WINDOW_SAMPLES = 512
+            private const val CONTEXT_SAMPLES = 64
+        }
+    }
+
+    companion object {
+        private const val TAG = "LiveTransSileroVAD"
+        private const val START_THRESHOLD = 0.55f
+        private const val END_THRESHOLD = 0.35f
+    }
+}
+
+/** Converts little-endian PCM16 frames into the fixed 512-sample Silero input windows. */
+internal class SileroVadPcmChunker {
+    private var pending = FloatArray(0)
+
+    fun append(pcm16le: ByteArray): List<FloatArray> {
+        require(pcm16le.size % 2 == 0) { "PCM16 data must contain complete samples" }
+        val samples = FloatArray(pcm16le.size / 2)
+        var sourceIndex = 0
+        for (i in samples.indices) {
+            val value = ((pcm16le[sourceIndex + 1].toInt() shl 8) or
+                (pcm16le[sourceIndex].toInt() and 0xff)).toShort().toInt()
+            samples[i] = value / 32768.0f
+            sourceIndex += 2
+        }
+        val combined = FloatArray(pending.size + samples.size)
+        System.arraycopy(pending, 0, combined, 0, pending.size)
+        System.arraycopy(samples, 0, combined, pending.size, samples.size)
+        val chunkCount = combined.size / WINDOW_SAMPLES
+        val chunks = ArrayList<FloatArray>(chunkCount)
+        for (index in 0 until chunkCount) {
+            chunks += combined.copyOfRange(index * WINDOW_SAMPLES, (index + 1) * WINDOW_SAMPLES)
+        }
+        pending = combined.copyOfRange(chunkCount * WINDOW_SAMPLES, combined.size)
+        return chunks
+    }
+
+    fun reset() {
+        pending = FloatArray(0)
+    }
+
+    companion object {
+        private const val WINDOW_SAMPLES = 512
+    }
+}
