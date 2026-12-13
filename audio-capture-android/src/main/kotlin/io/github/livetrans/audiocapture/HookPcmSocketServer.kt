@@ -22,7 +22,7 @@ class HookPcmSocketServer(
     private val expectedPeerUid: Int,
     private val receiver: HookAudioCaptureAdapter,
     private val socketName: String = SOCKET_NAME,
-    private val onAudioFrame: () -> Unit = {},
+    private val onAudioFrame: (Int) -> Unit = {},
     private val onDiagnostic: (String) -> Unit = {},
 ) : PcmAudioSource {
     private val running = AtomicBoolean(false)
@@ -109,6 +109,7 @@ class HookPcmSocketServer(
         var firstFrameLogged = false
         var frameCount = 0L
         var acceptedFrameCount = 0L
+        var lastStreamId = 0
         // LocalSocket.isClosed() is not implemented on some Android releases and throws
         // UnsupportedOperationException. A closed socket is already surfaced by readInt/readFully.
         while (running.get()) {
@@ -116,6 +117,7 @@ class HookPcmSocketServer(
             val version = input.readUnsignedShort()
             val payloadSize = input.readInt()
             val timestampMs = input.readLong()
+            val streamId = input.readInt()
             if (magic != FRAME_MAGIC || version != PROTOCOL_VERSION ||
                 payloadSize < MIN_FRAME_BYTES || payloadSize > MAX_FRAME_BYTES ||
                 payloadSize % 2 != 0
@@ -124,9 +126,13 @@ class HookPcmSocketServer(
             }
             val pcm = ByteArray(payloadSize)
             input.readFully(pcm)
+            if (streamId != lastStreamId) {
+                onDiagnostic("TikTok AudioTrack stream identity changed old=" + lastStreamId + " new=" + streamId)
+                lastStreamId = streamId
+            }
             val accepted = receiver.submitFrame(pcm, timestampMs.takeIf { it > 0L } ?: SystemClock.elapsedRealtime())
             if (accepted) acceptedFrameCount += 1
-            runCatching { onAudioFrame() }
+            runCatching { onAudioFrame(streamId) }
             frameCount += 1
             if (!firstFrameLogged) {
                 firstFrameLogged = true
@@ -159,7 +165,7 @@ class HookPcmSocketServer(
         private const val TAG = "LiveTransHookPcm"
         const val SOCKET_NAME = "livetrans_hook_pcm_v1"
         const val FRAME_MAGIC = 0x53535043 // "SSPC"
-        const val PROTOCOL_VERSION = 1
+        const val PROTOCOL_VERSION = 2
         const val MIN_FRAME_BYTES = 320 // 10 ms at 16 kHz mono PCM16
         const val MAX_FRAME_BYTES = 32 * 1024
     }

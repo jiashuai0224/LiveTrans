@@ -22,7 +22,8 @@ import java.util.concurrent.TimeUnit;
 final class HookPcmSocketClient {
     private static final String SOCKET_NAME = "livetrans_hook_pcm_v1";
     private static final int MAGIC = 0x53535043; // SSPC
-    private static final int VERSION = 1;
+    private static final int VERSION = 2;
+    private static volatile int currentTrackId = 0;
     private static final int TARGET_RATE = 16000;
     private static final int FRAME_BYTES = 640; // 20 ms, mono PCM16
     private static final int MAX_QUEUE = 64;
@@ -54,7 +55,7 @@ final class HookPcmSocketClient {
             if (track.getAudioFormat() != AudioFormat.ENCODING_PCM_16BIT) return;
             int rate = track.getSampleRate();
             int channels = Math.max(1, Math.min(8, track.getChannelCount()));
-            appendResampled(source, offset, length, rate, channels);
+            appendResampled(source, offset, length, rate, channels, trackIdentity(track));
         } catch (Throwable ignored) {
             // Never let diagnostics or conversion failures interfere with TikTok playback.
         }
@@ -73,13 +74,13 @@ final class HookPcmSocketClient {
                 float sample = Math.max(-1.0f, Math.min(1.0f, source[offset + i]));
                 normalized[i] = (short) Math.round(sample * 32767.0f);
             }
-            appendResampled(normalized, 0, normalized.length, rate, channels);
+            appendResampled(normalized, 0, normalized.length, rate, channels, trackIdentity(track));
         } catch (Throwable ignored) {
             // Best-effort capture only; never interfere with playback.
         }
     }
 
-    private static void appendResampled(short[] source, int offset, int length, int rate, int channels) {
+    private static void appendResampled(short[] source, int offset, int length, int rate, int channels, int streamId) {
         if (rate < 8000 || rate > 192000 || length < channels) return;
         int samples = length / channels;
         int outputCount = Math.max(1, (int) (((long) samples * TARGET_RATE) / rate));
@@ -96,7 +97,14 @@ final class HookPcmSocketClient {
             converted[i * 2] = (byte) (value & 0xff);
             converted[i * 2 + 1] = (byte) ((value >>> 8) & 0xff);
         }
-        append(converted);
+        append(converted, streamId);
+    }
+
+    private static int trackIdentity(AudioTrack track) {
+        int identity = System.identityHashCode(track);
+        int session = 0;
+        try { session = track.getAudioSessionId(); } catch (Throwable ignored) {}
+        return 31 * identity + session;
     }
 
     static void offerBytes(AudioTrack track, byte[] source, int offset, int length) {
@@ -144,8 +152,15 @@ final class HookPcmSocketClient {
         return sum / channels;
     }
 
-    private static void append(byte[] bytes) {
+    private static void append(byte[] bytes, int streamId) {
         synchronized (BUFFER_LOCK) {
+            if (streamId != currentTrackId) {
+                // AudioTrack replacement is a strong feed-item boundary: never combine PCM
+                // buffered by the previous player instance with the new video's audio.
+                pendingSize = 0;
+                QUEUE.clear();
+                currentTrackId = streamId;
+            }
             if (pendingSize + bytes.length > pending.length) {
                 int newSize = Math.max(pending.length * 2, pendingSize + bytes.length);
                 pending = Arrays.copyOf(pending, Math.min(newSize, FRAME_BYTES * 64));
@@ -191,6 +206,7 @@ final class HookPcmSocketClient {
                     output.writeShort(VERSION);
                     output.writeInt(frame.length);
                     output.writeLong(SystemClock.elapsedRealtime());
+                    output.writeInt(currentTrackId);
                     output.write(frame);
                     output.flush();
                 }

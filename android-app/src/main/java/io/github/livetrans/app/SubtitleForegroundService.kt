@@ -42,6 +42,7 @@ class SubtitleForegroundService : Service() {
     private var hookAudioSource: PcmAudioSource? = null
     private var hookMediaActive = false
     @Volatile private var lastHookAudioFrameAt = 0L
+    @Volatile private var lastHookAudioTrackId = 0
     private var hookAutoMediaEpoch = 0L
     private var pairer: GeminiTranscriptPairer? = null
     private var monitor: MediaSessionIdentityMonitor? = null
@@ -243,7 +244,7 @@ class SubtitleForegroundService : Service() {
                 if (recentHookFrame > 0L &&
                     SystemClock.elapsedRealtime() - recentHookFrame <= AUTO_HOOK_IDLE_GAP_MS
                 ) {
-                    beginAutoHookVideoSession(recentHookFrame)
+                    beginAutoHookVideoSession(recentHookFrame, lastHookAudioTrackId, false)
                 }
             }
             val hookEventAt = mediaPrefs.getLong(PREF_HOOK_EVENT_TIME, 0L)
@@ -275,29 +276,38 @@ class SubtitleForegroundService : Service() {
      * The authenticated PCM stream itself is therefore the fallback signal that playback began.
      * A long audio-write gap starts a fresh epoch, covering pause/resume and most video changes.
      */
-    private fun onTikTokAudioFrame() {
+    private fun onTikTokAudioFrame(trackId: Int) {
         val now = SystemClock.elapsedRealtime()
         val previous = lastHookAudioFrameAt
+        val previousTrackId = lastHookAudioTrackId
+        lastHookAudioTrackId = trackId
         lastHookAudioFrameAt = now
-        if (previous == 0L || now - previous > AUTO_HOOK_IDLE_GAP_MS) {
+        val trackChanged = previousTrackId != 0 && previousTrackId != trackId
+        if (trackChanged) {
+            DiagnosticLogger.info(this, "MediaIdentity", "TikTok AudioTrack replaced oldTrack=" + previousTrackId + " newTrack=" + trackId + "; starting a fresh video epoch")
+        }
+        if (previous == 0L || now - previous > AUTO_HOOK_IDLE_GAP_MS || trackChanged) {
             DiagnosticLogger.info(this, "HookPCM", "TikTok Hook PCM first/new-epoch frame received; timestamp=" + (hookAudioSource?.latestCaptureTimestampMs() ?: 0L) + " runtimeStarted=" + runtimeStarted + " hookMediaActive=" + hookMediaActive)
         }
         if (hookMediaActive) return
-        if (previous == 0L || now - previous > AUTO_HOOK_IDLE_GAP_MS) {
-            mainHandler.post { beginAutoHookVideoSession(now) }
+        if (previous == 0L || now - previous > AUTO_HOOK_IDLE_GAP_MS || trackChanged) {
+            mainHandler.post { beginAutoHookVideoSession(now, trackId, trackChanged) }
         }
     }
 
-    private fun beginAutoHookVideoSession(frameAt: Long) {
+    private fun beginAutoHookVideoSession(frameAt: Long, trackId: Int, forceBoundary: Boolean = false) {
         if (!runtimeStarted || hookMediaActive) return
         // Ignore delayed callbacks if another audio epoch has already superseded this one.
-        if (lastHookAudioFrameAt - frameAt > AUTO_HOOK_IDLE_GAP_MS) return
+        if (lastHookAudioFrameAt - frameAt > AUTO_HOOK_IDLE_GAP_MS || lastHookAudioTrackId != trackId) return
+        if (!forceBoundary && lastHookAudioFrameAt - frameAt > AUTO_HOOK_IDLE_GAP_MS) return
         val activeBridge = bridge ?: return
         val activeListener = listener ?: return
         hookAutoMediaEpoch += 1L
         val key = MediaKey("hook-video:$TIKTOK_PACKAGE:$hookAutoMediaEpoch")
         Log.i(TAG, "TikTok feed audio detected; starting automatic video session epoch=$hookAutoMediaEpoch hookTimestamp=${hookAudioSource?.latestCaptureTimestampMs()} playbackTimestamp=${compositeSource?.latestCaptureTimestampMs()}")
         compositeSource?.selectSource(AudioSourceKind.LSPOSED_HOOK)
+        overlay?.clear()
+        DiagnosticLogger.info(this, "SubtitleOverlay", "Cleared overlay before automatic TikTok video epoch switch track=" + trackId + " forceBoundary=" + forceBoundary)
         activeBridge.stopMedia(activeListener)
         val token = activeBridge.beginMedia(key, GeminiLiveConfig(apiKey ?: return), activeListener)
         DiagnosticLogger.info(this, "MediaIdentity", "Auto TikTok video session started key=" + key.value + " token=" + token + " source=LSPOSED_HOOK")
