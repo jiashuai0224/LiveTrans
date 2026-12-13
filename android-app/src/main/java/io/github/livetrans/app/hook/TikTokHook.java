@@ -132,7 +132,7 @@ public final class TikTokHook implements IXposedHookLoadPackage {
                         @Override protected void afterHookedMethod(MethodHookParam p) {
                             boolean force = isNewRoomMethod(method);
                             String event = isHiddenMethod(method) ? "LIVE_FRAGMENT_HIDDEN" : "LIVE_FRAGMENT_VISIBLE";
-                            emit(event, className, method, force);
+                            emit(event, className, method, force, describeRoomSignal(p), System.identityHashCode(p.thisObject));
                         }
                     });
                     if (hooks == null || hooks.isEmpty()) XposedBridge.log(TAG + "method unavailable: " + key);
@@ -150,7 +150,51 @@ public final class TikTokHook implements IXposedHookLoadPackage {
         return "onConceal".equals(m) || "endRoom".equals(m) || "onPause".equals(m);
     }
 
+    private static String describeRoomSignal(XC_MethodHook.MethodHookParam p) {
+        StringBuilder out = new StringBuilder();
+        out.append("instance=").append(System.identityHashCode(p.thisObject));
+        if (p.args != null) {
+            for (int i = 0; i < Math.min(p.args.length, 8); i++) {
+                Object value = p.args[i];
+                if (value == null) continue;
+                out.append(";arg").append(i).append("Type=").append(value.getClass().getName());
+                if (value instanceof String || value instanceof Number || value instanceof Boolean) {
+                    out.append(";arg").append(i).append("=").append(String.valueOf(value));
+                }
+                appendRoomFields(out, value);
+            }
+        }
+        appendRoomFields(out, p.thisObject);
+        String result = out.toString();
+        return result.length() > 1800 ? result.substring(0, 1800) : result;
+    }
+
+    private static void appendRoomFields(StringBuilder out, Object target) {
+        if (target == null) return;
+        Class<?> type = target.getClass();
+        int depth = 0;
+        while (type != null && type != Object.class && depth++ < 4) {
+            for (java.lang.reflect.Field field : type.getDeclaredFields()) {
+                String name = field.getName().toLowerCase(java.util.Locale.ROOT);
+                if (!(name.contains("room") || name.contains("live") || name.equals("id") || name.endsWith("id"))) continue;
+                try {
+                    field.setAccessible(true);
+                    Object value = field.get(target);
+                    if (value instanceof String || value instanceof Number) {
+                        out.append(";field.").append(field.getName()).append("=").append(String.valueOf(value));
+                    }
+                } catch (Throwable ignored) { }
+                if (out.length() > 1700) return;
+            }
+            type = type.getSuperclass();
+        }
+    }
+
     private void emit(String type, String owner, String method, boolean forceNewRoom) {
+        emit(type, owner, method, forceNewRoom, "no-room-signal", 0);
+    }
+
+    private void emit(String type, String owner, String method, boolean forceNewRoom, String roomSignal, int instanceId) {
         try {
             Class<?> thread = XposedHelpers.findClass("android.app.ActivityThread", null);
             Context context = (Context) XposedHelpers.callStaticMethod(thread, "currentApplication");
@@ -160,9 +204,12 @@ public final class TikTokHook implements IXposedHookLoadPackage {
             event.putExtra("owner", owner);
             event.putExtra("method", method);
             event.putExtra("force_new_room", forceNewRoom);
+            event.putExtra("room_signal", roomSignal);
+            event.putExtra("instance_id", instanceId);
             event.putExtra("time", System.currentTimeMillis());
             context.sendBroadcast(event);
-            XposedBridge.log(TAG + type + " " + owner + "#" + method + " force=" + forceNewRoom);
+            XposedBridge.log(TAG + type + " " + owner + "#" + method + " force=" + forceNewRoom
+                + " instance=" + instanceId + " signal=" + roomSignal);
         } catch (Throwable t) { XposedBridge.log(TAG + "broadcast failed: " + t); }
     }
 }
