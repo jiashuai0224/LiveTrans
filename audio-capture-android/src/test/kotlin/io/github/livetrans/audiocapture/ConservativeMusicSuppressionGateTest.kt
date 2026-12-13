@@ -26,6 +26,18 @@ class ConservativeMusicSuppressionGateTest {
     }
 
     @Test
+    fun activeSpeechAlwaysPassesAndClearsMusicStreak() {
+        val gate = ConservativeMusicSuppressionGate()
+        repeat(2) {
+            gate.update(ConservativeMusicSuppressionGate.Label.MUSIC_LIKE, 0.90, 1_000L + it)
+        }
+        assertTrue(gate.shouldSuppress(1_001L))
+        assertFalse(gate.shouldSuppress(1_002L, speechActive = true))
+        gate.update(ConservativeMusicSuppressionGate.Label.MUSIC_LIKE, 0.90, 1_003L)
+        assertFalse(gate.shouldSuppress(1_003L))
+    }
+
+    @Test
     fun weakMusicDecisionDoesNotActivateGate() {
         val gate = ConservativeMusicSuppressionGate()
         repeat(3) {
