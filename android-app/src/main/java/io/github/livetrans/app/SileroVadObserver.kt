@@ -17,10 +17,7 @@ import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicLong
 
-/**
- * Local Silero VAD observer. It runs asynchronously and never gates Gemini PCM delivery.
- * VAD output is an activity signal only; it is not an ASR result or a music classifier.
- */
+/** Local Silero VAD observer. It runs asynchronously and never gates Gemini PCM delivery. */
 internal class SileroVadObserver(
     context: Context,
     private val onActivityChanged: (active: Boolean, probability: Float, timestampMs: Long) -> Unit,
@@ -47,6 +44,8 @@ internal class SileroVadObserver(
     private var temporalActiveRatioSum = 0.0
     private var temporalRmsCvSum = 0.0
     private var temporalCentroidCvSum = 0.0
+    private var temporalPeriodicitySum = 0.0
+    private var temporalSpectralFluxSum = 0.0
 
     override fun onPcmFrame(frame: PcmAudioFrame) {
         if (closed.get() || modelUnavailable) return
@@ -88,6 +87,8 @@ internal class SileroVadObserver(
             temporalActiveRatioSum += profile.vadActiveRatio
             temporalRmsCvSum += profile.rmsCoefficientOfVariation
             temporalCentroidCvSum += profile.centroidCoefficientOfVariation
+            temporalPeriodicitySum += profile.meanPeriodicity
+            temporalSpectralFluxSum += profile.meanSpectralFlux
         }
         val bucket = if (vadActive) 1 else 0
         acousticCounts[bucket]++
@@ -104,12 +105,14 @@ internal class SileroVadObserver(
         val active = acousticSummary(1)
         val temporal = if (temporalProfileCount == 0L) "n=0" else String.format(
             java.util.Locale.US,
-            "n=%d,stability=%.3f,vadActiveRatio=%.3f,rmsCv=%.3f,centroidCv=%.3f",
+            "n=%d,stability=%.3f,vadActiveRatio=%.3f,rmsCv=%.3f,centroidCv=%.3f,periodicity=%.3f,spectralFlux=%.4f",
             temporalProfileCount,
             temporalStabilitySum / temporalProfileCount,
             temporalActiveRatioSum / temporalProfileCount,
             temporalRmsCvSum / temporalProfileCount,
-            temporalCentroidCvSum / temporalProfileCount
+            temporalCentroidCvSum / temporalProfileCount,
+            temporalPeriodicitySum / temporalProfileCount,
+            temporalSpectralFluxSum / temporalProfileCount
         )
         DiagnosticLogger.info(appContext, "SileroVAD",
             "AcousticDiagnostics intervalMs=" + (now - lastAcousticLogAtMs) +
@@ -123,6 +126,8 @@ internal class SileroVadObserver(
         temporalActiveRatioSum = 0.0
         temporalRmsCvSum = 0.0
         temporalCentroidCvSum = 0.0
+        temporalPeriodicitySum = 0.0
+        temporalSpectralFluxSum = 0.0
         lastAcousticLogAtMs = now
     }
 
@@ -152,6 +157,8 @@ internal class SileroVadObserver(
                 temporalActiveRatioSum = 0.0
                 temporalRmsCvSum = 0.0
                 temporalCentroidCvSum = 0.0
+                temporalPeriodicitySum = 0.0
+                temporalSpectralFluxSum = 0.0
                 lastAcousticLogAtMs = 0L
                 if (speechActive) {
                     speechActive = false

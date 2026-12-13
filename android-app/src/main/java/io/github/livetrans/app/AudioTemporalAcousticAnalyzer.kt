@@ -13,6 +13,8 @@ internal data class AudioTemporalProfile(
     val centroidCoefficientOfVariation: Double,
     val flatnessCoefficientOfVariation: Double,
     val temporalStabilityScore: Double,
+    val meanPeriodicity: Double,
+    val meanSpectralFlux: Double,
 )
 
 internal class AudioTemporalAcousticAnalyzer(
@@ -21,6 +23,10 @@ internal class AudioTemporalAcousticAnalyzer(
     private val rms = ArrayList<Double>(windowsPerProfile)
     private val centroid = ArrayList<Double>(windowsPerProfile)
     private val flatness = ArrayList<Double>(windowsPerProfile)
+    private val periodicity = ArrayList<Double>(windowsPerProfile)
+    private var previousBands: DoubleArray? = null
+    private var spectralFluxSum = 0.0
+    private var spectralFluxCount = 0
     private var activeCount = 0
 
     init {
@@ -31,6 +37,16 @@ internal class AudioTemporalAcousticAnalyzer(
         rms += dbToLinear(features.rmsDb)
         centroid += features.spectralCentroidHz
         flatness += features.spectralFlatness
+        periodicity += features.periodicity.coerceIn(0.0, 1.0)
+        previousBands?.let { previous ->
+            var positiveDifference = 0.0
+            for (index in features.spectralBands.indices) {
+                positiveDifference += maxOf(0.0, features.spectralBands[index] - previous[index])
+            }
+            spectralFluxSum += positiveDifference
+            spectralFluxCount++
+        }
+        previousBands = features.spectralBands.copyOf()
         if (vadActive) activeCount++
         if (rms.size < windowsPerProfile) return null
 
@@ -52,6 +68,8 @@ internal class AudioTemporalAcousticAnalyzer(
             centroidCoefficientOfVariation = centroidCv,
             flatnessCoefficientOfVariation = flatnessCv,
             temporalStabilityScore = stability,
+            meanPeriodicity = periodicity.average(),
+            meanSpectralFlux = if (spectralFluxCount == 0) 0.0 else spectralFluxSum / spectralFluxCount,
         )
         reset()
         return result
@@ -61,6 +79,10 @@ internal class AudioTemporalAcousticAnalyzer(
         rms.clear()
         centroid.clear()
         flatness.clear()
+        periodicity.clear()
+        previousBands = null
+        spectralFluxSum = 0.0
+        spectralFluxCount = 0
         activeCount = 0
     }
 
