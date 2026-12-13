@@ -1,37 +1,40 @@
-name: LiveTrans Android validation
+name: LiveTrans Android CI
 
 on:
   push:
-    branches:
-      - main
+    branches: [main]
   pull_request:
-    branches:
-      - main
+    branches: [main]
   workflow_dispatch:
 
 permissions:
   contents: read
 
+concurrency:
+  group: android-ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
-  validate:
+  android:
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     env:
       HAS_RELEASE_SIGNING: ${{ secrets.LIVETRANS_KEYSTORE_BASE64 != '' && secrets.LIVETRANS_KEYSTORE_PASSWORD != '' && secrets.LIVETRANS_KEY_ALIAS != '' && secrets.LIVETRANS_KEY_PASSWORD != '' }}
-    timeout-minutes: 35
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '17'
+          cache: gradle
+      - uses: gradle/actions/setup-gradle@v4
       - uses: android-actions/setup-android@v4
         with:
-          packages: ''
-      - name: Install Android 35 SDK
-        run: sdkmanager "platforms;android-35" "build-tools;35.0.0"
-      - name: Run unit tests and build the new debug APK
+          packages: 'platforms;android-35,build-tools;35.0.0'
+
+      - name: Test and build debug APK
         run: |
-          ./gradlew --no-daemon --max-workers=2 \
+          ./gradlew --no-daemon --build-cache --max-workers=2 \
             :domain:test \
             :engine-gemini:test \
             :subtitle-coordinator:test \
@@ -39,10 +42,10 @@ jobs:
             :storage-android:compileDebugKotlin \
             :audio-capture-android:compileDebugKotlin \
             :audio-capture-android:testDebugUnitTest \
-            :android-app:compileDebugKotlin \
+            :android-app:testDebugUnitTest \
             :android-app:assembleDebug
 
-      - name: Prepare stable release signing key
+      - name: Prepare release signing key
         if: ${{ env.HAS_RELEASE_SIGNING == 'true' }}
         env:
           KEYSTORE_BASE64: ${{ secrets.LIVETRANS_KEYSTORE_BASE64 }}
@@ -51,23 +54,30 @@ jobs:
           KEY_PASSWORD: ${{ secrets.LIVETRANS_KEY_PASSWORD }}
         run: |
           echo "$KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/livetrans-release.jks"
-          echo "LIVETRANS_KEYSTORE_PATH=$RUNNER_TEMP/livetrans-release.jks" >> "$GITHUB_ENV"
-          echo "LIVETRANS_KEYSTORE_PASSWORD=$KEYSTORE_PASSWORD" >> "$GITHUB_ENV"
-          echo "LIVETRANS_KEY_ALIAS=$KEY_ALIAS" >> "$GITHUB_ENV"
-          echo "LIVETRANS_KEY_PASSWORD=$KEY_PASSWORD" >> "$GITHUB_ENV"
+          {
+            echo "LIVETRANS_KEYSTORE_PATH=$RUNNER_TEMP/livetrans-release.jks"
+            echo "LIVETRANS_KEYSTORE_PASSWORD=$KEYSTORE_PASSWORD"
+            echo "LIVETRANS_KEY_ALIAS=$KEY_ALIAS"
+            echo "LIVETRANS_KEY_PASSWORD=$KEY_PASSWORD"
+          } >> "$GITHUB_ENV"
+
       - name: Build signed release APK
         if: ${{ env.HAS_RELEASE_SIGNING == 'true' }}
-        run: ./gradlew --no-daemon --max-workers=2 :android-app:assembleRelease
-      - name: Upload signed release APK
+        run: ./gradlew --no-daemon --build-cache --max-workers=2 :android-app:assembleRelease
+
+      - name: Upload debug APK (short-lived)
+        uses: actions/upload-artifact@v4
+        with:
+          name: livetrans-android-debug
+          path: android-app/build/outputs/apk/debug/android-app-debug.apk
+          if-no-files-found: error
+          retention-days: 1
+
+      - name: Upload signed release APK (short-lived)
         if: ${{ env.HAS_RELEASE_SIGNING == 'true' }}
         uses: actions/upload-artifact@v4
         with:
-          name: livetrans-gemini4-release
+          name: livetrans-android-release
           path: android-app/build/outputs/apk/release/*.apk
           if-no-files-found: error
-      - name: Upload debug APK
-        uses: actions/upload-artifact@v4
-        with:
-          name: livetrans-gemini4-main-debug
-          path: android-app/build/outputs/apk/debug/android-app-debug.apk
-          if-no-files-found: error
+          retention-days: 1

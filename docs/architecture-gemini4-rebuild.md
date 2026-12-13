@@ -127,4 +127,4 @@ The following legacy concepts are not architectural foundations for this rebuild
 - The subtitle path consumes `serverContent.outputTranscription.text`. Gemini's generated 24 kHz speech audio is intentionally ignored because this product renders text subtitles, not translated voice playback.
 - The target language code is `zh-Hans` (Simplified Chinese); source language detection remains automatic.
 
-The legacy `:app`, `:core`, and `:desktop` modules are being removed from the active Gradle build after the new application passes its complete build. They are not dependencies of the new application.
+The legacy `:app`, `:core`, and `:desktop` modules have been removed from this Android-only development line. They are not dependencies of the new application.
