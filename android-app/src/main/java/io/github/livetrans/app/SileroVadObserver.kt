@@ -7,6 +7,7 @@ import ai.onnxruntime.OnnxTensor
 import ai.onnxruntime.OrtEnvironment
 import ai.onnxruntime.OrtSession
 import io.github.livetrans.audiocapture.VoiceActivityObserver
+import io.github.livetrans.audiocapture.ConservativeMusicSuppressionGate
 import io.github.livetrans.domain.PcmAudioFrame
 import java.io.File
 import java.io.FileOutputStream
@@ -40,6 +41,9 @@ internal class SileroVadObserver(
     private val acousticSums = Array(2) { DoubleArray(5) }
     private val temporalAnalyzer = AudioTemporalAcousticAnalyzer()
     private val shadowClassifier = AudioShadowMusicClassifier()
+    private val musicSuppressionGate = ConservativeMusicSuppressionGate()
+    @Volatile private var lastGateSuppressed = false
+    private val suppressedPcmFrames = AtomicLong(0L)
     private var shadowProfileCount = 0L
     private var shadowSpeechCount = 0L
     private var shadowMusicCount = 0L
@@ -88,6 +92,25 @@ internal class SileroVadObserver(
         }
     }
 
+    override fun shouldDeliverToTranslation(): Boolean {
+        val suppress = !closed.get() && musicSuppressionGate.shouldSuppress(SystemClock.elapsedRealtime())
+        if (suppress) {
+            val count = suppressedPcmFrames.incrementAndGet()
+            if (!lastGateSuppressed) {
+                DiagnosticLogger.info(appContext, "MusicSuppression",
+                    "Gate activated; high-strength consecutive MUSIC_LIKE decisions confirmed")
+            }
+            if (count == 1L || count % 100L == 0L) {
+                DiagnosticLogger.info(appContext, "MusicSuppression", "Suppressed PCM frame count=$count")
+            }
+        } else if (lastGateSuppressed) {
+            DiagnosticLogger.info(appContext, "MusicSuppression",
+                "Gate released; speech/mixed/uncertain decision or stale classifier state")
+        }
+        lastGateSuppressed = suppress
+        return !suppress
+    }
+
     private fun recordAcousticWindow(chunk: FloatArray, vadActive: Boolean) {
         val features = AudioAcousticFeatureExtractor.extract(chunk)
         temporalAnalyzer.add(features, vadActive)?.let { profile ->
@@ -95,6 +118,14 @@ internal class SileroVadObserver(
                 shadowProfileCount++
                 shadowConfidenceSum += classification.confidence
                 shadowLatestLabel = classification.label.name.lowercase()
+                val gateLabel = when (classification.label) {
+                    ShadowAudioClass.SPEECH_LIKE -> ConservativeMusicSuppressionGate.Label.SPEECH_LIKE
+                    ShadowAudioClass.MUSIC_LIKE -> ConservativeMusicSuppressionGate.Label.MUSIC_LIKE
+                    ShadowAudioClass.MIXED -> ConservativeMusicSuppressionGate.Label.MIXED
+                    ShadowAudioClass.QUIET -> ConservativeMusicSuppressionGate.Label.QUIET
+                    ShadowAudioClass.UNCERTAIN -> ConservativeMusicSuppressionGate.Label.UNCERTAIN
+                }
+                musicSuppressionGate.update(gateLabel, classification.confidence, SystemClock.elapsedRealtime())
                 when (classification.label) {
                     ShadowAudioClass.SPEECH_LIKE -> shadowSpeechCount++
                     ShadowAudioClass.MUSIC_LIKE -> shadowMusicCount++
@@ -146,7 +177,9 @@ internal class SileroVadObserver(
             "AcousticDiagnostics intervalMs=" + (now - lastAcousticLogAtMs) +
                 " vadInactive=" + inactive + " vadActive=" + active +
                 " temporal=" + temporal + " shadow=" + shadow +
-                " note=shadow-only_no_music_classification_gate_no_audio_filtering")
+                " suppressionGateActive=" + musicSuppressionGate.shouldSuppress(now) +
+                " suppressedPcmFrames=" + suppressedPcmFrames.get() +
+                " note=protected_music_gate_two_strong_music_decisions_mixed_uncertain_pass_through")
         acousticCounts.fill(0L)
         acousticSums.forEach { it.fill(0.0) }
         temporalProfileCount = 0L
@@ -181,6 +214,9 @@ internal class SileroVadObserver(
 
     override fun onMediaSessionChanged() {
         if (closed.get()) return
+        // Invalidate a previous media's music decision synchronously, before new PCM can arrive.
+        musicSuppressionGate.reset()
+        lastGateSuppressed = false
         runCatching {
             executor.execute {
                 chunker.reset()
@@ -189,6 +225,7 @@ internal class SileroVadObserver(
                 acousticSums.forEach { it.fill(0.0) }
                 temporalAnalyzer.reset()
                 shadowClassifier.reset()
+                musicSuppressionGate.reset()
                 shadowProfileCount = 0L
                 shadowSpeechCount = 0L
                 shadowMusicCount = 0L
