@@ -14,6 +14,7 @@ class AudioAcousticFeatureExtractorTest {
         assertEquals(-180.0, features.rmsDb, 0.001)
         assertEquals(0.0, features.peak, 0.0)
         assertEquals(0.0, features.spectralCentroidHz, 0.0)
+        assertEquals(0.0, features.periodicity, 0.0)
         assertTrue(features.spectralFlatness.isFinite())
     }
 
@@ -31,6 +32,9 @@ class AudioAcousticFeatureExtractorTest {
         assertTrue(toneFeatures.spectralFlatness < noiseFeatures.spectralFlatness)
         assertTrue(toneFeatures.spectralCentroidHz > 0.0)
         assertTrue(noiseFeatures.spectralCentroidHz > 0.0)
+        assertTrue(toneFeatures.periodicity > noiseFeatures.periodicity)
+        assertEquals(8, toneFeatures.spectralBands.size)
+        assertEquals(1.0, toneFeatures.spectralBands.sum(), 0.0001)
         assertTrue(toneFeatures.rmsDb.isFinite())
         assertTrue(noiseFeatures.rmsDb.isFinite())
     }
