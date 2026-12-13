@@ -189,7 +189,7 @@ internal object AudioEnhancementEvaluator {
     }
 
     private fun rmsDb(samples: FloatArray): Double {
-        val meanSquare = samples.sumOf { it.toDouble() * it } / samples.size
+        val meanSquare = samples.sumOf { it.toDouble() * it.toDouble() } / samples.size
         return 10.0 * ln(maxOf(meanSquare, 1.0e-12)) / ln(10.0)
     }
 
