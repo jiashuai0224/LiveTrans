@@ -88,3 +88,22 @@ Do not choose a model from a single aggregate score. Report each scenario separa
 - Model inference, resampling, STFT/iSTFT, buffering, and JNI overhead must all be included in
   end-to-end timing.
 - Keep all candidate inference in the evaluation branch until the user approves measured results.
+
+## Running the GTCRN smoke test on a phone
+
+The separate `GTCRN Device Test Package` workflow creates two signed APKs:
+
+1. The ordinary signed Release app APK.
+2. The matching Release instrumentation-test APK, which contains the pinned GTCRN model in its test-only assets.
+
+Install both APKs on the same Android device. The test package is not a replacement app and does not change the production audio pipeline. Run the instrumentation test from a computer with Android Platform Tools (ADB), or from an Android shell environment that provides `adb`:
+
+```sh
+adb install -r <release-app.apk>
+adb install -r <release-androidTest.apk>
+adb shell am instrument -w io.github.livetrans.app.test/androidx.test.runner.AndroidJUnitRunner
+```
+
+The test runs 40 consecutive 16 ms frames, checks that ONNX Runtime loads the model and returns finite output of the expected length, records inference timing, then resets the streaming state and checks a silent frame. It is a runtime smoke test only; it does not establish music attenuation or speech preservation. The test does not capture microphone audio or upload recordings.
+
+If the test fails, collect the complete instrumentation output (including the ONNX Runtime error) before changing model code. Do not merge the candidate into production based only on a passing smoke test.
