@@ -16,6 +16,7 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import io.github.livetrans.domain.CoordinatorSnapshot
+import java.util.concurrent.atomic.AtomicLong
 
 /**
  * Scrollable live/history overlay. The background is normally transparent so subtitles blend
@@ -38,6 +39,7 @@ class SubtitleOverlayController(context: Context) : AutoCloseable {
     private var resizeStartHeight = 0
     private var pinnedToBottom = true
     private var revealGeneration = 0
+    private val renderGeneration = AtomicLong(0L)
 
     private val panelBackground = GradientDrawable().apply {
         setColor(0x00000000)
@@ -164,6 +166,7 @@ class SubtitleOverlayController(context: Context) : AutoCloseable {
     fun render(snapshot: CoordinatorSnapshot) {
         val current = content ?: return
         val scroller = scroll ?: return
+        val generation = renderGeneration.incrementAndGet()
         val shouldFollow = pinnedToBottom
         val lines = buildList {
             snapshot.committedSegments.takeLast(MAX_HISTORY_SEGMENTS).forEach {
@@ -177,9 +180,22 @@ class SubtitleOverlayController(context: Context) : AutoCloseable {
             }
         }
         current.post {
+            // A delayed render from an ended media epoch must never overwrite a newer blank state.
+            if (renderGeneration.get() != generation || content !== current) return@post
             current.text = lines.joinToString("\n").trimEnd()
-                .ifBlank { "LiveTrans 已就绪，等待媒体音频…" }
+                .ifBlank { EMPTY_OVERLAY_TEXT }
             if (shouldFollow) scroller.post { scroller.fullScroll(View.FOCUS_DOWN) }
+        }
+    }
+
+    /** Clears the visible overlay and invalidates any render already queued by the previous session. */
+    fun clear() {
+        val generation = renderGeneration.incrementAndGet()
+        val current = content ?: return
+        current.post {
+            if (renderGeneration.get() != generation || content !== current) return@post
+            current.text = EMPTY_OVERLAY_TEXT
+            scroll?.scrollTo(0, 0)
         }
     }
 
@@ -209,6 +225,7 @@ class SubtitleOverlayController(context: Context) : AutoCloseable {
     }
 
     override fun close() {
+        renderGeneration.incrementAndGet()
         revealGeneration += 1
         handler.removeCallbacksAndMessages(null)
         appearancePrefs.unregisterOnSharedPreferenceChangeListener(appearanceListener)
@@ -227,6 +244,7 @@ class SubtitleOverlayController(context: Context) : AutoCloseable {
     companion object {
         private const val TAG = "LiveTransOverlay"
         private const val MAX_HISTORY_SEGMENTS = 200
+        private const val EMPTY_OVERLAY_TEXT = "LiveTrans 已就绪，等待媒体音频…"
         private const val REVEAL_DURATION_MS = 1_800L
     }
 }
