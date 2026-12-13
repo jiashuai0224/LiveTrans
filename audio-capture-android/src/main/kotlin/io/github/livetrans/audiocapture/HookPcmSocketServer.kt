@@ -23,6 +23,7 @@ class HookPcmSocketServer(
     private val receiver: HookAudioCaptureAdapter,
     private val socketName: String = SOCKET_NAME,
     private val onAudioFrame: () -> Unit = {},
+    private val onDiagnostic: (String) -> Unit = {},
 ) : PcmAudioSource {
     private val running = AtomicBoolean(false)
     @Volatile private var listener: PlaybackCaptureListener? = null
@@ -36,6 +37,7 @@ class HookPcmSocketServer(
         receiver.start(listener)
         try {
             server = LocalServerSocket(socketName)
+            onDiagnostic("Hook PCM socket server listening name=" + socketName + " expectedTikTokUid=" + expectedPeerUid)
             worker = Thread(::acceptLoop, "LiveTrans-HookPcm").apply {
                 isDaemon = true
                 start()
@@ -50,6 +52,7 @@ class HookPcmSocketServer(
 
     override fun setAcceptingAudio(active: Boolean) {
         receiver.setAcceptingAudio(active)
+        onDiagnostic("Hook PCM receiver acceptingAudio=" + active + " connectedClients=" + clients.size)
         if (!active) clients.toList().forEach { socket -> runCatching { socket.close() } }
     }
 
@@ -68,12 +71,14 @@ class HookPcmSocketServer(
                 if (peerUid != expectedPeerUid) {
                     accepted.close()
                     report("Rejected Hook PCM peer uid=$peerUid", null)
+                    onDiagnostic("Rejected Hook PCM connection peerUid=" + peerUid + " expectedUid=" + expectedPeerUid)
                     continue
                 }
                 // Do not let an idle TikTok process monopolize accept(): each authenticated process
                 // gets its own reader so the process that actually owns the AudioTrack can deliver PCM.
                 clients.add(accepted)
                 Log.i(TAG, "Authenticated TikTok PCM client connected uid=$peerUid activeClients=${clients.size}")
+                onDiagnostic("Authenticated TikTok PCM client uid=" + peerUid + " activeClients=" + clients.size)
                 Thread({
                     try {
                         readFrames(accepted)
@@ -85,6 +90,7 @@ class HookPcmSocketServer(
                         clients.remove(accepted)
                         runCatching { accepted.close() }
                         Log.i(TAG, "TikTok PCM client disconnected activeClients=${clients.size}")
+                        onDiagnostic("TikTok PCM client disconnected activeClients=" + clients.size)
                     }
                 }, "LiveTrans-HookPcmClient").apply {
                     isDaemon = true
@@ -123,8 +129,10 @@ class HookPcmSocketServer(
             if (!firstFrameLogged) {
                 firstFrameLogged = true
                 Log.i(TAG, "First TikTok PCM frame received: bytes=$payloadSize timestamp=$timestampMs accepted=$accepted")
+                onDiagnostic("First TikTok PCM frame bytes=" + payloadSize + " timestamp=" + timestampMs + " accepted=" + accepted)
             } else if (frameCount % 500L == 0L) {
                 Log.i(TAG, "TikTok PCM frames received=$frameCount accepted=$acceptedFrameCount receiverGateAccepted=$accepted")
+                onDiagnostic("TikTok PCM progress frames=" + frameCount + " acceptedFrames=" + acceptedFrameCount + " lastFrameBytes=" + payloadSize + " lastTimestamp=" + timestampMs + " lastAccepted=" + accepted)
             }
         }
     }
