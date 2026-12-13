@@ -41,7 +41,7 @@ jobs:
             :audio-capture-android:compileDebugKotlin \
             :audio-capture-android:testDebugUnitTest \
             :android-app:testDebugUnitTest \
-            :android-app:compileDebugAndroidTestKotlin
+            :android-app:compileReleaseAndroidTestKotlin
 
       - name: Prepare release signing key
         env:
