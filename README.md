@@ -13,7 +13,7 @@
 
 ## 项目定位
 
-LiveTrans 是面向 Android 的实时语音翻译字幕应用。当前开发线采用 Gemini Live 原生实时语音理解与翻译架构，不再使用旧版本地 ASR 加独立文本翻译队列，也不提供 macOS 或 Windows 桌面端。Silero VAD 保留为本地语音活动辅助信号，不承担 ASR 或语义分段。
+LiveTrans 是面向 Android 的实时语音翻译字幕应用。当前开发线采用 Gemini Live 原生实时语音理解与翻译架构，不再使用旧版本地 ASR 加独立文本翻译队列，也不提供 macOS 或 Windows 桌面端。音频采集后直接送入 Gemini，不增加本地 VAD、音乐分类或音频过滤旁路。
 
 ## 当前架构
 
