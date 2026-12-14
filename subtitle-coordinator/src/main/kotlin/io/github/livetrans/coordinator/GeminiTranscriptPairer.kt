@@ -57,6 +57,14 @@ class GeminiTranscriptPairer(
             return listOf(CoordinatorEffect.Rejected(RejectReason.STALE_SESSION))
         }
         return when (event) {
+            is GeminiLiveEvent.InterimInputTranscript -> {
+                val merged = merge(sourceFull, event.text)
+                if (merged != sourceFull) {
+                    sourceFull = merged
+                    sourceDirty = true
+                }
+                emitPairedRevision()
+            }
             is GeminiLiveEvent.InputTranscript -> {
                 val merged = merge(sourceFull, event.text)
                 if (merged != sourceFull) {
