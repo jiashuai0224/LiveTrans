@@ -238,7 +238,7 @@ class SubtitleForegroundService : Service() {
                 if (recentHookFrame > 0L &&
                     SystemClock.elapsedRealtime() - recentHookFrame <= AUTO_HOOK_IDLE_GAP_MS
                 ) {
-                    beginAutoHookVideoSession(recentHookFrame, lastHookAudioTrackId, false)
+                    beginAutoHookVideoSession(recentHookFrame, lastHookAudioTrackId)
                 }
             }
             val hookEventAt = mediaPrefs.getLong(PREF_HOOK_EVENT_TIME, 0L)
@@ -278,22 +278,26 @@ class SubtitleForegroundService : Service() {
         lastHookAudioFrameAt = now
         val trackChanged = previousTrackId != 0 && previousTrackId != trackId
         if (trackChanged) {
-            DiagnosticLogger.info(this, "MediaIdentity", "TikTok AudioTrack replaced oldTrack=" + previousTrackId + " newTrack=" + trackId + "; starting a fresh video epoch")
+            // TikTok may recreate AudioTrack while the same video is still playing.
+            // A stream ID change is diagnostic only; it is not a reliable room/video boundary.
+            DiagnosticLogger.info(this, "MediaIdentity",
+                "TikTok AudioTrack replaced oldTrack=" + previousTrackId + " newTrack=" + trackId +
+                    "; retaining current media epoch until an idle gap or authoritative room event")
         }
-        if (previous == 0L || now - previous > AUTO_HOOK_IDLE_GAP_MS || trackChanged) {
+        val idleGap = previous == 0L || now - previous > AUTO_HOOK_IDLE_GAP_MS
+        if (idleGap) {
             DiagnosticLogger.info(this, "HookPCM", "TikTok Hook PCM first/new-epoch frame received; timestamp=" + (hookAudioSource?.latestCaptureTimestampMs() ?: 0L) + " runtimeStarted=" + runtimeStarted + " hookMediaActive=" + hookMediaActive)
         }
         if (hookMediaActive) return
-        if (previous == 0L || now - previous > AUTO_HOOK_IDLE_GAP_MS || trackChanged) {
-            mainHandler.post { beginAutoHookVideoSession(now, trackId, trackChanged) }
+        if (idleGap) {
+            mainHandler.post { beginAutoHookVideoSession(now, trackId) }
         }
     }
 
-    private fun beginAutoHookVideoSession(frameAt: Long, trackId: Int, forceBoundary: Boolean = false) {
+    private fun beginAutoHookVideoSession(frameAt: Long, trackId: Int) {
         if (!runtimeStarted || hookMediaActive) return
         // Ignore delayed callbacks if another audio epoch has already superseded this one.
         if (lastHookAudioFrameAt - frameAt > AUTO_HOOK_IDLE_GAP_MS || lastHookAudioTrackId != trackId) return
-        if (!forceBoundary && lastHookAudioFrameAt - frameAt > AUTO_HOOK_IDLE_GAP_MS) return
         val activeBridge = bridge ?: return
         val activeListener = listener ?: return
         hookAutoMediaEpoch += 1L
@@ -301,7 +305,7 @@ class SubtitleForegroundService : Service() {
         Log.i(TAG, "TikTok feed audio detected; starting automatic video session epoch=$hookAutoMediaEpoch hookTimestamp=${hookAudioSource?.latestCaptureTimestampMs()} playbackTimestamp=${compositeSource?.latestCaptureTimestampMs()}")
         compositeSource?.selectSource(AudioSourceKind.LSPOSED_HOOK)
         overlay?.clear()
-        DiagnosticLogger.info(this, "SubtitleOverlay", "Cleared overlay before automatic TikTok video epoch switch track=" + trackId + " forceBoundary=" + forceBoundary)
+        DiagnosticLogger.info(this, "SubtitleOverlay", "Cleared overlay before automatic TikTok video epoch switch track=" + trackId)
         activeBridge.stopMedia(activeListener)
         val token = activeBridge.beginMedia(key, GeminiLiveConfig(apiKey ?: return), activeListener)
         DiagnosticLogger.info(this, "MediaIdentity", "Auto TikTok video session started key=" + key.value + " token=" + token + " source=LSPOSED_HOOK")
