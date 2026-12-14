@@ -177,6 +177,7 @@ class MediaSessionController(
                     // Gemini periodically rotates resumable handles. Keep only the latest valid one.
                     activeConfig = activeConfig?.copy(resumptionHandle = event.handle)
                 }
+                is GeminiLiveEvent.InterimInputTranscript,
                 is GeminiLiveEvent.InputTranscript,
                 is GeminiLiveEvent.OutputTranscript,
                 is GeminiLiveEvent.TurnCompleted -> Unit
