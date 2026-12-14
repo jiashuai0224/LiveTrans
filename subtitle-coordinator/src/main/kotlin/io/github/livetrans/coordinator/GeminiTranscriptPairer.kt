@@ -32,14 +32,11 @@ class GeminiTranscriptPairer(
     private var segmentId = SegmentId("segment-0")
 
     @Synchronized
-    fun activate(
-        token: SessionToken,
-        restoredSegments: List<io.github.livetrans.domain.SubtitleSegment> = emptyList(),
-    ): List<CoordinatorEffect> {
+    fun activate(token: SessionToken): List<CoordinatorEffect> {
         activeToken = token
-        nextSequence = (restoredSegments.maxOfOrNull { it.sequence } ?: -1L) + 1L
+        nextSequence = 0L
         resetTurn()
-        return coordinator.activate(token, restoredSegments)
+        return coordinator.activate(token)
     }
 
     @Synchronized
@@ -48,7 +45,6 @@ class GeminiTranscriptPairer(
             return listOf(CoordinatorEffect.Rejected(RejectReason.STALE_SESSION))
         }
         // Clear both draft and committed rows from the active overlay snapshot.
-        // Persisted repository history is not deleted by a display/session stop.
         val effects = coordinator.deactivate(token)
         activeToken = null
         resetTurn()

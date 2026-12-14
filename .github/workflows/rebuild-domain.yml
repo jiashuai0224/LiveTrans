@@ -37,7 +37,6 @@ jobs:
             :engine-gemini:test \
             :subtitle-coordinator:test \
             :media-session:test \
-            :storage-android:compileDebugKotlin \
             :audio-capture-android:compileDebugKotlin \
             :audio-capture-android:testDebugUnitTest \
             :android-app:testDebugUnitTest

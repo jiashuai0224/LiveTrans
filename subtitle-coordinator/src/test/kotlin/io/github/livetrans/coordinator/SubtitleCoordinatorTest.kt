@@ -48,7 +48,7 @@ class SubtitleCoordinatorTest {
         c.accept(update(token(), 1, stable = true))
         val commit = LiveTranslationEvent.Commit(token(), SegmentId("seg-1"), 1, 1, 200)
         val effects = c.accept(commit)
-        assertTrue(effects.first() is CoordinatorEffect.Persist)
+        assertTrue(effects.single() is CoordinatorEffect.Render)
         assertEquals(SegmentStatus.COMMITTED, c.snapshot().committedSegments.single().status)
         val late = c.accept(update(token(), 2, text = "late overwrite"))
         assertEquals(RejectReason.COMMITTED_SEGMENT_IMMUTABLE,
@@ -92,26 +92,5 @@ class SubtitleCoordinatorTest {
         assertEquals(SegmentStatus.DRAFT, c.snapshot().liveSegments.single().status)
     }
 
-    @Test fun activateRestoresCommittedHistoryWithTheNewSessionToken() {
-        val c = SubtitleCoordinator()
-        val previous = token(1)
-        val current = SessionToken(SessionId("s2"), 2, MediaKey("media-1"))
-        val historical = SubtitleSegment(
-            id = SegmentId("segment-4"),
-            token = previous,
-            sequence = 4,
-            revision = 2,
-            sourceText = "Previously heard",
-            translatedText = "之前听到的内容",
-            status = SegmentStatus.COMMITTED,
-            firstAudioTimestampMs = 100,
-            lastAudioTimestampMs = 500,
-        )
-        c.activate(current, listOf(historical))
-        val restored = c.snapshot().committedSegments.single()
-        assertEquals("之前听到的内容", restored.translatedText)
-        assertEquals(current, restored.token)
-        assertTrue(c.snapshot().liveSegments.isEmpty())
-    }
 
 }

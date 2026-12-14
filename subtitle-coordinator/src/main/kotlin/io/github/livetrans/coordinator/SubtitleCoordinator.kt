@@ -10,7 +10,7 @@ import io.github.livetrans.domain.SubtitleSegment
 
 /**
  * Owns transcript revisions and commit decisions. It has no Android, network, or database dependency.
- * Callers execute Persist effects before publishing the corresponding durable UI state.
+ * Committed segments remain in the active in-memory snapshot only.
  */
 class SubtitleCoordinator {
     private var activeToken: SessionToken? = null
@@ -18,10 +18,7 @@ class SubtitleCoordinator {
     private val committed = linkedMapOf<String, SubtitleSegment>()
 
     @Synchronized
-    fun activate(
-        token: SessionToken,
-        restoredSegments: List<SubtitleSegment> = emptyList(),
-    ): List<CoordinatorEffect> {
+    fun activate(token: SessionToken): List<CoordinatorEffect> {
         val current = activeToken
         if (current == token) return emptyList()
         if (current != null && token.epoch <= current.epoch) {
@@ -30,10 +27,6 @@ class SubtitleCoordinator {
         activeToken = token
         live.clear()
         committed.clear()
-        restoredSegments
-            .asSequence()
-            .filter { it.status == SegmentStatus.COMMITTED && it.token.mediaKey == token.mediaKey }
-            .forEach { segment -> committed[segment.id.value] = segment.copy(token = token) }
         return listOf(CoordinatorEffect.Render(snapshot()))
     }
 
@@ -104,10 +97,7 @@ class SubtitleCoordinator {
         )
         live.remove(key)
         committed[key] = finalSegment
-        return listOf(
-            CoordinatorEffect.Persist(finalSegment),
-            CoordinatorEffect.Render(snapshot()),
-        )
+        return listOf(CoordinatorEffect.Render(snapshot()))
     }
 
     @Synchronized
@@ -125,7 +115,7 @@ class SubtitleCoordinator {
 
     /**
      * Ends the active media scope and publishes an empty display snapshot.
-     * Durable repository rows are intentionally untouched; this only clears the live view.
+     * Clears all in-memory subtitle state at the end of the active media scope.
      */
     @Synchronized
     fun deactivate(token: SessionToken): List<CoordinatorEffect> {
