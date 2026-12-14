@@ -404,20 +404,12 @@ class SubtitleForegroundService : Service() {
         effects.forEach { effect ->
             when (effect) {
                 is CoordinatorEffect.Persist -> {
-                    runCatching { repository.commit(effect.segment) }
-                        .onSuccess { outcome ->
-                            DiagnosticLogger.info(this, "SubtitleHistory",
-                                "Persisted segment id=" + effect.segment.id.value +
-                                    " sequence=" + effect.segment.sequence +
-                                    " revision=" + effect.segment.revision +
-                                    " outcome=" + outcome +
-                                    " sourceChars=" + effect.segment.sourceText.length +
-                                    " translationChars=" + effect.segment.translatedText.length)
-                        }
-                        .onFailure {
-                            Log.e(TAG, "Unable to persist committed subtitle", it)
-                            DiagnosticLogger.error(this, "SubtitleHistory", "Unable to persist committed subtitle", it)
-                        }
+                    // Subtitle history is session-scoped and already held by SubtitleCoordinator.
+                    // Do not write committed segments to disk; the overlay keeps its in-memory list
+                    // until the media session ends or the service stops.
+                    DiagnosticLogger.info(this, "SubtitleSession",
+                        "Committed subtitle retained in active session memory only segment=" +
+                            effect.segment.id.value + " sequence=" + effect.segment.sequence)
                 }
                 is CoordinatorEffect.Render -> {
                     DiagnosticLogger.info(this, "SubtitlePipeline",
