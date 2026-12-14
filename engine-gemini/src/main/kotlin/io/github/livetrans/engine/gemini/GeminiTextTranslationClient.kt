@@ -58,7 +58,7 @@ class GeminiTextTranslationClient(
                 calls.remove(key, call)
                 response.use {
                     if (!it.isSuccessful) {
-                        if (!call.isCanceled()) onFailure("HTTP_${it.code}")
+                        if (!call.isCanceled()) onError("HTTP_${it.code}")
                         return
                     }
                     val body = it.body?.string().orEmpty()
