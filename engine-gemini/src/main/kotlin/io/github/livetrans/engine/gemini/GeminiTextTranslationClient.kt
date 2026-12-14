@@ -43,7 +43,7 @@ class GeminiTextTranslationClient(
     fun translate(
         request: SegmentTranslationRequest,
         onSuccess: (String) -> Unit,
-        onFailure: (String) -> Unit,
+        onError: (String) -> Unit,
     ) {
         val key = requestKey(request.token, request.segmentId.value)
         val call = client.newCall(buildRequest(request))
@@ -51,7 +51,7 @@ class GeminiTextTranslationClient(
         call.enqueue(object : Callback {
             override fun onFailure(call: Call, error: IOException) {
                 calls.remove(key, call)
-                if (!call.isCanceled()) onFailure(error.javaClass.simpleName)
+                if (!call.isCanceled()) onError(error.javaClass.simpleName)
             }
 
             override fun onResponse(call: Call, response: Response) {
@@ -64,7 +64,7 @@ class GeminiTextTranslationClient(
                     val body = it.body?.string().orEmpty()
                     val translated = runCatching { extractText(JSONObject(body)) }.getOrNull()
                     if (translated.isNullOrBlank()) {
-                        if (!call.isCanceled()) onFailure("EMPTY_TRANSLATION")
+                        if (!call.isCanceled()) onError("EMPTY_TRANSLATION")
                     } else if (!call.isCanceled()) {
                         onSuccess(translated.trim())
                     }
