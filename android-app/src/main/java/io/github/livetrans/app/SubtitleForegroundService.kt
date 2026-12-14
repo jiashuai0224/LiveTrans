@@ -33,7 +33,6 @@ import io.github.livetrans.engine.gemini.GeminiLiveConfig
 import io.github.livetrans.engine.gemini.GeminiLiveEvent
 import io.github.livetrans.mediasession.LiveTranslationEngineFactory
 import io.github.livetrans.mediasession.MediaSessionListener
-import io.github.livetrans.storage.SqliteSubtitleRepository
 
 class SubtitleForegroundService : Service() {
     private var projection: MediaProjection? = null
@@ -49,7 +48,6 @@ class SubtitleForegroundService : Service() {
     private var overlay: SubtitleOverlayController? = null
     private var listener: MediaSessionListener? = null
     private var apiKey: String? = null
-    private val repository by lazy { SqliteSubtitleRepository(this) }
     private val mainHandler = Handler(Looper.getMainLooper())
     private val mediaPrefs by lazy { getSharedPreferences("media_identity", MODE_PRIVATE) }
     private var lastMediaKey: MediaKey? = null
@@ -121,11 +119,7 @@ class SubtitleForegroundService : Service() {
             }
         }, mainHandler)
 
-        // Subtitle history is intentionally session-scoped, not an archive. A fresh runtime
-        // must never restore subtitles from a previous app/service run.
-        runCatching { repository.clearAllHistory() }
-            .onSuccess { DiagnosticLogger.info(this, "SubtitleHistory", "Cleared persisted history at runtime startup") }
-            .onFailure { Log.e(TAG, "Unable to clear persisted subtitle history at startup", it) }
+        // Subtitle state is entirely in-memory; a fresh runtime starts empty.
         lastMediaKey = null
         mediaPrefs.edit().remove(PREF_LAST_MEDIA_KEY).apply()
         val hookReceiver = HookAudioCaptureAdapter()
@@ -333,7 +327,6 @@ class SubtitleForegroundService : Service() {
             val previousKey = activeBridge.activeSession()?.mediaKey
             if (previousKey != key) {
                 // Clear immediately, before stopping the old engine or opening the new one.
-                // This is display-only; committed history remains in the repository.
                 overlay?.clear()
                 DiagnosticLogger.info(this, "SubtitleOverlay",
                     "TikTok LIVE room transition old=${previousKey?.value ?: "none"} new=${key.value}; overlay cleared")
@@ -359,17 +352,15 @@ class SubtitleForegroundService : Service() {
             val changed = previous == null || previous.mediaKey != current.mediaKey
             // Clear the visible overlay synchronously at the media-epoch boundary. The
             // coordinator activation below invalidates the old token, so late old-media
-            // transcripts cannot repopulate this blank overlay. SQLite history is untouched.
+            // transcripts cannot repopulate this blank overlay.
             if (changed) {
                 overlay?.clear()
                 DiagnosticLogger.info(this@SubtitleForegroundService, "SubtitleOverlay",
                     "Cleared overlay at media epoch boundary old=${oldKey?.value ?: "none"} new=${current.mediaKey.value}")
             }
-            DiagnosticLogger.info(this@SubtitleForegroundService, "SubtitleHistory",
-                "Media changed old=${oldKey?.value ?: "none"} new=${current.mediaKey.value}; persisted history preserved")
             lastMediaKey = current.mediaKey
             mediaPrefs.edit().putString(PREF_LAST_MEDIA_KEY, current.mediaKey.value).apply()
-            applyEffects(pairer?.activate(current, emptyList()).orEmpty())
+            applyEffects(pairer?.activate(current).orEmpty())
         }
 
         override fun onEngineEvent(event: GeminiLiveEvent) {
@@ -403,14 +394,6 @@ class SubtitleForegroundService : Service() {
     private fun applyEffects(effects: List<CoordinatorEffect>) {
         effects.forEach { effect ->
             when (effect) {
-                is CoordinatorEffect.Persist -> {
-                    // Subtitle history is session-scoped and already held by SubtitleCoordinator.
-                    // Do not write committed segments to disk; the overlay keeps its in-memory list
-                    // until the media session ends or the service stops.
-                    DiagnosticLogger.info(this, "SubtitleSession",
-                        "Committed subtitle retained in active session memory only segment=" +
-                            effect.segment.id.value + " sequence=" + effect.segment.sequence)
-                }
                 is CoordinatorEffect.Render -> {
                     DiagnosticLogger.info(this, "SubtitlePipeline",
                         "Render snapshot active=" + (effect.snapshot.activeToken != null) +
