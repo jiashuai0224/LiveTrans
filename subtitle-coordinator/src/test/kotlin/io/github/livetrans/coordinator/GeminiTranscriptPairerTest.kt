@@ -118,7 +118,6 @@ class GeminiTranscriptPairerTest {
         val draft = coordinator.snapshot().liveSegments.single()
         assertEquals("Source sentence", draft.sourceText)
         assertEquals("", draft.translatedText)
-        assertTrue(requests(coordinator.snapshot().let { emptyList() }).isEmpty())
     }
 
     @Test fun interimAndFinalCumulativeTranscriptDoNotDuplicateSource() {
