@@ -15,4 +15,4 @@ dependencyResolutionManagement {
     }
 }
 rootProject.name = "LiveTrans"
-include(":domain", ":subtitle-coordinator", ":engine-gemini", ":media-session", ":storage-android", ":audio-capture-android", ":android-app")
+include(":domain", ":subtitle-coordinator", ":engine-gemini", ":media-session", ":audio-capture-android", ":android-app")
