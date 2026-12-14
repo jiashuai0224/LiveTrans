@@ -12,13 +12,13 @@ sealed interface GeminiLiveEvent {
     data class InterimInputTranscript(val text: String, override val token: SessionToken) : GeminiLiveEvent
     data class InputTranscript(
         val text: String,
-        val finished: Boolean,
         override val token: SessionToken,
+        val finished: Boolean = false,
     ) : GeminiLiveEvent
     data class OutputTranscript(
         val text: String,
-        val finished: Boolean,
         override val token: SessionToken,
+        val finished: Boolean = false,
     ) : GeminiLiveEvent
     data class TurnCompleted(override val token: SessionToken) : GeminiLiveEvent
     data class GoAway(val timeLeft: String?, override val token: SessionToken) : GeminiLiveEvent
