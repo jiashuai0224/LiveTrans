@@ -369,18 +369,25 @@ class SubtitleForegroundService : Service() {
 
         override fun onEngineEvent(event: GeminiLiveEvent) {
             val payloadChars = when (event) {
+                is GeminiLiveEvent.InterimInputTranscript -> event.text.length
                 is GeminiLiveEvent.InputTranscript -> event.text.length
                 is GeminiLiveEvent.OutputTranscript -> event.text.length
                 else -> 0
             }
+            val completionFlags = when (event) {
+                is GeminiLiveEvent.InputTranscript -> " inputFinished=" + event.finished
+                is GeminiLiveEvent.OutputTranscript -> " outputFinished=" + event.finished
+                else -> ""
+            }
             DiagnosticLogger.info(this@SubtitleForegroundService, "GeminiEvent",
                 "Engine event type=" + event.javaClass.simpleName +
-                    " payloadChars=" + payloadChars +
+                    " payloadChars=" + payloadChars + completionFlags +
                     " token=" + event.token.sessionId.value)
             val effects = pairer?.accept(event).orEmpty()
             DiagnosticLogger.info(this@SubtitleForegroundService, "SubtitlePipeline",
                 "Pairer result event=" + event.javaClass.simpleName +
-                    " effects=" + effects.joinToString(",") { it.javaClass.simpleName })
+                    " effects=" + effects.joinToString(",") { it.javaClass.simpleName } +
+                    " state=" + (pairer?.diagnosticState() ?: "inactive"))
             applyEffects(effects)
         }
 
