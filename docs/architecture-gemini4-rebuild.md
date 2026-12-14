@@ -5,7 +5,7 @@
 ## 1. Product boundary
 - Android is the first delivery target.
 - One product flow supports TikTok LIVE and ordinary media playback.
-- Audio is captured by platform adapters; model, transcript coordination, persistence, and presentation are platform-independent.
+- Audio is captured by platform adapters; model, transcript coordination, and presentation are platform-independent.
 - Gemini 4 Live Translate is the primary and only speech-understanding/translation engine in this delivery line. No silent fallback to ReazonSpeech, Whisper, sherpa-onnx, or a separate text-MT queue.
 - Source language is automatic; target language defaults to Simplified Chinese.
 - Media identity changes create a new isolated session and clear that media's live transcript/history view. Pause/resume does not create a new identity.
@@ -29,10 +29,9 @@ Android capture adapters
          ├─ stable segment boundary policy
          ├─ source/translation pairing
          ├─ duplicate + stale-event rejection
-         └─ commit decisions
+         └─ in-memory segment lifecycle
              │ committed segment / live draft
-             ├──────────────► SubtitleRepository (durable)
-             └──────────────► SubtitlePresenter (overlay/history)
+             └──────────────► SubtitlePresenter (current-session overlay)
 ```
 
 ## 3. Module ownership
@@ -62,12 +61,6 @@ Android capture adapters
 - Every asynchronous event carries its originating token; old-token events are discarded.
 - LIVE and ordinary video use the same lifecycle contract. Their identity adapters differ, not their downstream pipeline.
 
-### storage/
-- Persists only committed segments.
-- Commit is idempotent by (sessionId, segmentId, finalRevision).
-- A reconnect or UI recreation cannot erase committed history.
-- A media identity switch starts a new history scope and clears the previous media's active transcript/history according to the product rule.
-
 ### audio-capture-android/
 - Captures and timestamps PCM frames, then forwards the original frames directly to the Gemini session.
 - No local VAD, acoustic classifier, or audio-filtering side channel is part of the runtime pipeline.
@@ -82,9 +75,9 @@ Android capture adapters
 3. Model partials update a segment by stable ID and increasing revision.
 4. Source and target text are maintained as separate fields of the same segment; no positional pairing by arrival order alone.
 5. Segment commit requires a complete pair and a coordinator commit decision. If the model does not provide reliable correlation IDs, the engine adapter must create deterministic turn/sequence correlation and the coordinator must enforce bounded pairing windows.
-6. Commit is persisted before the UI is told that the segment is durable.
-7. Transport reconnect preserves already committed rows and discards only uncommitted model buffers; it does not synthesize final events.
-8. Media switch invalidates the previous epoch immediately, clears current display/history scope, then connects the new session without waiting for old network teardown.
+6. A committed segment remains in the active coordinator's in-memory snapshot; there is no durable-history guarantee.
+7. Transport reconnect preserves the active in-memory subtitle snapshot and discards only uncommitted model buffers; it does not synthesize final events.
+8. Media switch invalidates the previous epoch immediately and clears the current in-memory subtitle list, then connects the new session without waiting for old network teardown.
 
 ## 5. Latency and segmentation policy
 - Render low-latency draft updates as soon as a valid source/translation pair exists.
@@ -100,18 +93,18 @@ Structured, local, privacy-safe events include audio frame timestamps, sample ra
 Never log API keys, authorization headers, raw audio, or transcript text by default.
 
 ## 7. Failure semantics
-- Network failure: keep committed history; invalidate incomplete engine buffers; reconnect with bounded exponential backoff.
+- Network failure: keep already committed subtitles in the active in-memory session; invalidate incomplete engine buffers; reconnect with bounded exponential backoff.
 - Session refresh / server go-away: same semantics as network recovery, never force-finalize drafts.
 - Model emits only one side of a pair: keep it pending within a bounded window, then surface a diagnosable incomplete-pair event rather than fabricating the other side.
 - Media switch: old callbacks become invalid synchronously before new audio is accepted.
-- App/service shutdown: persist already committed segments; unfinished drafts remain unfinished and are not written as final history.
+- App/service shutdown: discard the in-memory subtitle list; unfinished drafts remain unfinished. A later service run starts with an empty subtitle list.
 
 ## 8. Rebuild sequence
 1. Freeze the legacy pipeline as reference-only; do not extend its abstractions.
 2. Define domain contracts and deterministic coordinator tests.
 3. Verify the exact supported Gemini Live translation model and implement the engine against its current official protocol and protocol fixtures.
 5. Implement media-session epochs and stale-event isolation.
-6. Add durable repository and idempotent commit tests.
+6. Validate session-only in-memory subtitle retention and clearing; no durable repository is part of this product flow.
 7. Connect Android capture and overlay adapters.
 8. Add end-to-end tests for continuous speech, multilingual input, revisions, reconnect, duplicate events, and media switching.
 9. Build and inspect the APK, verify signing, and only then provide a test artifact.
@@ -128,7 +121,7 @@ The following legacy concepts are not architectural foundations for this rebuild
 - TikTok LIVE room lifecycle is detected through the LSPosed entrypoint and a validated room-event receiver. The hook identifies room entry/exit; the current audio path remains Android playback capture, as in the reference branch.
 - The capture bridge stamps frames with monotonic audio timestamps. The session controller rejects frames captured before the current media identity was activated.
 - API keys are encrypted with an Android Keystore AES-GCM key; they are not written to diagnostics.
-- The subtitle path consumes `serverContent.outputTranscription.text`. Gemini's generated 24 kHz speech audio is intentionally ignored because this product renders text subtitles, not translated voice playback.
+- The subtitle path consumes `serverContent.outputTranscription.text`. Gemini's generated 24 kHz speech audio is intentionally ignored because this product renders text subtitles, not translated voice playback. Committed subtitle segments remain in memory only for the active media session; service restart and media switch begin with an empty subtitle list.
 - The target language code is `zh-Hans` (Simplified Chinese); source language detection remains automatic.
 
 The legacy `:app`, `:core`, and `:desktop` modules have been removed from this Android-only development line. They are not dependencies of the new application.
