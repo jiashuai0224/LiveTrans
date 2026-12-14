@@ -7,7 +7,7 @@
 - Android Build Tools 35.0.0
 - Gradle Wrapper 8.11.1（使用仓库内的 ./gradlew）
 
-应用最低支持 Android 10（API 29）。新架构不再下载或运行 ReazonSpeech、Whisper、sherpa-onnx 等本地 ASR 模型。保留 Silero VAD 作为本地语音活动辅助信号；它不识别文字、不负责语义分段，也不能阻断发送给 Gemini 的音频。VAD 集成与模型资源将在协议核实后单独实现和测试。
+应用最低支持 Android 10（API 29）。新架构不下载或运行 ReazonSpeech、Whisper、sherpa-onnx、Silero VAD 等本地音频模型；采集到的原始 PCM 直接交给 Gemini 处理。
 
 ## 模块结构
 
@@ -18,7 +18,7 @@
 | :subtitle-coordinator | 字幕修订、原文译文配对、分段、去重、提交决策 |
 | :media-session | 媒体身份、会话 epoch 与旧事件隔离 |
 | :storage-android | Android SQLite 字幕历史持久化 |
-| :audio-capture-android | Android PCM 音频采集适配、Silero VAD 本地语音活动信号 |
+| :audio-capture-android | Android PCM 音频采集适配 |
 | :android-app | Activity、前台服务、LSPosed Hook、悬浮窗与应用设置 |
 
 旧版 :app、:core、:desktop 不属于当前构建图，已从仓库清理。
