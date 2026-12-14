@@ -31,6 +31,7 @@ import io.github.livetrans.domain.SessionToken
 import io.github.livetrans.engine.gemini.Gemini4LiveTranslationEngine
 import io.github.livetrans.engine.gemini.GeminiLiveConfig
 import io.github.livetrans.engine.gemini.GeminiLiveEvent
+import io.github.livetrans.engine.gemini.GeminiTextTranslationClient
 import io.github.livetrans.mediasession.LiveTranslationEngineFactory
 import io.github.livetrans.mediasession.MediaSessionListener
 
@@ -48,6 +49,7 @@ class SubtitleForegroundService : Service() {
     private var overlay: SubtitleOverlayController? = null
     private var listener: MediaSessionListener? = null
     private var apiKey: String? = null
+    private var textTranslator: GeminiTextTranslationClient? = null
     private val mainHandler = Handler(Looper.getMainLooper())
     private val mediaPrefs by lazy { getSharedPreferences("media_identity", MODE_PRIVATE) }
     private var lastMediaKey: MediaKey? = null
@@ -101,6 +103,7 @@ class SubtitleForegroundService : Service() {
             return
         }
         apiKey = key
+        textTranslator = GeminiTextTranslationClient(key)
         DiagnosticLogger.info(this, "Service", "Runtime startup sdk=" + Build.VERSION.SDK_INT + " projectionDataPresent=true apiKeyPresent=true overlayAllowed=" + OverlayPermissionCompat.hasPermission(this))
         Log.i(TAG, "Runtime startup sdk=${Build.VERSION.SDK_INT} package=$packageName projectionResultCode=$resultCode projectionDataPresent=${data != null} apiKeyPresent=${!key.isNullOrBlank()} overlaySettings=${OverlayPermissionCompat.hasPermission(this)}")
         createNotificationChannel()
@@ -352,6 +355,7 @@ class SubtitleForegroundService : Service() {
 
     private fun createSessionListener() = object : MediaSessionListener {
         override fun onMediaChanged(previous: SessionToken?, current: SessionToken) {
+            previous?.let { textTranslator?.cancelSession(it) }
             val oldKey = previous?.mediaKey ?: lastMediaKey
             val changed = previous == null || previous.mediaKey != current.mediaKey
             // Clear the visible overlay synchronously at the media-epoch boundary. The
@@ -393,6 +397,7 @@ class SubtitleForegroundService : Service() {
 
         override fun onSessionStopped(previous: SessionToken?) {
             if (previous != null) {
+                textTranslator?.cancelSession(previous)
                 applyEffects(pairer?.stopSession(previous).orEmpty())
                 // Explicitly invalidate queued overlay renders from the ended media epoch.
                 overlay?.clear()
@@ -411,6 +416,26 @@ class SubtitleForegroundService : Service() {
                             " liveSegments=" + effect.snapshot.liveSegments.size +
                             " committedSegments=" + effect.snapshot.committedSegments.size)
                     overlay?.render(effect.snapshot)
+                }
+                is CoordinatorEffect.RequestTranslation -> {
+                    val request = effect.request
+                    DiagnosticLogger.info(this, "TextTranslation",
+                        "Request queued segmentId=${request.segmentId.value} sequence=${request.sequence} sourceChars=${request.sourceText.length} contextSegments=${request.context.size}")
+                    textTranslator?.translate(
+                        request = request,
+                        onSuccess = { translated ->
+                            val completed = pairer?.completeTranslation(
+                                request.token, request.segmentId, request.sequence, translated
+                            ).orEmpty()
+                            DiagnosticLogger.info(this, "TextTranslation",
+                                "Translation completed segmentId=${request.segmentId.value} effects=${completed.size}")
+                            applyEffects(completed)
+                        },
+                        onFailure = { reason ->
+                            DiagnosticLogger.warn(this, "TextTranslation",
+                                "Translation failed segmentId=${request.segmentId.value} reason=$reason; source retained")
+                        }
+                    )
                 }
                 is CoordinatorEffect.Rejected -> {
                     Log.w(TAG, "Subtitle event rejected: ${effect.reason}")
@@ -473,6 +498,8 @@ class SubtitleForegroundService : Service() {
         compositeSource = null
         hookAudioSource = null
         pairer = null
+        textTranslator?.close()
+        textTranslator = null
         overlay?.close()
         overlay = null
         projection?.stop()
