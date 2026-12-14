@@ -48,6 +48,14 @@ class GeminiLiveProtocolTest {
         assertTrue(parsed.turnComplete)
     }
 
+    @Test fun parserPreservesIndependentTranscriptFinishedFlags() {
+        val parsed = GeminiLiveProtocol.parse(
+            """{"serverContent":{"inputTranscription":{"text":"spoken","finished":true},"outputTranscription":{"text":"译文","finished":false}}}"""
+        ) as ParsedMessage.Content
+        assertTrue(parsed.inputTranscriptFinished)
+        assertFalse(parsed.outputTranscriptFinished)
+    }
+
     @Test fun parserRecognizesSetupGoAwayAndResumeEvents() {
         assertSame(ParsedMessage.SetupComplete, GeminiLiveProtocol.parse("""{"setupComplete":{}}"""))
         assertEquals("1.2s", (GeminiLiveProtocol.parse("""{"goAway":{"timeLeft":"1.2s"}}""") as ParsedMessage.GoAway).timeLeft)
