@@ -94,7 +94,7 @@ class GeminiTranscriptPairer(
     }
 
     private fun emitPairedRevision(): List<CoordinatorEffect> {
-        if ((!sourceDirty && !translationDirty) || sourceFull.isBlank() || translationFull.isBlank()) return emptyList()
+        if ((!sourceDirty && !translationDirty) || sourceFull.isBlank()) return emptyList()
         sourceDirty = false
         translationDirty = false
         val effects = processStableClauses()
@@ -129,7 +129,7 @@ class GeminiTranscriptPairer(
     private fun emitDraft(): List<CoordinatorEffect> {
         val source = pendingSource().trim()
         val translation = pendingTranslation().trim()
-        if (source.isBlank() || translation.isBlank()) return emptyList()
+        // Publish the recognized source immediately; the translation channel may arrive later.\n        // The coordinator keeps this as the same revisable draft until a complete pair is available.\n        if (source.isBlank()) return emptyList()
         if (source == lastDraftSource && translation == lastDraftTranslation) return emptyList()
         val token = activeToken ?: return emptyList()
         val now = audioClockMs().coerceAtLeast(0)
