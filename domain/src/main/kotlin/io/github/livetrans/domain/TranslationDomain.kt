@@ -38,28 +38,41 @@ data class SubtitleSegment(
     }
 }
 
+data class TranslationContext(
+    val sourceText: String,
+    val translatedText: String,
+)
+
+data class SegmentTranslationRequest(
+    val token: SessionToken,
+    val segmentId: SegmentId,
+    val sequence: Long,
+    val sourceText: String,
+    val context: List<TranslationContext>,
+)
+
 sealed interface LiveTranslationEvent {
     val token: SessionToken
     val segmentId: SegmentId
     val sequence: Long
     val revision: Long
 
-    data class PairUpdate(
+    data class SourceUpdate(
         override val token: SessionToken,
         override val segmentId: SegmentId,
         override val sequence: Long,
         override val revision: Long,
         val sourceText: String,
-        val translatedText: String,
         val stable: Boolean,
         val audioTimestampMs: Long,
     ) : LiveTranslationEvent
 
-    data class Commit(
+    data class TranslationCompleted(
         override val token: SessionToken,
         override val segmentId: SegmentId,
         override val sequence: Long,
         override val revision: Long,
+        val translatedText: String,
         val audioTimestampMs: Long,
     ) : LiveTranslationEvent
 }
@@ -72,6 +85,7 @@ data class CoordinatorSnapshot(
 
 sealed interface CoordinatorEffect {
     data class Render(val snapshot: CoordinatorSnapshot) : CoordinatorEffect
+    data class RequestTranslation(val request: SegmentTranslationRequest) : CoordinatorEffect
     data class Rejected(val reason: RejectReason) : CoordinatorEffect
 }
 
@@ -82,4 +96,6 @@ enum class RejectReason {
     STALE_REVISION,
     COMMITTED_SEGMENT_IMMUTABLE,
     IDENTITY_MISMATCH,
+    SEGMENT_ALREADY_STABLE,
+    TRANSLATION_NOT_PENDING,
 }
