@@ -146,10 +146,10 @@ class Gemini4LiveTranslationEngine : LiveTranslationEngine {
                     emit(GeminiLiveEvent.InterimInputTranscript(it, token))
                 }
                 parsed.inputTranscript?.let {
-                    emit(GeminiLiveEvent.InputTranscript(it, parsed.inputTranscriptFinished, token))
+                    emit(GeminiLiveEvent.InputTranscript(it, token, parsed.inputTranscriptFinished))
                 }
                 parsed.outputTranscript?.let {
-                    emit(GeminiLiveEvent.OutputTranscript(it, parsed.outputTranscriptFinished, token))
+                    emit(GeminiLiveEvent.OutputTranscript(it, token, parsed.outputTranscriptFinished))
                 }
                 if (parsed.turnComplete) emit(GeminiLiveEvent.TurnCompleted(token))
             }
