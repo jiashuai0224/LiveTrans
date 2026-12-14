@@ -55,6 +55,20 @@ class GeminiTranscriptPairer(
         return effects
     }
 
+    /** Metadata-only state for diagnostics; transcript text is never exposed here. */
+    @Synchronized
+    fun diagnosticState(): String {
+        val sourcePending = pendingSource()
+        val translationPending = pendingTranslation()
+        return "sequence=$nextSequence revision=$revision " +
+            "sourceChars=${sourceFull.length} sourceConsumed=$consumedSource sourcePendingChars=${sourcePending.length} " +
+            "translationChars=${translationFull.length} translationConsumed=$consumedTranslation " +
+            "translationPendingChars=${translationPending.length} " +
+            "sourceBoundary=${stableBoundary(sourcePending) ?: -1} " +
+            "translationBoundary=${stableBoundary(translationPending) ?: -1} " +
+            "sourceFinished=$sourceFinished translationFinished=$translationFinished"
+    }
+
     @Synchronized
     fun accept(event: GeminiLiveEvent): List<CoordinatorEffect> {
         if (activeToken != event.token) {
