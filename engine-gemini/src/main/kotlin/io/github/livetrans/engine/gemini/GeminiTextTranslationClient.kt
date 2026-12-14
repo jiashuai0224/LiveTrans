@@ -95,9 +95,12 @@ class GeminiTextTranslationClient(
             append("Use the previous bilingual context only to resolve references and terminology. ")
             append("Do not translate or repeat the context. Return only the translation, with no labels or explanation.\n\n")
             if (request.context.isNotEmpty()) {
-                append("Previous context (source => Simplified Chinese):\n")
+                append("Previous context (source; translation when available):\n")
                 request.context.forEach { context ->
-                    append(context.sourceText).append(" => ").append(context.translatedText).append('\n')
+                    append(context.sourceText)
+                    if (context.translatedText.isNotBlank()) append(" => ").append(context.translatedText)
+                    else append(" (translation pending)")
+                    append('\n')
                 }
                 append('\n')
             }
