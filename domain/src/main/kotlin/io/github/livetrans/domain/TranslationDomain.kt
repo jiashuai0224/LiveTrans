@@ -71,7 +71,6 @@ data class CoordinatorSnapshot(
 )
 
 sealed interface CoordinatorEffect {
-    data class Persist(val segment: SubtitleSegment) : CoordinatorEffect
     data class Render(val snapshot: CoordinatorSnapshot) : CoordinatorEffect
     data class Rejected(val reason: RejectReason) : CoordinatorEffect
 }
