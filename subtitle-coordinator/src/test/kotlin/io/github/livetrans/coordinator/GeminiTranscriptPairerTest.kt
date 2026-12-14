@@ -28,6 +28,28 @@ class GeminiTranscriptPairerTest {
         assertEquals(SegmentStatus.DRAFT, draft.status)
     }
 
+    @Test fun continuousSpeechKeepsUpdatingVisibleSourceBeforeDelayedTranslation() {
+        val coordinator = SubtitleCoordinator()
+        val pairer = GeminiTranscriptPairer(coordinator) { 475L }
+        val active = token()
+        pairer.activate(active)
+
+        pairer.accept(GeminiLiveEvent.InputTranscript("This is a long sentence without punctuation", active))
+        val first = coordinator.snapshot().liveSegments.single()
+        assertEquals("", first.translatedText)
+
+        pairer.accept(GeminiLiveEvent.InputTranscript("and the speaker keeps talking", active))
+        val updated = coordinator.snapshot().liveSegments.single()
+        assertEquals(first.id, updated.id)
+        assertEquals("This is a long sentence without punctuation and the speaker keeps talking", updated.sourceText)
+        assertEquals("", updated.translatedText)
+
+        pairer.accept(GeminiLiveEvent.OutputTranscript("这是一句很长的话，说话者还在继续", active))
+        val translated = coordinator.snapshot().liveSegments.single()
+        assertEquals(first.id, translated.id)
+        assertEquals("这是一句很长的话，说话者还在继续", translated.translatedText)
+    }
+
     @Test fun interimInputUpdatesTheExistingDraftAndFinalInputDoesNotDuplicateIt() {
         val coordinator = SubtitleCoordinator()
         val pairer = GeminiTranscriptPairer(coordinator) { 450L }
