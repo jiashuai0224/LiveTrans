@@ -13,7 +13,7 @@ class GeminiTranscriptPairerTest {
     private fun token(epoch: Long = 1) =
         SessionToken(SessionId("session-$epoch"), epoch, MediaKey("media-$epoch"))
 
-    @Test fun waitsForBothTranscriptChannelsBeforePublishingDraft() {
+    @Test fun sourceTranscriptRendersImmediatelyAndTranslationUpdatesTheSameDraft() {
         val coordinator = SubtitleCoordinator()
         var clock = 100L
         val pairer = GeminiTranscriptPairer(coordinator) { clock++ }
@@ -58,7 +58,7 @@ class GeminiTranscriptPairerTest {
         assertEquals(1, state.liveSegments.size)
         assertEquals("Hello everyone", state.liveSegments.single().sourceText)
         assertEquals("你好，大家好", state.liveSegments.single().translatedText)
-        assertEquals(3L, state.liveSegments.single().revision)
+        assertEquals(4L, state.liveSegments.single().revision)
     }
 
     @Test fun turnCompleteCommitsThePairedTranscriptExactlyOnce() {
