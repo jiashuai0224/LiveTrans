@@ -28,6 +28,22 @@ class GeminiTranscriptPairerTest {
         assertEquals(SegmentStatus.DRAFT, draft.status)
     }
 
+    @Test fun interimInputUpdatesTheExistingDraftAndFinalInputDoesNotDuplicateIt() {
+        val coordinator = SubtitleCoordinator()
+        val pairer = GeminiTranscriptPairer(coordinator) { 450L }
+        val active = token()
+        pairer.activate(active)
+
+        pairer.accept(GeminiLiveEvent.InterimInputTranscript("Hello wor", active))
+        pairer.accept(GeminiLiveEvent.OutputTranscript("你好", active))
+        pairer.accept(GeminiLiveEvent.InputTranscript("Hello world", active, finished = true))
+
+        val state = coordinator.snapshot()
+        assertEquals(1, state.liveSegments.size)
+        assertEquals("Hello world", state.liveSegments.single().sourceText)
+        assertEquals("你好", state.liveSegments.single().translatedText)
+    }
+
     @Test fun cumulativeRevisionsUpdateTheSamePairedSegment() {
         val coordinator = SubtitleCoordinator()
         val pairer = GeminiTranscriptPairer(coordinator) { 500L }
