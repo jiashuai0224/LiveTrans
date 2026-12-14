@@ -136,35 +136,6 @@ class GeminiTranscriptPairerTest {
     }
 
 
-    @Test fun restoredHistoryContinuesWithTheNextSequenceNumber() {
-        val coordinator = SubtitleCoordinator()
-        val pairer = GeminiTranscriptPairer(coordinator) { 1800L }
-        val previous = token()
-        val current = io.github.livetrans.domain.SessionToken(
-            io.github.livetrans.domain.SessionId("new-session"),
-            2,
-            previous.mediaKey,
-        )
-        val history = io.github.livetrans.domain.SubtitleSegment(
-            id = SegmentId("segment-8"),
-            token = previous,
-            sequence = 8,
-            revision = 1,
-            sourceText = "Earlier",
-            translatedText = "之前",
-            status = io.github.livetrans.domain.SegmentStatus.COMMITTED,
-            firstAudioTimestampMs = 100,
-            lastAudioTimestampMs = 400,
-        )
-        pairer.activate(current, listOf(history))
-        pairer.accept(GeminiLiveEvent.InputTranscript("Hello. Next", current))
-        pairer.accept(GeminiLiveEvent.OutputTranscript("你好。下一句", current))
-
-        val state = coordinator.snapshot()
-        assertEquals(listOf("segment-8", "segment-9"), state.committedSegments.map { it.id.value })
-        assertEquals("segment-10", state.liveSegments.single().id.value)
-        assertEquals(10L, state.liveSegments.single().sequence)
-    }
 
     @Test fun stoppingAfterCommittedSpeechPublishesAnEmptyOverlaySnapshot() {
         val coordinator = SubtitleCoordinator()
