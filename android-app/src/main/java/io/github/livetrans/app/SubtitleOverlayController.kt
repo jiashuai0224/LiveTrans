@@ -171,12 +171,12 @@ class SubtitleOverlayController(context: Context) : AutoCloseable {
         val lines = buildList {
             snapshot.committedSegments.takeLast(MAX_HISTORY_SEGMENTS).forEach {
                 add(it.sourceText)
-                add(it.translatedText)
+                if (it.translatedText.isNotBlank()) add(it.translatedText)
                 add("")
             }
             snapshot.liveSegments.forEach {
                 add(it.sourceText)
-                add(it.translatedText)
+                if (it.translatedText.isNotBlank()) add(it.translatedText)
             }
         }
         current.post {
