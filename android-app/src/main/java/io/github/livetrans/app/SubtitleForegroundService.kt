@@ -121,11 +121,8 @@ class SubtitleForegroundService : Service() {
             }
         }, mainHandler)
 
-        // Subtitle history is intentionally session-scoped, not an archive. A fresh runtime
-        // must never restore subtitles from a previous app/service run.
-        runCatching { repository.clearAllHistory() }
-            .onSuccess { DiagnosticLogger.info(this, "SubtitleHistory", "Cleared persisted history at runtime startup") }
-            .onFailure { Log.e(TAG, "Unable to clear persisted subtitle history at startup", it) }
+        // Committed subtitle history is durable across service restarts.
+        // The active media view is restored only after its identity is known.
         lastMediaKey = null
         mediaPrefs.edit().remove(PREF_LAST_MEDIA_KEY).apply()
         val hookReceiver = HookAudioCaptureAdapter()
@@ -369,7 +366,14 @@ class SubtitleForegroundService : Service() {
                 "Media changed old=${oldKey?.value ?: "none"} new=${current.mediaKey.value}; persisted history preserved")
             lastMediaKey = current.mediaKey
             mediaPrefs.edit().putString(PREF_LAST_MEDIA_KEY, current.mediaKey.value).apply()
-            applyEffects(pairer?.activate(current, emptyList()).orEmpty())
+            val restoredHistory = runCatching {
+                repository.loadMediaHistory(current.mediaKey)
+            }.onFailure {
+                Log.e(TAG, "Unable to restore subtitle history for active media", it)
+                DiagnosticLogger.error(this@SubtitleForegroundService, "SubtitleHistory",
+                    "Unable to restore committed history for active media", it)
+            }.getOrDefault(emptyList())
+            applyEffects(pairer?.activate(current, restoredHistory).orEmpty())
         }
 
         override fun onEngineEvent(event: GeminiLiveEvent) {
