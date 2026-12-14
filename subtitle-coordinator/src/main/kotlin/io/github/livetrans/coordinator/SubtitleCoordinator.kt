@@ -51,7 +51,7 @@ class SubtitleCoordinator {
         old: SubtitleSegment?,
         key: String,
     ): List<CoordinatorEffect> {
-        if (event.sourceText.isBlank() || event.translatedText.isBlank()) {
+        if (event.sourceText.isBlank()) {
             return listOf(CoordinatorEffect.Rejected(RejectReason.EMPTY_PAIR))
         }
         if (old != null && old.status == SegmentStatus.COMMITTED) {
