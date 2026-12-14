@@ -168,15 +168,16 @@ class SubtitleOverlayController(context: Context) : AutoCloseable {
         val scroller = scroll ?: return
         val generation = renderGeneration.incrementAndGet()
         val shouldFollow = pinnedToBottom
+        // Merge committed and translation-pending rows before rendering. A later segment may
+        // finish translating first, but display order must always follow source sequence.
+        val orderedSegments = (snapshot.committedSegments + snapshot.liveSegments)
+            .sortedBy { it.sequence }
+            .takeLast(MAX_HISTORY_SEGMENTS + snapshot.liveSegments.size)
         val lines = buildList {
-            snapshot.committedSegments.takeLast(MAX_HISTORY_SEGMENTS).forEach {
-                add(it.sourceText)
-                if (it.translatedText.isNotBlank()) add(it.translatedText)
-                add("")
-            }
-            snapshot.liveSegments.forEach {
-                add(it.sourceText)
-                if (it.translatedText.isNotBlank()) add(it.translatedText)
+            orderedSegments.forEach { segment ->
+                add(segment.sourceText)
+                if (segment.translatedText.isNotBlank()) add(segment.translatedText)
+                if (segment.status == io.github.livetrans.domain.SegmentStatus.COMMITTED) add("")
             }
         }
         current.post {
