@@ -13,6 +13,23 @@ class GeminiTranscriptPairerTest {
     private fun token(epoch: Long = 1) =
         SessionToken(SessionId("session-$epoch"), epoch, MediaKey("media-$epoch"))
 
+    @Test fun diagnosticStateReportsOffsetsAndLengthsWithoutTranscriptContent() {
+        val coordinator = SubtitleCoordinator()
+        val pairer = GeminiTranscriptPairer(coordinator) { 100L }
+        val active = token()
+        pairer.activate(active)
+        pairer.accept(GeminiLiveEvent.InputTranscript("private source phrase", active))
+        pairer.accept(GeminiLiveEvent.OutputTranscript("私密译文", active))
+
+        val diagnostic = pairer.diagnosticState()
+        assertTrue(diagnostic.contains("sourceChars=21"))
+        assertTrue(diagnostic.contains("sourceConsumed=0"))
+        assertTrue(diagnostic.contains("sourcePendingChars=21"))
+        assertTrue(diagnostic.contains("translationChars=4"))
+        assertFalse(diagnostic.contains("private source phrase"))
+        assertFalse(diagnostic.contains("私密译文"))
+    }
+
     @Test fun sourceTranscriptRendersImmediatelyAndTranslationUpdatesTheSameDraft() {
         val coordinator = SubtitleCoordinator()
         var clock = 100L
