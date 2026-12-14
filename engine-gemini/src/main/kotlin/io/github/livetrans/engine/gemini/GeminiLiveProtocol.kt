@@ -51,16 +51,19 @@ internal object GeminiLiveProtocol {
                 message = error.optString("message", "Gemini Live API error")
             )
         }
-        // Subtitles consume the model's translated output transcription. Generated PCM audio is intentionally ignored.
+        // Gemini 4 Live Translate delivers both transcript channels inside serverContent.
+        // The transcription channels are independent; do not infer pairing from message order.
         val server = root.optJSONObject("serverContent")
         if (server != null) {
-            val input = server.optJSONObject("inputTranscription")?.optString("text")
-                ?.takeIf { it.isNotBlank() }
-            val output = server.optJSONObject("outputTranscription")?.optString("text")
-                ?.takeIf { it.isNotBlank() }
+            val inputObject = server.optJSONObject("inputTranscription")
+            val outputObject = server.optJSONObject("outputTranscription")
+            val interimObject = server.optJSONObject("interimInputTranscription")
             return ParsedMessage.Content(
-                inputTranscript = input,
-                outputTranscript = output,
+                inputTranscript = inputObject?.optString("text")?.takeIf { it.isNotBlank() },
+                inputTranscriptFinished = inputObject?.optBoolean("finished", false) ?: false,
+                interimInputTranscript = interimObject?.optString("text")?.takeIf { it.isNotBlank() },
+                outputTranscript = outputObject?.optString("text")?.takeIf { it.isNotBlank() },
+                outputTranscriptFinished = outputObject?.optBoolean("finished", false) ?: false,
                 turnComplete = server.optBoolean("turnComplete", false)
             )
         }
@@ -80,7 +83,10 @@ internal sealed interface ParsedMessage {
     data object SetupComplete : ParsedMessage
     data class Content(
         val inputTranscript: String?,
+        val inputTranscriptFinished: Boolean,
+        val interimInputTranscript: String?,
         val outputTranscript: String?,
+        val outputTranscriptFinished: Boolean,
         val turnComplete: Boolean,
     ) : ParsedMessage
     data class GoAway(val timeLeft: String?) : ParsedMessage
