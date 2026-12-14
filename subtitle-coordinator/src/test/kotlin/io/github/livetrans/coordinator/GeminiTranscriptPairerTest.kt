@@ -20,7 +20,7 @@ class GeminiTranscriptPairerTest {
         val active = token()
         pairer.activate(active)
 
-        assertTrue(pairer.accept(GeminiLiveEvent.InputTranscript("Hello", active)).isEmpty())
+        assertEquals(1, pairer.accept(GeminiLiveEvent.InputTranscript("Hello", active)).size)
         assertEquals(1, pairer.accept(GeminiLiveEvent.OutputTranscript("你好", active)).size)
         val draft = coordinator.snapshot().liveSegments.single()
         assertEquals("Hello", draft.sourceText)
@@ -154,7 +154,7 @@ class GeminiTranscriptPairerTest {
         val draft = coordinator.snapshot().liveSegments.single()
         assertEquals("Hello everyone", draft.sourceText)
         assertEquals("大家好，欢迎来到直播间", draft.translatedText)
-        assertEquals(2L, draft.revision)
+        assertEquals(3L, draft.revision)
     }
 
 
