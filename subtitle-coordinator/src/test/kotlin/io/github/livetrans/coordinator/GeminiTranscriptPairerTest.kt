@@ -83,6 +83,40 @@ class GeminiTranscriptPairerTest {
         assertEquals(4L, state.liveSegments.single().revision)
     }
 
+    @Test fun independentFinishedFlagsCommitOnlyAfterBothTranscriptChannelsFinish() {
+        val coordinator = SubtitleCoordinator()
+        val pairer = GeminiTranscriptPairer(coordinator) { 690L }
+        val active = token()
+        pairer.activate(active)
+
+        pairer.accept(GeminiLiveEvent.InputTranscript("The speaker has finished", active, finished = true))
+        assertEquals(1, coordinator.snapshot().liveSegments.size)
+        assertTrue(coordinator.snapshot().committedSegments.isEmpty())
+
+        pairer.accept(GeminiLiveEvent.OutputTranscript("主播已经说完了", active, finished = true))
+        val state = coordinator.snapshot()
+        assertTrue(state.liveSegments.isEmpty())
+        assertEquals(1, state.committedSegments.size)
+        assertEquals("The speaker has finished", state.committedSegments.single().sourceText)
+        assertEquals("主播已经说完了", state.committedSegments.single().translatedText)
+    }
+
+    @Test fun oneFinishedChannelDoesNotCommitAgainstAnUnfinishedTranslation() {
+        val coordinator = SubtitleCoordinator()
+        val pairer = GeminiTranscriptPairer(coordinator) { 695L }
+        val active = token()
+        pairer.activate(active)
+
+        pairer.accept(GeminiLiveEvent.InputTranscript("A longer spoken sentence", active, finished = true))
+        pairer.accept(GeminiLiveEvent.OutputTranscript("一段较长的口语", active, finished = false))
+        assertEquals(1, coordinator.snapshot().liveSegments.size)
+        assertTrue(coordinator.snapshot().committedSegments.isEmpty())
+
+        pairer.accept(GeminiLiveEvent.OutputTranscript("一段较长的口语内容", active, finished = true))
+        assertTrue(coordinator.snapshot().liveSegments.isEmpty())
+        assertEquals(1, coordinator.snapshot().committedSegments.size)
+    }
+
     @Test fun turnCompleteCommitsThePairedTranscriptExactlyOnce() {
         val coordinator = SubtitleCoordinator()
         val pairer = GeminiTranscriptPairer(coordinator) { 700L }
