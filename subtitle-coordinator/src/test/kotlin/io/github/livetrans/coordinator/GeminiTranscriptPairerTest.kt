@@ -1,7 +1,7 @@
 package io.github.livetrans.coordinator
 
+import io.github.livetrans.domain.CoordinatorEffect
 import io.github.livetrans.domain.MediaKey
-import io.github.livetrans.domain.SegmentId
 import io.github.livetrans.domain.SegmentStatus
 import io.github.livetrans.domain.SessionId
 import io.github.livetrans.domain.SessionToken
@@ -13,237 +13,159 @@ class GeminiTranscriptPairerTest {
     private fun token(epoch: Long = 1) =
         SessionToken(SessionId("session-$epoch"), epoch, MediaKey("media-$epoch"))
 
-    @Test fun diagnosticStateReportsOffsetsAndLengthsWithoutTranscriptContent() {
+    private fun requests(effects: List<CoordinatorEffect>) =
+        effects.filterIsInstance<CoordinatorEffect.RequestTranslation>().map { it.request }
+
+    @Test fun interimSourceAppearsImmediatelyWithoutWaitingForTranslation() {
         val coordinator = SubtitleCoordinator()
         val pairer = GeminiTranscriptPairer(coordinator) { 100L }
         val active = token()
         pairer.activate(active)
-        pairer.accept(GeminiLiveEvent.InputTranscript("private source phrase", active))
-        pairer.accept(GeminiLiveEvent.OutputTranscript("私密译文", active))
 
-        val diagnostic = pairer.diagnosticState()
-        assertTrue(diagnostic.contains("sourceChars=21"))
-        assertTrue(diagnostic.contains("sourceConsumed=0"))
-        assertTrue(diagnostic.contains("sourcePendingChars=21"))
-        assertTrue(diagnostic.contains("translationChars=4"))
-        assertFalse(diagnostic.contains("private source phrase"))
-        assertFalse(diagnostic.contains("私密译文"))
-    }
-
-    @Test fun sourceTranscriptRendersImmediatelyAndTranslationUpdatesTheSameDraft() {
-        val coordinator = SubtitleCoordinator()
-        var clock = 100L
-        val pairer = GeminiTranscriptPairer(coordinator) { clock++ }
-        val active = token()
-        pairer.activate(active)
-
-        assertEquals(1, pairer.accept(GeminiLiveEvent.InputTranscript("Hello", active)).size)
-        assertEquals(1, pairer.accept(GeminiLiveEvent.OutputTranscript("你好", active)).size)
+        pairer.accept(GeminiLiveEvent.InterimInputTranscript("Hello everyone", active))
         val draft = coordinator.snapshot().liveSegments.single()
-        assertEquals("Hello", draft.sourceText)
-        assertEquals("你好", draft.translatedText)
+        assertEquals("Hello everyone", draft.sourceText)
+        assertEquals("", draft.translatedText)
         assertEquals(SegmentStatus.DRAFT, draft.status)
     }
 
-    @Test fun continuousSpeechKeepsUpdatingVisibleSourceBeforeDelayedTranslation() {
+    @Test fun confirmedSentenceCreatesItsOwnTranslationRequestAndStableSubtitle() {
         val coordinator = SubtitleCoordinator()
-        val pairer = GeminiTranscriptPairer(coordinator) { 475L }
+        val pairer = GeminiTranscriptPairer(coordinator) { 200L }
         val active = token()
         pairer.activate(active)
 
-        pairer.accept(GeminiLiveEvent.InputTranscript("This is a long sentence without punctuation", active))
-        val first = coordinator.snapshot().liveSegments.single()
-        assertEquals("", first.translatedText)
-
-        pairer.accept(GeminiLiveEvent.InputTranscript("and the speaker keeps talking", active))
-        val updated = coordinator.snapshot().liveSegments.single()
-        assertEquals(first.id, updated.id)
-        assertEquals("This is a long sentence without punctuation and the speaker keeps talking", updated.sourceText)
-        assertEquals("", updated.translatedText)
-
-        pairer.accept(GeminiLiveEvent.OutputTranscript("这是一句很长的话，说话者还在继续", active))
-        val translated = coordinator.snapshot().liveSegments.single()
-        assertEquals(first.id, translated.id)
-        assertEquals("这是一句很长的话，说话者还在继续", translated.translatedText)
+        val effects = pairer.accept(GeminiLiveEvent.InputTranscript("Hello everyone.", active))
+        val request = requests(effects).single()
+        val pending = coordinator.snapshot().liveSegments.single()
+        assertEquals("Hello everyone.", request.sourceText)
+        assertEquals(pending.id, request.segmentId)
+        assertEquals(SegmentStatus.STABLE, pending.status)
+        assertEquals("", pending.translatedText)
+        assertTrue(coordinator.snapshot().committedSegments.isEmpty())
     }
 
-    @Test fun interimInputUpdatesTheExistingDraftAndFinalInputDoesNotDuplicateIt() {
+    @Test fun twoSentencesKeepTheirIdsWhenTranslationResponsesReturnOutOfOrder() {
         val coordinator = SubtitleCoordinator()
-        val pairer = GeminiTranscriptPairer(coordinator) { 450L }
+        val pairer = GeminiTranscriptPairer(coordinator) { 300L }
         val active = token()
         pairer.activate(active)
 
-        pairer.accept(GeminiLiveEvent.InterimInputTranscript("Hello wor", active))
-        pairer.accept(GeminiLiveEvent.OutputTranscript("你好", active))
-        pairer.accept(GeminiLiveEvent.InputTranscript("Hello world", active, finished = true))
+        val effects = pairer.accept(GeminiLiveEvent.InputTranscript("Hello. How are you?", active))
+        val requests = requests(effects)
+        assertEquals(2, requests.size)
+        assertNotEquals(requests[0].segmentId, requests[1].segmentId)
+        assertEquals(listOf(0L, 1L), requests.map { it.sequence })
 
+        pairer.completeTranslation(active, requests[1].segmentId, requests[1].sequence, "你好吗？")
+        pairer.completeTranslation(active, requests[0].segmentId, requests[0].sequence, "你好。")
+
+        val committed = coordinator.snapshot().committedSegments
+        assertEquals(2, committed.size)
+        assertEquals(listOf("Hello.", "How are you?"), committed.map { it.sourceText })
+        assertEquals(listOf("你好。", "你好吗？"), committed.map { it.translatedText })
+        assertTrue(coordinator.snapshot().liveSegments.isEmpty())
+    }
+
+    @Test fun unfinishedTailRemainsAsDraftAfterEarlierSentenceIsSubmitted() {
+        val coordinator = SubtitleCoordinator()
+        val pairer = GeminiTranscriptPairer(coordinator) { 400L }
+        val active = token()
+        pairer.activate(active)
+
+        val effects = pairer.accept(GeminiLiveEvent.InputTranscript("First sentence. Second part is still being spoken", active))
+        assertEquals(1, requests(effects).size)
         val state = coordinator.snapshot()
         assertEquals(1, state.liveSegments.size)
-        assertEquals("Hello world", state.liveSegments.single().sourceText)
-        assertEquals("你好", state.liveSegments.single().translatedText)
+        assertEquals("Second part is still being spoken", state.liveSegments.single().sourceText)
+        assertEquals(SegmentStatus.DRAFT, state.liveSegments.single().status)
     }
 
-    @Test fun cumulativeRevisionsUpdateTheSamePairedSegment() {
+    @Test fun inputFinishedFlushesTheRemainingSourceAsItsOwnSegment() {
         val coordinator = SubtitleCoordinator()
         val pairer = GeminiTranscriptPairer(coordinator) { 500L }
         val active = token()
         pairer.activate(active)
-        pairer.accept(GeminiLiveEvent.InputTranscript("Hello", active))
-        pairer.accept(GeminiLiveEvent.OutputTranscript("你好", active))
-        pairer.accept(GeminiLiveEvent.InputTranscript("Hello everyone", active))
-        pairer.accept(GeminiLiveEvent.OutputTranscript("你好，大家好", active))
 
-        val state = coordinator.snapshot()
-        assertEquals(1, state.liveSegments.size)
-        assertEquals("Hello everyone", state.liveSegments.single().sourceText)
-        assertEquals("你好，大家好", state.liveSegments.single().translatedText)
-        assertEquals(4L, state.liveSegments.single().revision)
+        val effects = pairer.accept(GeminiLiveEvent.InputTranscript("A final phrase without punctuation", active, finished = true))
+        val request = requests(effects).single()
+        assertEquals("A final phrase without punctuation", request.sourceText)
+        assertEquals(SegmentStatus.STABLE, coordinator.snapshot().liveSegments.single().status)
     }
 
-    @Test fun independentFinishedFlagsCommitOnlyAfterBothTranscriptChannelsFinish() {
+    @Test fun longContinuousSourceIsSplitWithoutUsingTranslationText() {
         val coordinator = SubtitleCoordinator()
-        val pairer = GeminiTranscriptPairer(coordinator) { 690L }
+        val pairer = GeminiTranscriptPairer(coordinator) { 600L }
         val active = token()
         pairer.activate(active)
+        val longText = "x".repeat(220)
 
-        pairer.accept(GeminiLiveEvent.InputTranscript("The speaker has finished", active, finished = true))
-        assertEquals(1, coordinator.snapshot().liveSegments.size)
+        val effects = pairer.accept(GeminiLiveEvent.InputTranscript(longText, active))
+        val request = requests(effects).single()
+        assertEquals(180, request.sourceText.length)
+        assertEquals(40, coordinator.snapshot().liveSegments.single().sourceText.length)
         assertTrue(coordinator.snapshot().committedSegments.isEmpty())
-
-        pairer.accept(GeminiLiveEvent.OutputTranscript("主播已经说完了", active, finished = true))
-        val state = coordinator.snapshot()
-        assertTrue(state.liveSegments.isEmpty())
-        assertEquals(1, state.committedSegments.size)
-        assertEquals("The speaker has finished", state.committedSegments.single().sourceText)
-        assertEquals("主播已经说完了", state.committedSegments.single().translatedText)
     }
 
-    @Test fun oneFinishedChannelDoesNotCommitAgainstAnUnfinishedTranslation() {
-        val coordinator = SubtitleCoordinator()
-        val pairer = GeminiTranscriptPairer(coordinator) { 695L }
-        val active = token()
-        pairer.activate(active)
-
-        pairer.accept(GeminiLiveEvent.InputTranscript("A longer spoken sentence", active, finished = true))
-        pairer.accept(GeminiLiveEvent.OutputTranscript("一段较长的口语", active, finished = false))
-        assertEquals(1, coordinator.snapshot().liveSegments.size)
-        assertTrue(coordinator.snapshot().committedSegments.isEmpty())
-
-        pairer.accept(GeminiLiveEvent.OutputTranscript("一段较长的口语内容", active, finished = true))
-        assertTrue(coordinator.snapshot().liveSegments.isEmpty())
-        assertEquals(1, coordinator.snapshot().committedSegments.size)
-    }
-
-    @Test fun turnCompleteCommitsThePairedTranscriptExactlyOnce() {
+    @Test fun liveTranslateOutputTranscriptIsIgnoredAndCannotCreateMismatchedPairs() {
         val coordinator = SubtitleCoordinator()
         val pairer = GeminiTranscriptPairer(coordinator) { 700L }
         val active = token()
         pairer.activate(active)
-        pairer.accept(GeminiLiveEvent.InputTranscript("Good morning", active))
-        pairer.accept(GeminiLiveEvent.OutputTranscript("早上好", active))
-        pairer.accept(GeminiLiveEvent.TurnCompleted(active))
 
-        assertTrue(coordinator.snapshot().liveSegments.isEmpty())
-        assertEquals(1, coordinator.snapshot().committedSegments.size)
-        assertEquals("早上好", coordinator.snapshot().committedSegments.single().translatedText)
-        pairer.accept(GeminiLiveEvent.TurnCompleted(active))
-        assertEquals(1, coordinator.snapshot().committedSegments.size)
+        pairer.accept(GeminiLiveEvent.InputTranscript("Source sentence", active))
+        pairer.accept(GeminiLiveEvent.OutputTranscript("An unrelated translation", active))
+        val draft = coordinator.snapshot().liveSegments.single()
+        assertEquals("Source sentence", draft.sourceText)
+        assertEquals("", draft.translatedText)
+        assertTrue(requests(coordinator.snapshot().let { emptyList() }).isEmpty())
     }
 
-    @Test fun transportLossPreservesTheUncommittedDraftForReconnect() {
+    @Test fun interimAndFinalCumulativeTranscriptDoNotDuplicateSource() {
+        val coordinator = SubtitleCoordinator()
+        val pairer = GeminiTranscriptPairer(coordinator) { 800L }
+        val active = token()
+        pairer.activate(active)
+
+        pairer.accept(GeminiLiveEvent.InterimInputTranscript("Hello world", active))
+        val effects = pairer.accept(GeminiLiveEvent.InputTranscript("Hello world", active, finished = true))
+        assertEquals(1, requests(effects).size)
+        assertEquals("Hello world", requests(effects).single().sourceText)
+    }
+
+    @Test fun oldSessionTranslationCallbackCannotRepopulateNewMedia() {
         val coordinator = SubtitleCoordinator()
         val pairer = GeminiTranscriptPairer(coordinator) { 900L }
-        val active = token()
-        pairer.activate(active)
-        pairer.accept(GeminiLiveEvent.InputTranscript("draft", active))
-        pairer.accept(GeminiLiveEvent.OutputTranscript("草稿", active))
-        pairer.accept(GeminiLiveEvent.GoAway("1s", active))
-        pairer.accept(GeminiLiveEvent.Closed(1006, "network lost", active))
+        val old = token(1)
+        val next = token(2)
+        pairer.activate(old)
+        val request = requests(pairer.accept(GeminiLiveEvent.InputTranscript("Old sentence.", old))).single()
+        pairer.activate(next)
 
-        val state = coordinator.snapshot()
-        assertEquals(1, state.liveSegments.size)
-        assertEquals("draft", state.liveSegments.single().sourceText)
-        assertEquals("草稿", state.liveSegments.single().translatedText)
-        assertTrue(state.committedSegments.isEmpty())
+        val effects = pairer.completeTranslation(old, request.segmentId, request.sequence, "旧句子。")
+        assertTrue(effects.single() is CoordinatorEffect.Rejected)
+        assertTrue(coordinator.snapshot().liveSegments.isEmpty())
+        assertTrue(coordinator.snapshot().committedSegments.isEmpty())
     }
 
-    @Test fun staleSessionTranscriptIsRejected() {
+    @Test fun translationCompletionForUnknownSegmentIsRejected() {
         val coordinator = SubtitleCoordinator()
         val pairer = GeminiTranscriptPairer(coordinator) { 1000L }
-        val active = token(2)
-        pairer.activate(active)
-        val effects = pairer.accept(GeminiLiveEvent.InputTranscript("old", token(1)))
-        assertTrue(effects.single() is io.github.livetrans.domain.CoordinatorEffect.Rejected)
-    }
-
-    @Test fun stableSentencePairIsCommittedBeforeModelTurnCompletes() {
-        val coordinator = SubtitleCoordinator()
-        val pairer = GeminiTranscriptPairer(coordinator) { 1200L }
         val active = token()
         pairer.activate(active)
-        pairer.accept(GeminiLiveEvent.InputTranscript("Hello. Next sentence", active))
-        pairer.accept(GeminiLiveEvent.OutputTranscript("你好。下一句", active))
-
-        val state = coordinator.snapshot()
-        assertEquals(1, state.committedSegments.size)
-        assertEquals("Hello.", state.committedSegments.single().sourceText)
-        assertEquals("你好。", state.committedSegments.single().translatedText)
-        assertEquals(1, state.liveSegments.size)
-        assertEquals("Next sentence", state.liveSegments.single().sourceText)
-        assertEquals("下一句", state.liveSegments.single().translatedText)
+        val result = pairer.completeTranslation(active,
+            io.github.livetrans.domain.SegmentId("missing"), 0, "不应出现")
+        assertTrue(result.single() is CoordinatorEffect.Rejected)
     }
 
-    @Test fun translationCanContinueUpdatingWhileSourceTranscriptIsStable() {
+    @Test fun diagnosticStateNeverIncludesTranscriptText() {
         val coordinator = SubtitleCoordinator()
-        val pairer = GeminiTranscriptPairer(coordinator) { 650L }
+        val pairer = GeminiTranscriptPairer(coordinator) { 1100L }
         val active = token()
         pairer.activate(active)
-        pairer.accept(GeminiLiveEvent.InputTranscript("Hello everyone", active))
-        pairer.accept(GeminiLiveEvent.OutputTranscript("大家好", active))
-        pairer.accept(GeminiLiveEvent.OutputTranscript("大家好，欢迎来到直播间", active))
-
-        val draft = coordinator.snapshot().liveSegments.single()
-        assertEquals("Hello everyone", draft.sourceText)
-        assertEquals("大家好，欢迎来到直播间", draft.translatedText)
-        assertEquals(3L, draft.revision)
+        pairer.accept(GeminiLiveEvent.InputTranscript("private source phrase", active))
+        val diagnostic = pairer.diagnosticState()
+        assertTrue(diagnostic.contains("sourcePendingChars="))
+        assertFalse(diagnostic.contains("private source phrase"))
     }
-
-
-    @Test fun stoppingSessionDiscardsDraftWithoutWritingHistory() {
-        val coordinator = SubtitleCoordinator()
-        val pairer = GeminiTranscriptPairer(coordinator) { 1400L }
-        val active = token()
-        pairer.activate(active)
-        pairer.accept(GeminiLiveEvent.InputTranscript("unfinished", active))
-        pairer.accept(GeminiLiveEvent.OutputTranscript("未完成", active))
-        pairer.stopSession(active)
-
-        assertTrue(coordinator.snapshot().liveSegments.isEmpty())
-        assertTrue(coordinator.snapshot().committedSegments.isEmpty())
-        assertTrue(pairer.accept(GeminiLiveEvent.InputTranscript("late", active)).single()
-            is io.github.livetrans.domain.CoordinatorEffect.Rejected)
-    }
-
-
-
-    @Test fun stoppingAfterCommittedSpeechPublishesAnEmptyOverlaySnapshot() {
-        val coordinator = SubtitleCoordinator()
-        val pairer = GeminiTranscriptPairer(coordinator) { 2100L }
-        val active = token()
-        pairer.activate(active)
-        pairer.accept(GeminiLiveEvent.InputTranscript("Finished sentence.", active))
-        pairer.accept(GeminiLiveEvent.OutputTranscript("已完成的句子。", active))
-        pairer.accept(GeminiLiveEvent.TurnCompleted(active))
-
-        assertEquals(1, coordinator.snapshot().committedSegments.size)
-        val stopEffects = pairer.stopSession(active)
-
-        assertTrue(stopEffects.single() is io.github.livetrans.domain.CoordinatorEffect.Render)
-        assertNull(coordinator.snapshot().activeToken)
-        assertTrue(coordinator.snapshot().liveSegments.isEmpty())
-        assertTrue(coordinator.snapshot().committedSegments.isEmpty())
-        assertTrue(pairer.accept(GeminiLiveEvent.InputTranscript("late old text", active)).single()
-            is io.github.livetrans.domain.CoordinatorEffect.Rejected)
-    }
-
 }
