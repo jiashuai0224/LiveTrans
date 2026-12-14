@@ -35,7 +35,7 @@ class GeminiTranscriptPairerTest {
         val active = token()
         pairer.activate(active)
 
-        val effects = pairer.accept(GeminiLiveEvent.InputTranscript("Hello everyone.", active))
+        val effects = pairer.accept(GeminiLiveEvent.InputTranscript("Hello everyone.", active, finished = true))
         val request = requests(effects).single()
         val pending = coordinator.snapshot().liveSegments.single()
         assertEquals("Hello everyone.", request.sourceText)
@@ -51,7 +51,7 @@ class GeminiTranscriptPairerTest {
         val active = token()
         pairer.activate(active)
 
-        val effects = pairer.accept(GeminiLiveEvent.InputTranscript("Hello. How are you?", active))
+        val effects = pairer.accept(GeminiLiveEvent.InputTranscript("Hello. How are you?", active, finished = true))
         val requests = requests(effects)
         assertEquals(2, requests.size)
         assertNotEquals(requests[0].segmentId, requests[1].segmentId)
