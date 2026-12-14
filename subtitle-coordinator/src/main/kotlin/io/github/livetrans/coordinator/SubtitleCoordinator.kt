@@ -7,10 +7,16 @@ import io.github.livetrans.domain.RejectReason
 import io.github.livetrans.domain.SegmentStatus
 import io.github.livetrans.domain.SessionToken
 import io.github.livetrans.domain.SubtitleSegment
+import io.github.livetrans.domain.SegmentTranslationRequest
+import io.github.livetrans.domain.TranslationContext
 
 /**
- * Owns transcript revisions and commit decisions. It has no Android, network, or database dependency.
- * Committed segments remain in the active in-memory snapshot only.
+ * Owns the two-layer subtitle lifecycle:
+ * DRAFT = source text is still revisable;
+ * STABLE = source is fixed and its own translation request is pending;
+ * COMMITTED = that segment's translation has returned successfully.
+ *
+ * All state is in-memory and scoped to the active media token.
  */
 class SubtitleCoordinator {
     private var activeToken: SessionToken? = null
@@ -37,25 +43,23 @@ class SubtitleCoordinator {
         if (event.token != token) {
             return listOf(CoordinatorEffect.Rejected(RejectReason.STALE_SESSION))
         }
-        val key = event.segmentId.value
-        val old = live[key] ?: committed[key]
-
         return when (event) {
-            is LiveTranslationEvent.PairUpdate -> acceptPair(event, old, key)
-            is LiveTranslationEvent.Commit -> commit(event, old, key)
+            is LiveTranslationEvent.SourceUpdate -> acceptSource(event)
+            is LiveTranslationEvent.TranslationCompleted -> acceptTranslation(event)
         }
     }
 
-    private fun acceptPair(
-        event: LiveTranslationEvent.PairUpdate,
-        old: SubtitleSegment?,
-        key: String,
-    ): List<CoordinatorEffect> {
+    private fun acceptSource(event: LiveTranslationEvent.SourceUpdate): List<CoordinatorEffect> {
         if (event.sourceText.isBlank()) {
             return listOf(CoordinatorEffect.Rejected(RejectReason.EMPTY_PAIR))
         }
-        if (old != null && old.status == SegmentStatus.COMMITTED) {
+        val key = event.segmentId.value
+        val old = live[key] ?: committed[key]
+        if (old?.status == SegmentStatus.COMMITTED) {
             return listOf(CoordinatorEffect.Rejected(RejectReason.COMMITTED_SEGMENT_IMMUTABLE))
+        }
+        if (old?.status == SegmentStatus.STABLE) {
+            return listOf(CoordinatorEffect.Rejected(RejectReason.SEGMENT_ALREADY_STABLE))
         }
         if (old != null && event.revision <= old.revision) {
             return listOf(CoordinatorEffect.Rejected(RejectReason.STALE_REVISION))
@@ -69,34 +73,54 @@ class SubtitleCoordinator {
             sequence = event.sequence,
             revision = event.revision,
             sourceText = event.sourceText.trim(),
-            translatedText = event.translatedText.trim(),
-            status = if (event.stable || old?.status == SegmentStatus.STABLE) SegmentStatus.STABLE else SegmentStatus.DRAFT,
+            translatedText = "",
+            status = if (event.stable) SegmentStatus.STABLE else SegmentStatus.DRAFT,
             firstAudioTimestampMs = old?.firstAudioTimestampMs ?: event.audioTimestampMs,
             lastAudioTimestampMs = maxOf(old?.lastAudioTimestampMs ?: event.audioTimestampMs, event.audioTimestampMs),
         )
         live[key] = segment
-        return listOf(CoordinatorEffect.Render(snapshot()))
+        val effects = mutableListOf<CoordinatorEffect>(CoordinatorEffect.Render(snapshot()))
+        if (event.stable) {
+            val context = committed.values.takeLast(CONTEXT_SEGMENTS).map {
+                TranslationContext(it.sourceText, it.translatedText)
+            }
+            effects += CoordinatorEffect.RequestTranslation(
+                SegmentTranslationRequest(
+                    token = event.token,
+                    segmentId = event.segmentId,
+                    sequence = event.sequence,
+                    sourceText = segment.sourceText,
+                    context = context,
+                )
+            )
+        }
+        return effects
     }
 
-    private fun commit(
-        event: LiveTranslationEvent.Commit,
-        old: SubtitleSegment?,
-        key: String,
-    ): List<CoordinatorEffect> {
-        if (old == null) return listOf(CoordinatorEffect.Rejected(RejectReason.EMPTY_PAIR))
-        if (old.status == SegmentStatus.COMMITTED) {
-            return listOf(CoordinatorEffect.Rejected(RejectReason.COMMITTED_SEGMENT_IMMUTABLE))
+    private fun acceptTranslation(event: LiveTranslationEvent.TranslationCompleted): List<CoordinatorEffect> {
+        if (event.translatedText.isBlank()) {
+            return listOf(CoordinatorEffect.Rejected(RejectReason.EMPTY_PAIR))
         }
-        if (event.sequence != old.sequence || event.revision < old.revision) {
+        val key = event.segmentId.value
+        val old = live[key]
+            ?: return listOf(CoordinatorEffect.Rejected(RejectReason.TRANSLATION_NOT_PENDING))
+        if (old.token != event.token || old.sequence != event.sequence) {
+            return listOf(CoordinatorEffect.Rejected(RejectReason.IDENTITY_MISMATCH))
+        }
+        if (old.status != SegmentStatus.STABLE) {
+            return listOf(CoordinatorEffect.Rejected(RejectReason.TRANSLATION_NOT_PENDING))
+        }
+        if (event.revision <= old.revision) {
             return listOf(CoordinatorEffect.Rejected(RejectReason.STALE_REVISION))
         }
-        val finalSegment = old.copy(
+        val completed = old.copy(
             revision = event.revision,
+            translatedText = event.translatedText.trim(),
             status = SegmentStatus.COMMITTED,
             lastAudioTimestampMs = maxOf(old.lastAudioTimestampMs, event.audioTimestampMs),
         )
         live.remove(key)
-        committed[key] = finalSegment
+        committed[key] = completed
         return listOf(CoordinatorEffect.Render(snapshot()))
     }
 
@@ -106,17 +130,13 @@ class SubtitleCoordinator {
             return listOf(CoordinatorEffect.Rejected(RejectReason.STALE_SESSION))
         }
         val existing = live[segmentId.value] ?: return emptyList()
-        if (existing.status == SegmentStatus.COMMITTED) {
-            return listOf(CoordinatorEffect.Rejected(RejectReason.COMMITTED_SEGMENT_IMMUTABLE))
+        if (existing.status != SegmentStatus.DRAFT) {
+            return listOf(CoordinatorEffect.Rejected(RejectReason.SEGMENT_ALREADY_STABLE))
         }
         live.remove(segmentId.value)
         return listOf(CoordinatorEffect.Render(snapshot()))
     }
 
-    /**
-     * Ends the active media scope and publishes an empty display snapshot.
-     * Clears all in-memory subtitle state at the end of the active media scope.
-     */
     @Synchronized
     fun deactivate(token: SessionToken): List<CoordinatorEffect> {
         if (activeToken != token) {
@@ -134,4 +154,8 @@ class SubtitleCoordinator {
         liveSegments = live.values.toList(),
         committedSegments = committed.values.toList(),
     )
+
+    companion object {
+        private const val CONTEXT_SEGMENTS = 3
+    }
 }
