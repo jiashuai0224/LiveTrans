@@ -431,7 +431,7 @@ class SubtitleForegroundService : Service() {
                                 "Translation completed segmentId=${request.segmentId.value} effects=${completed.size}")
                             applyEffects(completed)
                         },
-                        onFailure = { reason ->
+                        onError = { reason ->
                             DiagnosticLogger.warn(this, "TextTranslation",
                                 "Translation failed segmentId=${request.segmentId.value} reason=$reason; source retained")
                         }
