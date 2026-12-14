@@ -81,9 +81,11 @@ class SubtitleCoordinator {
         live[key] = segment
         val effects = mutableListOf<CoordinatorEffect>(CoordinatorEffect.Render(snapshot()))
         if (event.stable) {
-            val context = committed.values.sortedBy { it.sequence }.takeLast(CONTEXT_SEGMENTS).map {
-                TranslationContext(it.sourceText, it.translatedText)
-            }
+            val context = (committed.values + live.values)
+                .filter { it.id != event.segmentId }
+                .sortedBy { it.sequence }
+                .takeLast(CONTEXT_SEGMENTS)
+                .map { TranslationContext(it.sourceText, it.translatedText) }
             effects += CoordinatorEffect.RequestTranslation(
                 SegmentTranslationRequest(
                     token = event.token,
