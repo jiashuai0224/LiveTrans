@@ -18,7 +18,6 @@ class PlaybackTranslationBridge(
     private val audioSource: PcmAudioSource,
     engineFactory: LiveTranslationEngineFactory,
     private val onCaptureError: (String, Throwable?) -> Unit,
-    private val voiceActivityObserver: VoiceActivityObserver? = null,
 ) : PlaybackCaptureListener, AutoCloseable {
     private val sessions = MediaSessionController(engineFactory)
     private val receivedFrames = AtomicLong(0L)
@@ -30,7 +29,6 @@ class PlaybackTranslationBridge(
         config: GeminiLiveConfig,
         listener: MediaSessionListener,
     ): SessionToken {
-        runCatching { voiceActivityObserver?.onMediaSessionChanged() }
         val token = sessions.start(
             mediaKey = mediaKey,
             config = config,
@@ -43,7 +41,6 @@ class PlaybackTranslationBridge(
 
     fun stopMedia(listener: MediaSessionListener? = null) {
         audioSource.setAcceptingAudio(false)
-        runCatching { voiceActivityObserver?.onMediaSessionChanged() }
         sessions.stop(listener)
     }
 
@@ -51,11 +48,8 @@ class PlaybackTranslationBridge(
         val count = receivedFrames.incrementAndGet()
         if (count == 1L) Log.i(TAG, "First PCM frame reached translation bridge")
         else if (count % 500L == 0L) Log.d(TAG, "PCM frames delivered to bridge=$count")
-        // Gemini always receives the original PCM first. Local VAD is an independent,
-        // best-effort side channel and must never gate or mutate translation audio.
+        // Forward the original captured PCM directly to Gemini without local audio analysis.
         sessions.sendAudioFrame(frame)
-        runCatching { voiceActivityObserver?.onPcmFrame(frame) }
-            .onFailure { runCatching { onCaptureError("Local voice activity observer failed; Gemini audio delivery continues", it) } }
     }
 
     override fun onCaptureError(message: String, cause: Throwable?) {
@@ -69,7 +63,6 @@ class PlaybackTranslationBridge(
     override fun close() {
         audioSource.setAcceptingAudio(false)
         audioSource.close()
-        runCatching { voiceActivityObserver?.close() }
         sessions.close()
     }
     companion object {
