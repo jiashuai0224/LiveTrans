@@ -16,11 +16,8 @@ Android capture adapters
   ├─ TikTok LIVE room lifecycle adapter (LSPosed / app integration)
   └─ Android playback/media-session adapter
              │ PCM frames + monotonic timestamps
-             ├──────────────────────────────► Gemini audio input (unfiltered)
-             ▼
-       Local Silero VAD (activity signal only)
-             │ speech-start / speech-end / confidence
-             ▼
+             └──────────────────────────────► Gemini audio input (original PCM)
+
        MediaSessionController
              │ SessionToken(epoch, mediaIdentity)
              ▼
@@ -72,9 +69,8 @@ Android capture adapters
 - A media identity switch starts a new history scope and clears the previous media's active transcript/history according to the product rule.
 
 ### audio-capture-android/
-- Captures and timestamps PCM frames and fans them out independently to Gemini and local Silero VAD.
-- Silero VAD is retained as a local voice-activity signal provider, not as ASR, semantic segmenter, music classifier, or translation gate.
-- VAD failure or low confidence must never block or discard PCM frames sent to Gemini.
+- Captures and timestamps PCM frames, then forwards the original frames directly to the Gemini session.
+- No local VAD, acoustic classifier, or audio-filtering side channel is part of the runtime pipeline.
 
 ### android-app/
 - Capture adapters, foreground service, projection/permissions, LSPosed integration, overlay, settings, and export.
@@ -89,12 +85,10 @@ Android capture adapters
 6. Commit is persisted before the UI is told that the segment is durable.
 7. Transport reconnect preserves already committed rows and discards only uncommitted model buffers; it does not synthesize final events.
 8. Media switch invalidates the previous epoch immediately, clears current display/history scope, then connects the new session without waiting for old network teardown.
-9. Lyrics/music suppression is an internal confidence-based policy. No user-facing toggle is introduced; ordinary speech must not be discarded merely because it is rhythmic or musical.
 
 ## 5. Latency and segmentation policy
 - Render low-latency draft updates as soon as a valid source/translation pair exists.
-- Promote stable clauses incrementally using model transcription revisions/completion metadata, semantic boundaries, elapsed audio duration, and bounded local Silero VAD silence signals.
-- Silero VAD only indicates likely speech activity and pauses; it cannot decide semantic completeness, identify lyrics/music, or commit a subtitle by itself.
+- Promote stable clauses incrementally using model transcription revisions/completion metadata, semantic boundaries, and elapsed audio duration.
 - Do not wait for a full long utterance or turnComplete to show/commit earlier stable clauses.
 - Keep the trailing unstable clause editable until the model revises or stabilizes it.
 - Avoid splitting solely on a fixed timer; use semantic and timing signals together.
@@ -116,7 +110,6 @@ Never log API keys, authorization headers, raw audio, or transcript text by defa
 1. Freeze the legacy pipeline as reference-only; do not extend its abstractions.
 2. Define domain contracts and deterministic coordinator tests.
 3. Verify the exact supported Gemini Live translation model and implement the engine against its current official protocol and protocol fixtures.
-4. Integrate Silero VAD as a non-blocking local activity signal; keep the Gemini PCM path independent.
 5. Implement media-session epochs and stale-event isolation.
 6. Add durable repository and idempotent commit tests.
 7. Connect Android capture and overlay adapters.
