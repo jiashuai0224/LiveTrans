@@ -26,6 +26,10 @@ class GeminiTranscriptPairer(
     private var consumedTranslation = 0
     private var sourceDirty = false
     private var translationDirty = false
+    // Gemini finalizes the input and output transcription channels independently.
+    // Do not close the paired segment until both channels have reported completion.
+    private var sourceFinished = false
+    private var translationFinished = false
     private var lastDraftSource = ""
     private var lastDraftTranslation = ""
     private var firstAudioTimestampMs = 0L
@@ -71,7 +75,9 @@ class GeminiTranscriptPairer(
                     sourceFull = merged
                     sourceDirty = true
                 }
-                emitPairedRevision()
+                val effects = emitPairedRevision()
+                if (event.finished) sourceFinished = true
+                if (sourceFinished && translationFinished) effects + finishTurn() else effects
             }
             is GeminiLiveEvent.OutputTranscript -> {
                 val merged = merge(translationFull, event.text)
@@ -79,7 +85,9 @@ class GeminiTranscriptPairer(
                     translationFull = merged
                     translationDirty = true
                 }
-                emitPairedRevision()
+                val effects = emitPairedRevision()
+                if (event.finished) translationFinished = true
+                if (sourceFinished && translationFinished) effects + finishTurn() else effects
             }
             is GeminiLiveEvent.TurnCompleted -> finishTurn()
             // A transport interruption is not a media/session boundary. Keep the visible draft
@@ -208,6 +216,8 @@ class GeminiTranscriptPairer(
         consumedTranslation = 0
         sourceDirty = false
         translationDirty = false
+        sourceFinished = false
+        translationFinished = false
     }
 
     private fun resetSegment() {
