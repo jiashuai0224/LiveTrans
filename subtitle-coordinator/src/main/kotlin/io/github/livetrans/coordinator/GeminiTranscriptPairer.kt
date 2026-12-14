@@ -2,111 +2,68 @@ package io.github.livetrans.coordinator
 
 import io.github.livetrans.domain.CoordinatorEffect
 import io.github.livetrans.domain.LiveTranslationEvent
-import io.github.livetrans.domain.RejectReason
 import io.github.livetrans.domain.SegmentId
 import io.github.livetrans.domain.SessionToken
 import io.github.livetrans.engine.gemini.GeminiLiveEvent
 
 /**
- * Joins Gemini's independent input/output transcription side channels and incrementally commits
- * aligned clauses. Since the model does not expose a shared segment ID, clauses are paired in order
- * only when both channels expose a confirmed boundary; the trailing clause remains revisable.
+ * Source-first segmenter. It never reads or pairs Gemini's output-transcription channel.
+ * Interim input revises one visible draft; confirmed input creates independently translated segments.
  */
 class GeminiTranscriptPairer(
     private val coordinator: SubtitleCoordinator,
-    /** Must return the latest monotonic audio-capture timestamp, not wall-clock time. */
     private val audioClockMs: () -> Long,
 ) {
     private var activeToken: SessionToken? = null
     private var nextSequence = 0L
     private var revision = 0L
     private var sourceFull = ""
-    private var translationFull = ""
     private var consumedSource = 0
-    private var consumedTranslation = 0
-    private var sourceDirty = false
-    private var translationDirty = false
-    // Gemini finalizes the input and output transcription channels independently.
-    // Do not close the paired segment until both channels have reported completion.
-    private var sourceFinished = false
-    private var translationFinished = false
     private var lastDraftSource = ""
-    private var lastDraftTranslation = ""
     private var firstAudioTimestampMs = 0L
-    private var segmentId = SegmentId("segment-0")
+    private var segmentId = SegmentId("inactive")
+    private val pendingTranslationRevisions = linkedMapOf<SegmentId, Long>()
 
     @Synchronized
     fun activate(token: SessionToken): List<CoordinatorEffect> {
         activeToken = token
         nextSequence = 0L
-        resetTurn()
+        pendingTranslationRevisions.clear()
+        resetSourceState()
         return coordinator.activate(token)
     }
 
     @Synchronized
     fun stopSession(token: SessionToken): List<CoordinatorEffect> {
         if (activeToken != token) {
-            return listOf(CoordinatorEffect.Rejected(RejectReason.STALE_SESSION))
+            return listOf(CoordinatorEffect.Rejected(io.github.livetrans.domain.RejectReason.STALE_SESSION))
         }
-        // Clear both draft and committed rows from the active overlay snapshot.
         val effects = coordinator.deactivate(token)
         activeToken = null
-        resetTurn()
+        pendingTranslationRevisions.clear()
+        resetSourceState()
         return effects
     }
 
-    /** Metadata-only state for diagnostics; transcript text is never exposed here. */
     @Synchronized
     fun diagnosticState(): String {
-        val sourcePending = pendingSource()
-        val translationPending = pendingTranslation()
+        val pending = pendingSource()
         return "sequence=$nextSequence revision=$revision " +
-            "sourceChars=${sourceFull.length} sourceConsumed=$consumedSource sourcePendingChars=${sourcePending.length} " +
-            "translationChars=${translationFull.length} translationConsumed=$consumedTranslation " +
-            "translationPendingChars=${translationPending.length} " +
-            "sourceBoundary=${stableBoundary(sourcePending) ?: -1} " +
-            "translationBoundary=${stableBoundary(translationPending) ?: -1} " +
-            "sourceFinished=$sourceFinished translationFinished=$translationFinished"
+            "sourceChars=${sourceFull.length} sourceConsumed=$consumedSource " +
+            "sourcePendingChars=${pending.length} pendingTranslations=${pendingTranslationRevisions.size}"
     }
 
     @Synchronized
     fun accept(event: GeminiLiveEvent): List<CoordinatorEffect> {
         if (activeToken != event.token) {
-            return listOf(CoordinatorEffect.Rejected(RejectReason.STALE_SESSION))
+            return listOf(CoordinatorEffect.Rejected(io.github.livetrans.domain.RejectReason.STALE_SESSION))
         }
         return when (event) {
-            is GeminiLiveEvent.InterimInputTranscript -> {
-                val merged = merge(sourceFull, event.text)
-                if (merged != sourceFull) {
-                    sourceFull = merged
-                    sourceDirty = true
-                }
-                emitPairedRevision()
-            }
-            is GeminiLiveEvent.InputTranscript -> {
-                val merged = merge(sourceFull, event.text)
-                if (merged != sourceFull) {
-                    sourceFull = merged
-                    sourceDirty = true
-                }
-                val effects = emitPairedRevision()
-                if (event.finished) sourceFinished = true
-                if (sourceFinished && translationFinished) effects + finishTurn() else effects
-            }
-            is GeminiLiveEvent.OutputTranscript -> {
-                val merged = merge(translationFull, event.text)
-                if (merged != translationFull) {
-                    translationFull = merged
-                    translationDirty = true
-                }
-                val effects = emitPairedRevision()
-                if (event.finished) translationFinished = true
-                if (sourceFinished && translationFinished) effects + finishTurn() else effects
-            }
-            is GeminiLiveEvent.TurnCompleted -> finishTurn()
-            // A transport interruption is not a media/session boundary. Keep the visible draft
-            // and transcript buffers so a reconnect/resumed stream can continue the same segment.
-            // Explicit stop or media replacement calls stopSession/activate and clears it safely.
+            is GeminiLiveEvent.InterimInputTranscript -> updateSource(event.text, confirmed = false, finished = false)
+            is GeminiLiveEvent.InputTranscript -> updateSource(event.text, confirmed = true, finished = event.finished)
+            // Output transcription is intentionally ignored; text translation is segment-ID based.
+            is GeminiLiveEvent.OutputTranscript,
+            is GeminiLiveEvent.TurnCompleted,
             is GeminiLiveEvent.GoAway,
             is GeminiLiveEvent.Closed,
             is GeminiLiveEvent.Failed,
@@ -115,154 +72,110 @@ class GeminiTranscriptPairer(
         }
     }
 
-    private fun emitPairedRevision(): List<CoordinatorEffect> {
-        if ((!sourceDirty && !translationDirty) || sourceFull.isBlank()) return emptyList()
-        sourceDirty = false
-        translationDirty = false
-        val effects = processStableClauses()
+    @Synchronized
+    fun completeTranslation(
+        token: SessionToken,
+        id: SegmentId,
+        sequence: Long,
+        translatedText: String,
+    ): List<CoordinatorEffect> {
+        if (activeToken != token) {
+            return listOf(CoordinatorEffect.Rejected(io.github.livetrans.domain.RejectReason.STALE_SESSION))
+        }
+        val sourceRevision = pendingTranslationRevisions[id]
+            ?: return listOf(CoordinatorEffect.Rejected(io.github.livetrans.domain.RejectReason.TRANSLATION_NOT_PENDING))
+        val now = audioClockMs().coerceAtLeast(0)
+        val effects = coordinator.accept(
+            LiveTranslationEvent.TranslationCompleted(
+                token = token,
+                segmentId = id,
+                sequence = sequence,
+                revision = sourceRevision + 1,
+                translatedText = translatedText,
+                audioTimestampMs = now,
+            )
+        )
+        if (effects.none { it is CoordinatorEffect.Rejected }) pendingTranslationRevisions.remove(id)
+        return effects
+    }
+
+    private fun updateSource(text: String, confirmed: Boolean, finished: Boolean): List<CoordinatorEffect> {
+        val merged = merge(sourceFull, text)
+        if (merged != sourceFull) sourceFull = merged
+        val effects = mutableListOf<CoordinatorEffect>()
+        if (confirmed) effects += commitConfirmedBoundaries(forceTail = finished)
         effects += emitDraft()
         return effects
     }
 
-    /**
-     * A clause is committed only after a terminator has following text in BOTH transcript streams.
-     * This look-ahead avoids treating the still-growing tail as final during continuous speech.
-     */
-    private fun processStableClauses(): MutableList<CoordinatorEffect> {
+    private fun commitConfirmedBoundaries(forceTail: Boolean): List<CoordinatorEffect> {
         val effects = mutableListOf<CoordinatorEffect>()
         while (true) {
-            val sourcePending = pendingSource()
-            val translationPending = pendingTranslation()
-            if (sourcePending.isBlank() || translationPending.isBlank()) break
-            val sourceBoundary = stableBoundary(sourcePending) ?: break
-            val translationBoundary = stableBoundary(translationPending) ?: break
-            val sourceClause = sourcePending.substring(0, sourceBoundary).trim()
-            val translationClause = translationPending.substring(0, translationBoundary).trim()
-            if (sourceClause.isEmpty() || translationClause.isEmpty()) break
-            effects += commitPair(sourceClause, translationClause)
-            consumedSource += sourceBoundary
-            consumedTranslation += translationBoundary
+            val pending = pendingSource()
+            if (pending.isBlank()) break
+            val boundary = if (forceTail) pending.length else stableBoundary(pending) ?: break
+            val source = pending.substring(0, boundary).trim()
+            if (source.isBlank()) {
+                consumedSource += boundary
+                continue
+            }
+            effects += commitSource(source)
+            consumedSource += boundary
             while (consumedSource < sourceFull.length && sourceFull[consumedSource].isWhitespace()) consumedSource++
-            while (consumedTranslation < translationFull.length && translationFull[consumedTranslation].isWhitespace()) consumedTranslation++
         }
         return effects
     }
 
     private fun emitDraft(): List<CoordinatorEffect> {
         val source = pendingSource().trim()
-        val translation = pendingTranslation().trim()
-        // Publish the recognized source immediately; the translation channel may arrive later.
-        // The coordinator keeps this as the same revisable draft until a complete pair is available.
-        if (source.isBlank()) return emptyList()
-        if (source == lastDraftSource && translation == lastDraftTranslation) return emptyList()
+        if (source.isBlank() || source == lastDraftSource) return emptyList()
         val token = activeToken ?: return emptyList()
         val now = audioClockMs().coerceAtLeast(0)
         if (firstAudioTimestampMs == 0L) firstAudioTimestampMs = now
         revision += 1
         lastDraftSource = source
-        lastDraftTranslation = translation
         return coordinator.accept(
-            LiveTranslationEvent.PairUpdate(
-                token = token,
-                segmentId = segmentId,
-                sequence = nextSequence,
-                revision = revision,
-                sourceText = source,
-                translatedText = translation,
-                stable = false,
-                audioTimestampMs = now.coerceAtLeast(firstAudioTimestampMs),
+            LiveTranslationEvent.SourceUpdate(
+                token, segmentId, nextSequence, revision, source, stable = false,
+                audioTimestampMs = now.coerceAtLeast(firstAudioTimestampMs)
             )
         )
     }
 
-    private fun commitPair(sourceText: String, translatedText: String): List<CoordinatorEffect> {
+    private fun commitSource(source: String): List<CoordinatorEffect> {
         val token = activeToken ?: return emptyList()
         val now = audioClockMs().coerceAtLeast(0)
         if (firstAudioTimestampMs == 0L) firstAudioTimestampMs = now
         revision += 1
-        val timestamp = now.coerceAtLeast(firstAudioTimestampMs)
-        val update = LiveTranslationEvent.PairUpdate(
-            token, segmentId, nextSequence, revision,
-            sourceText, translatedText, stable = true, audioTimestampMs = timestamp
+        val id = segmentId
+        val sequence = nextSequence
+        val effects = coordinator.accept(
+            LiveTranslationEvent.SourceUpdate(
+                token, id, sequence, revision, source, stable = true,
+                audioTimestampMs = now.coerceAtLeast(firstAudioTimestampMs)
+            )
         )
-        val effects = coordinator.accept(update).toMutableList()
-        effects += coordinator.accept(
-            LiveTranslationEvent.Commit(token, segmentId, nextSequence, revision, timestamp)
-        )
+        if (effects.any { it is CoordinatorEffect.RequestTranslation }) pendingTranslationRevisions[id] = revision
         nextSequence += 1
-        resetSegment()
+        resetDraft()
         return effects
     }
 
-    private fun finishTurn(): List<CoordinatorEffect> {
-        val effects = processStableClauses()
-        val source = pendingSource().trim()
-        val translation = pendingTranslation().trim()
-        if (source.isNotBlank() && translation.isNotBlank()) {
-            effects += commitPair(source, translation)
-        } else {
-            val token = activeToken
-            if (token != null) effects += coordinator.discardDraft(token, segmentId)
-            if (source.isNotBlank() || translation.isNotBlank()) nextSequence += 1
-            resetSegment()
-        }
-        resetTurnBuffers()
-        return effects
-    }
-
-    private fun discardIncompleteTurn(): List<CoordinatorEffect> {
-        val token = activeToken ?: return emptyList()
-        val effects = coordinator.discardDraft(token, segmentId)
-        if (pendingSource().isNotBlank() || pendingTranslation().isNotBlank()) nextSequence += 1
-        resetTurn()
-        return effects
-    }
-
-    private fun resetTurn() {
-        resetTurnBuffers()
-        resetSegment()
-    }
-
-    private fun resetTurnBuffers() {
-        sourceFull = ""
-        translationFull = ""
-        consumedSource = 0
-        consumedTranslation = 0
-        sourceDirty = false
-        translationDirty = false
-        sourceFinished = false
-        translationFinished = false
-    }
-
-    private fun resetSegment() {
-        revision = 0
-        lastDraftSource = ""
-        lastDraftTranslation = ""
-        firstAudioTimestampMs = 0
-        segmentId = SegmentId("segment-$nextSequence")
-    }
-
-    private fun pendingSource(): String =
-        sourceFull.substring(consumedSource.coerceIn(0, sourceFull.length))
-
-    private fun pendingTranslation(): String =
-        translationFull.substring(consumedTranslation.coerceIn(0, translationFull.length))
-
+    /** Prefer sentence punctuation; long continuous speech falls back to a whitespace/character boundary. */
     private fun stableBoundary(text: String): Int? {
         for (index in text.indices) {
             val ch = text[index]
-            val terminal = ch in charArrayOf('。', '！', '？', '!', '?', '；', ';')
-            val period = ch == '.' && index + 1 < text.length && text[index + 1].isWhitespace()
-            val longClauseComma = text.length > 180 && ch in charArrayOf(',', '，', '、')
-            if ((terminal || period || longClauseComma) &&
-                text.substring(index + 1).any { !it.isWhitespace() }) {
-                return index + 1
-            }
+            if (ch in TERMINATORS) return index + 1
+            if (text.length > MAX_SEGMENT_CHARS && index >= MAX_SEGMENT_CHARS &&
+                ch in charArrayOf(',', '，', '、')
+            ) return index + 1
         }
-        return null
+        if (text.length <= MAX_SEGMENT_CHARS) return null
+        val whitespace = text.lastIndexOfAny(charArrayOf(' ', '\n', '\t'), MAX_SEGMENT_CHARS)
+        return if (whitespace >= MAX_SEGMENT_CHARS / 2) whitespace else MAX_SEGMENT_CHARS
     }
 
-    /** Accepts either cumulative snapshots or incremental chunks, suppressing repeated overlap. */
+    /** Accept cumulative snapshots or incremental chunks while suppressing repeated overlap. */
     private fun merge(current: String, incoming: String): String {
         val next = incoming.trim()
         if (next.isEmpty() || current == next || current.endsWith(next)) return current
@@ -275,13 +188,32 @@ class GeminiTranscriptPairer(
             }
         }
         val commonPrefix = current.zip(next).takeWhile { it.first == it.second }.size
-        if (current.length >= 8 && commonPrefix >= minOf(current.length, next.length) * 0.6) {
-            return next
-        }
+        if (current.length >= 8 && commonPrefix >= minOf(current.length, next.length) * 0.6) return next
         val needsSpace = current.lastOrNull()?.isLetterOrDigit() == true &&
             next.firstOrNull()?.isLetterOrDigit() == true &&
             current.any { it in 'A'..'Z' || it in 'a'..'z' } &&
             next.any { it in 'A'..'Z' || it in 'a'..'z' }
         return current + (if (needsSpace) " " else "") + next
+    }
+
+    private fun pendingSource(): String =
+        sourceFull.substring(consumedSource.coerceIn(0, sourceFull.length))
+
+    private fun resetSourceState() {
+        sourceFull = ""
+        consumedSource = 0
+        resetDraft()
+    }
+
+    private fun resetDraft() {
+        revision = 0
+        lastDraftSource = ""
+        firstAudioTimestampMs = 0
+        segmentId = SegmentId("${activeToken?.sessionId?.value ?: "inactive"}-$nextSequence")
+    }
+
+    companion object {
+        private const val MAX_SEGMENT_CHARS = 180
+        private val TERMINATORS = setOf('。', '！', '？', '!', '?', '.', '；', ';')
     }
 }
