@@ -113,7 +113,7 @@ class GeminiTranscriptPairer(
         while (true) {
             val pending = pendingSource()
             if (pending.isBlank()) break
-            val boundary = if (forceTail) pending.length else stableBoundary(pending) ?: break
+            val boundary = stableBoundary(pending) ?: if (forceTail) pending.length else break
             val source = pending.substring(0, boundary).trim()
             if (source.isBlank()) {
                 consumedSource += boundary
@@ -165,9 +165,10 @@ class GeminiTranscriptPairer(
     private fun stableBoundary(text: String): Int? {
         for (index in text.indices) {
             val ch = text[index]
-            if (ch in TERMINATORS) return index + 1
+            val hasFollowingText = text.substring(index + 1).any { !it.isWhitespace() }
+            if (ch in TERMINATORS && hasFollowingText) return index + 1
             if (text.length > MAX_SEGMENT_CHARS && index >= MAX_SEGMENT_CHARS &&
-                ch in charArrayOf(',', '，', '、')
+                ch in charArrayOf(',', '，', '、') && hasFollowingText
             ) return index + 1
         }
         if (text.length <= MAX_SEGMENT_CHARS) return null
