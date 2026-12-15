@@ -53,7 +53,10 @@ class Gemini4LiveTranslationEngine : LiveTranslationEngine {
         client = http
         // Gemini Developer API WebSocket authentication uses the API key query
         // parameter. Keep the key out of diagnostics and never log the full URL.
-        val webSocketUrl = GeminiLiveProtocol.ENDPOINT.toHttpUrl()
+        // OkHttp represents WebSocket requests with an HTTPS URL; newWebSocket()
+        // performs the protocol upgrade. Convert only the scheme for URL building.
+        val httpEndpoint = GeminiLiveProtocol.ENDPOINT.replaceFirst("wss://", "https://")
+        val webSocketUrl = httpEndpoint.toHttpUrl()
             .newBuilder()
             .addQueryParameter("key", config.apiKey)
             .build()
