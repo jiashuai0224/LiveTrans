@@ -157,26 +157,16 @@ class SubtitleForegroundService : Service() {
             }
         }
         listener = createSessionListener()
-        val captureStartResult = runCatching { activeBridge.startCapture() }
-        if (captureStartResult.isSuccess) {
-            Log.i(TAG, "Audio capture sources started; waiting for media identity")
-            DiagnosticLogger.info(this, "AudioCapture", "Capture sources started; waiting for media identity")
-        } else {
-            val error = captureStartResult.exceptionOrNull()
-                ?: IllegalStateException("Audio capture startup failed without a cause")
-            Log.e(TAG, "Unable to start audio capture sources; cleaning up service runtime", error)
-            DiagnosticLogger.error(this, "AudioCapture", "Unable to start audio capture sources; runtime cleanup requested", error)
-            // Do not leave the foreground service, MediaProjection, AudioRecord, or local socket
-            // partially alive after a source fails to bind during startup.
-            runCatching { stopRuntime() }
-                .onFailure { cleanupError ->
-                    error.addSuppressed(cleanupError)
-                    DiagnosticLogger.error(this, "AudioCapture", "Runtime cleanup after capture startup failure also failed", cleanupError)
-                }
-            stopForeground(STOP_FOREGROUND_REMOVE)
-            stopSelf()
-            return
-        }
+        runCatching { activeBridge.startCapture() }
+            .onSuccess {
+                Log.i(TAG, "Audio capture sources started; waiting for media identity")
+                DiagnosticLogger.info(this, "AudioCapture", "Capture sources started; waiting for media identity")
+            }
+            .onFailure {
+                Log.e(TAG, "Unable to start audio capture sources", it)
+                DiagnosticLogger.error(this, "AudioCapture", "Unable to start audio capture sources", it)
+                throw it
+            }
         monitor = MediaSessionIdentityMonitor(this) { mediaKey ->
             Log.i(TAG, "Media identity changed media=${mediaKey?.value ?: "none"} hookActive=$hookMediaActive hookLastFrameAt=$lastHookAudioFrameAt playbackTimestamp=${compositeSource?.let { (it as? CompositePcmAudioSource)?.latestCaptureTimestampMs() }}")
             // A non-TikTok MediaSession proves playback has moved away from the LIVE app.
@@ -379,10 +369,39 @@ class SubtitleForegroundService : Service() {
                 is GeminiLiveEvent.OutputTranscript -> event.text.length
                 else -> 0
             }
-            DiagnosticLogger.info(this@SubtitleForegroundService, "GeminiEvent",
-                "Engine event type=" + event.javaClass.simpleName +
-                    " payloadChars=" + payloadChars +
-                    " token=" + event.token.sessionId.value)
+            when (event) {
+                is GeminiLiveEvent.ProtocolTrace -> DiagnosticLogger.info(
+                    this@SubtitleForegroundService, "GeminiWireOrder",
+                    "seq=" + event.sequence + " deltaMs=" + (event.deltaMs?.toString() ?: "first") +
+                        " keys=" + event.topLevelKeys + " token=" + event.token.sessionId.value
+                )
+                is GeminiLiveEvent.InputTranscript -> DiagnosticLogger.info(
+                    this@SubtitleForegroundService, "GeminiTranscript",
+                    "channel=input finished=" + (event.finished?.toString() ?: "absent") +
+                        " chars=" + event.text.length + " text=" + event.text.replace(Regex("[\\r\\n]+"), " ") +
+                        " token=" + event.token.sessionId.value
+                )
+                is GeminiLiveEvent.OutputTranscript -> DiagnosticLogger.info(
+                    this@SubtitleForegroundService, "GeminiTranscript",
+                    "channel=output finished=" + (event.finished?.toString() ?: "absent") +
+                        " chars=" + event.text.length + " text=" + event.text.replace(Regex("[\\r\\n]+"), " ") +
+                        " token=" + event.token.sessionId.value
+                )
+                is GeminiLiveEvent.ModelTurnTrace -> DiagnosticLogger.info(
+                    this@SubtitleForegroundService, "GeminiModelTurn",
+                    "stage=" + event.stage + " parts=" + event.partCount + " chars=" + event.text.length +
+                        " text=" + event.text.replace(Regex("[\\r\\n]+"), " ") +
+                        " token=" + event.token.sessionId.value
+                )
+                is GeminiLiveEvent.TurnCompleted -> DiagnosticLogger.info(
+                    this@SubtitleForegroundService, "GeminiTurn",
+                    "turnComplete=true token=" + event.token.sessionId.value
+                )
+                else -> DiagnosticLogger.info(this@SubtitleForegroundService, "GeminiEvent",
+                    "Engine event type=" + event.javaClass.simpleName +
+                        " payloadChars=" + payloadChars +
+                        " token=" + event.token.sessionId.value)
+            }
             val effects = pairer?.accept(event).orEmpty()
             DiagnosticLogger.info(this@SubtitleForegroundService, "SubtitlePipeline",
                 "Pairer result event=" + event.javaClass.simpleName +
