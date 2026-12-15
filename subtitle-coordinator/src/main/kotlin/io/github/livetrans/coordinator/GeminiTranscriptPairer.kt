@@ -62,7 +62,7 @@ class GeminiTranscriptPairer(
             is GeminiLiveEvent.InputTranscript -> {
                 val before = sourceFull
                 val merged = merge(sourceFull, event.text)
-                recordTrace("event channel=input incomingChars=${event.text.length} incoming=${logText(event.text)} before=${logText(before)} after=${logText(merged)} strategy=${mergeStrategy(before, event.text)} finished=${event.finished}")
+                recordTrace("event channel=input incomingChars=${event.text.length} incoming=${logText(event.text)} beforeChars=${before.length} before=${logText(before)} afterChars=${merged.length} after=${logText(merged)} sourceConsumed=$consumedSource translationConsumed=$consumedTranslation translationBufferChars=${translationFull.length} translationBuffer=${logText(translationFull)} strategy=${mergeStrategy(before, event.text)} finished=${event.finished} audioClockMs=${audioClockMs()}")
                 if (merged != sourceFull) {
                     sourceFull = merged
                     sourceDirty = true
@@ -72,7 +72,7 @@ class GeminiTranscriptPairer(
             is GeminiLiveEvent.OutputTranscript -> {
                 val before = translationFull
                 val merged = merge(translationFull, event.text)
-                recordTrace("event channel=output incomingChars=${event.text.length} incoming=${logText(event.text)} before=${logText(before)} after=${logText(merged)} strategy=${mergeStrategy(before, event.text)} finished=${event.finished}")
+                recordTrace("event channel=output incomingChars=${event.text.length} incoming=${logText(event.text)} beforeChars=${before.length} before=${logText(before)} afterChars=${merged.length} after=${logText(merged)} sourceBufferChars=${sourceFull.length} sourceBuffer=${logText(sourceFull)} sourceConsumed=$consumedSource translationConsumed=$consumedTranslation strategy=${mergeStrategy(before, event.text)} finished=${event.finished} audioClockMs=${audioClockMs()}")
                 if (merged != translationFull) {
                     translationFull = merged
                     translationDirty = true
