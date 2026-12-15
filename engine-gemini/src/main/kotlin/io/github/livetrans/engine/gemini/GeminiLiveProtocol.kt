@@ -14,18 +14,12 @@ internal object GeminiLiveProtocol {
         val generation = JSONObject()
             .put("responseModalities", org.json.JSONArray().put("AUDIO"))
             .put("translationConfig", translation)
-        val transcription = JSONObject()
+        // Diagnostic experiment: send only the required model and translation
+        // configuration. Optional transcription and system-instruction fields
+        // are intentionally omitted to isolate SetupComplete behavior.
         val setup = JSONObject()
             .put("model", MODEL)
             .put("generationConfig", generation)
-            .put("inputAudioTranscription", transcription)
-            .put("outputAudioTranscription", JSONObject())
-            .put("systemInstruction", JSONObject().put(
-                "parts",
-                org.json.JSONArray().put(JSONObject().put("text", config.systemInstruction))
-            ))
-        // The Gemini 4 Live Translate model's documented initial setup does not
-        // require a sessionResumption object. Send it only when a real handle exists.
         config.resumptionHandle?.takeIf { it.isNotBlank() }?.let { handle ->
             setup.put("sessionResumption", JSONObject().put("handle", handle))
         }
