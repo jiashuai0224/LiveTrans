@@ -154,13 +154,11 @@ final class HookPcmSocketClient {
 
     private static void append(byte[] bytes, int streamId) {
         synchronized (BUFFER_LOCK) {
-            if (streamId != currentTrackId) {
-                // AudioTrack replacement is a strong feed-item boundary: never combine PCM
-                // buffered by the previous player instance with the new video's audio.
-                pendingSize = 0;
-                QUEUE.clear();
-                currentTrackId = streamId;
-            }
+            // TikTok may write to multiple AudioTrack instances concurrently (for example,
+            // during player hand-off). Their callbacks can interleave rapidly. Track identity is
+            // diagnostic metadata, not a media boundary; clearing the queue here can starve the
+            // receiver and drop every frame while identities alternate.
+            currentTrackId = streamId;
             if (pendingSize + bytes.length > pending.length) {
                 int newSize = Math.max(pending.length * 2, pendingSize + bytes.length);
                 pending = Arrays.copyOf(pending, Math.min(newSize, FRAME_BYTES * 64));
