@@ -283,14 +283,24 @@ class SubtitleForegroundService : Service() {
         val previousFrameAt = lastHookAudioFrameAt
         lastHookAudioTrackId = trackId
         lastHookAudioFrameAt = now
+        val idleGap = previousFrameAt == 0L || now - previousFrameAt > AUTO_HOOK_IDLE_GAP_MS
 
         val previousStableTrack = stableHookAudioTrackId
         hookTrackLastSeenAt[trackId] = now
+        if (idleGap) {
+            // A genuine stream silence is a stronger boundary than AudioTrack identity.
+            // Start the resumed stream under its current track without waiting for debounce.
+            stableHookAudioTrackId = trackId
+            pendingHookTrackId = 0
+            pendingHookTrackSince = 0L
+        }
         // Keep this small map bounded; only recent active tracks matter for arbitration.
         hookTrackLastSeenAt.entries.removeAll { now - it.value > TRACK_ID_MEMORY_MS }
 
         var stableTrackChanged = false
-        if (previousStableTrack == 0) {
+        if (idleGap) {
+            stableTrackChanged = previousStableTrack != 0 && previousStableTrack != trackId
+        } else if (previousStableTrack == 0) {
             stableHookAudioTrackId = trackId
             pendingHookTrackId = 0
             pendingHookTrackSince = 0L
@@ -321,7 +331,6 @@ class SubtitleForegroundService : Service() {
             }
         }
 
-        val idleGap = previousFrameAt == 0L || now - previousFrameAt > AUTO_HOOK_IDLE_GAP_MS
         if (idleGap || stableTrackChanged) {
             DiagnosticLogger.info(this, "HookPCM", "TikTok Hook PCM first/new-epoch frame received; timestamp=" +
                 (hookAudioSource?.latestCaptureTimestampMs() ?: 0L) + " runtimeStarted=" + runtimeStarted +
@@ -543,6 +552,9 @@ class SubtitleForegroundService : Service() {
         private const val CHANNEL_ID = "livetrans_translation"
         private const val NOTIFICATION_ID = 4107
         private const val AUTO_HOOK_IDLE_GAP_MS = 7_000L
+        private const val TRACK_SWITCH_QUIET_MS = 1_200L
+        private const val TRACK_SWITCH_CONFIRM_MS = 500L
+        private const val TRACK_ID_MEMORY_MS = 10_000L
         private const val HOOK_EVENT_MAX_AGE_MS = 15_000L
         private const val PREF_LAST_MEDIA_KEY = "last_media_key"
         private const val PREF_HOOK_ACTIVE = "hookLiveActive"
