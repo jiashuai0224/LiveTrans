@@ -14,9 +14,18 @@ import io.github.livetrans.engine.gemini.GeminiLiveEvent
  */
 class GeminiTranscriptPairer(
     private val coordinator: SubtitleCoordinator,
+    /** Diagnostic callback is supplied by the Android app; the coordinator stays platform-agnostic. */
+    private val onDiagnostic: (String) -> Unit = {},
     /** Must return the latest monotonic audio-capture timestamp, not wall-clock time. */
     private val audioClockMs: () -> Long,
 ) {
+    private fun trace(message: String) {
+        runCatching { onDiagnostic(message) }
+    }
+
+    private fun quoted(text: String): String =
+        "\"" + text.replace("\\", "\\\\").replace("\"", "\\\"")
+            .replace("\r", "\\r").replace("\n", "\\n") + "\""
     private var activeToken: SessionToken? = null
     private var nextSequence = 0L
     private var revision = 0L
@@ -58,19 +67,23 @@ class GeminiTranscriptPairer(
         }
         return when (event) {
             is GeminiLiveEvent.InputTranscript -> {
+                trace("event=InputTranscript payloadChars=${event.text.length} payload=${quoted(event.text)} sourceBeforeChars=${sourceFull.length}")
                 val merged = merge(sourceFull, event.text)
                 if (merged != sourceFull) {
                     sourceFull = merged
                     sourceDirty = true
                 }
+                trace("buffer=source sourceChars=${sourceFull.length} source=${quoted(sourceFull)}")
                 emitPairedRevision()
             }
             is GeminiLiveEvent.OutputTranscript -> {
+                trace("event=OutputTranscript payloadChars=${event.text.length} payload=${quoted(event.text)} translationBeforeChars=${translationFull.length}")
                 val merged = merge(translationFull, event.text)
                 if (merged != translationFull) {
                     translationFull = merged
                     translationDirty = true
                 }
+                trace("buffer=translation translationChars=${translationFull.length} translation=${quoted(translationFull)}")
                 emitPairedRevision()
             }
             is GeminiLiveEvent.TurnCompleted -> finishTurn()
@@ -86,9 +99,13 @@ class GeminiTranscriptPairer(
     }
 
     private fun emitPairedRevision(): List<CoordinatorEffect> {
-        if ((!sourceDirty && !translationDirty) || sourceFull.isBlank() || translationFull.isBlank()) return emptyList()
+        if ((!sourceDirty && !translationDirty) || sourceFull.isBlank() || translationFull.isBlank()) {
+            trace("pairing=wait sourceChars=${sourceFull.length} translationChars=${translationFull.length} sourceDirty=$sourceDirty translationDirty=$translationDirty")
+            return emptyList()
+        }
         sourceDirty = false
         translationDirty = false
+        trace("pairing=process sourcePending=${quoted(pendingSource())} translationPending=${quoted(pendingTranslation())}")
         val effects = processStableClauses()
         effects += emitDraft()
         return effects
@@ -103,12 +120,23 @@ class GeminiTranscriptPairer(
         while (true) {
             val sourcePending = pendingSource()
             val translationPending = pendingTranslation()
-            if (sourcePending.isBlank() || translationPending.isBlank()) break
-            val sourceBoundary = stableBoundary(sourcePending) ?: break
-            val translationBoundary = stableBoundary(translationPending) ?: break
+            if (sourcePending.isBlank() || translationPending.isBlank()) {
+                trace("boundary=wait reason=empty-pending sourceChars=${sourcePending.length} translationChars=${translationPending.length}")
+                break
+            }
+            val sourceBoundary = stableBoundary(sourcePending)
+            val translationBoundary = stableBoundary(translationPending)
+            if (sourceBoundary == null || translationBoundary == null) {
+                trace("boundary=wait sourceBoundary=${sourceBoundary ?: -1} translationBoundary=${translationBoundary ?: -1} sourcePending=${quoted(sourcePending)} translationPending=${quoted(translationPending)}")
+                break
+            }
             val sourceClause = sourcePending.substring(0, sourceBoundary).trim()
             val translationClause = translationPending.substring(0, translationBoundary).trim()
-            if (sourceClause.isEmpty() || translationClause.isEmpty()) break
+            trace("pair=candidate seq=$nextSequence segmentId=${segmentId.value} sourceBoundary=$sourceBoundary translationBoundary=$translationBoundary source=${quoted(sourceClause)} translation=${quoted(translationClause)}")
+            if (sourceClause.isEmpty() || translationClause.isEmpty()) {
+                trace("pair=reject-empty-clause")
+                break
+            }
             effects += commitPair(sourceClause, translationClause)
             consumedSource += sourceBoundary
             consumedTranslation += translationBoundary
@@ -129,6 +157,7 @@ class GeminiTranscriptPairer(
         revision += 1
         lastDraftSource = source
         lastDraftTranslation = translation
+        trace("draft segmentId=${segmentId.value} seq=$nextSequence revision=$revision source=${quoted(source)} translation=${quoted(translation)}")
         return coordinator.accept(
             LiveTranslationEvent.PairUpdate(
                 token = token,
@@ -149,6 +178,7 @@ class GeminiTranscriptPairer(
         if (firstAudioTimestampMs == 0L) firstAudioTimestampMs = now
         revision += 1
         val timestamp = now.coerceAtLeast(firstAudioTimestampMs)
+        trace("commit segmentId=${segmentId.value} seq=$nextSequence revision=$revision source=${quoted(sourceText)} translation=${quoted(translatedText)}")
         val update = LiveTranslationEvent.PairUpdate(
             token, segmentId, nextSequence, revision,
             sourceText, translatedText, stable = true, audioTimestampMs = timestamp
@@ -163,6 +193,7 @@ class GeminiTranscriptPairer(
     }
 
     private fun finishTurn(): List<CoordinatorEffect> {
+        trace("turn=completed sourcePending=${quoted(pendingSource())} translationPending=${quoted(pendingTranslation())}")
         val effects = processStableClauses()
         val source = pendingSource().trim()
         val translation = pendingTranslation().trim()
