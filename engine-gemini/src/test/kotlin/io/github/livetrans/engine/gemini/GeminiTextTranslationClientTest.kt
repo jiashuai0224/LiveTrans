@@ -40,7 +40,7 @@ class GeminiTextTranslationClientTest {
         )
         server.enqueue(MockResponse().setResponseCode(200).setBody("""{"output_text":"大家好。"}"""))
         server.start()
-        val retries = CountDownLatch(2)
+        val retries = CountDownLatch(1)
         val completed = CountDownLatch(1)
         val successCount = AtomicInteger()
         val failure = AtomicReference<String?>()
@@ -70,6 +70,10 @@ class GeminiTextTranslationClientTest {
             assertEquals(null, failure.get())
             assertEquals("大家好。", translated.get())
             assertEquals(1, successCount.get())
+            // The successful completion plus three received requests proves both the
+            // 429 and 503 responses were retried. Do not couple this test to callback
+            // scheduling/countdown timing on OkHttp's dispatcher threads.
+            assertEquals(3, server.requestCount)
             val first = server.takeRequest(1, TimeUnit.SECONDS)
             val second = server.takeRequest(1, TimeUnit.SECONDS)
             val third = server.takeRequest(1, TimeUnit.SECONDS)
