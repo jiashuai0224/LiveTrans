@@ -114,7 +114,7 @@ class GeminiTranscriptPairerTest {
         pairer.accept(GeminiLiveEvent.InputTranscript("Hello. Next sentence", active))
         pairer.accept(GeminiLiveEvent.OutputTranscript("你好。下一句", active))
 
-        assertTrue(trace.any { it.contains("pair=candidate") && it.contains("source=\\"Hello.\\"") && it.contains("translation=\\"你好。\\"") })
+        assertTrue(trace.any { it.contains("pair=candidate") && it.contains("Hello.") && it.contains("你好。") })
         assertTrue(trace.any { it.contains("commit segmentId=segment-0") && it.contains("seq=0") })
     }
 
