@@ -17,6 +17,19 @@ object DiagnosticLogger {
     private val lock = Any()
     private val formatter = SimpleDateFormat("yyyy-MM-dd HH:mm:ss.SSS", Locale.US)
 
+    /** Start every service runtime with a clean diagnostic file; remove the previous rotated copy too. */
+    fun resetForNewRun(context: Context) {
+        synchronized(lock) {
+            runCatching {
+                val dir = File(context.filesDir, "diagnostics").apply { mkdirs() }
+                File(dir, FILE_NAME).delete()
+                File(dir, "$FILE_NAME.1").delete()
+                File(dir, FILE_NAME).createNewFile()
+            }
+        }
+        info(context, "Diagnostics", "Diagnostic log reset for new runtime")
+    }
+
     fun record(context: Context, level: String, component: String, message: String, error: Throwable? = null) {
         synchronized(lock) {
             runCatching {
