@@ -41,11 +41,10 @@ object GeminiConnectionProbe {
             .readTimeout(0, TimeUnit.MILLISECONDS)
             .writeTimeout(15, TimeUnit.SECONDS)
             .build()
-        val httpEndpoint = ENDPOINT.replaceFirst("wss://", "https://")
-        val url = httpEndpoint.toHttpUrl().newBuilder()
-            .addQueryParameter("key", apiKey)
+        val request = Request.Builder()
+            .url(ENDPOINT)
+            .header("x-goog-api-key", apiKey)
             .build()
-        val request = Request.Builder().url(url).build()
         val finished = AtomicBoolean(false)
         lateinit var socket: WebSocket
 
@@ -64,6 +63,8 @@ object GeminiConnectionProbe {
         socket = client.newWebSocket(request, object : WebSocketListener() {
             override fun onOpen(webSocket: WebSocket, response: Response) {
                 report("probe_open: HTTP ${response.code} ${response.message}；开始发送最小 Setup。")
+                // Match the production setup payload, except intentionally omit an empty
+                // sessionResumption object (PR #23 established that blank handles must be omitted).
                 val generationConfig = JSONObject()
                     .put("responseModalities", org.json.JSONArray().put("AUDIO"))
                     .put("translationConfig", JSONObject()
@@ -72,6 +73,15 @@ object GeminiConnectionProbe {
                 val setup = JSONObject()
                     .put("model", "models/gemini-4-live-translate")
                     .put("generationConfig", generationConfig)
+                    .put("inputAudioTranscription", JSONObject())
+                    .put("outputAudioTranscription", JSONObject())
+                    .put("systemInstruction", JSONObject().put(
+                        "parts",
+                        org.json.JSONArray().put(JSONObject().put(
+                            "text",
+                            "Automatically identify the spoken source language and translate spoken dialogue into Simplified Chinese. Preserve names and meaning. Transcribe spoken dialogue only; ignore background music, instrumental audio, singing, and sung lyrics. If speech overlaps music, prioritize the speech. Do not add explanations."
+                        ))
+                    )
                 val payload = JSONObject().put("setup", setup).toString()
                 val accepted = webSocket.send(payload)
                 report("probe_setup_sent: accepted=$accepted payloadChars=${payload.length}；本测试不发送音频。")
@@ -123,6 +133,10 @@ object GeminiConnectionProbe {
                     client.dispatcher.executorService.shutdown()
                     timeout.shutdown()
                 }
+            }
+
+            override fun onClosing(webSocket: WebSocket, code: Int, reason: String) {
+                report("probe_closing: code=$code reason=${reason.replace(apiKey, "[REDACTED]")}")
             }
 
             override fun onClosed(webSocket: WebSocket, code: Int, reason: String) {
