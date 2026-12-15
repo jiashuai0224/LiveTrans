@@ -144,9 +144,13 @@ class SubtitleForegroundService : Service() {
             },
         )
         val activeBridge = bridge ?: return
-        pairer = GeminiTranscriptPairer(SubtitleCoordinator()) {
-            activeBridge.latestCaptureTimestampMs()
-        }
+        pairer = GeminiTranscriptPairer(
+            coordinator = SubtitleCoordinator(),
+            audioClockMs = { activeBridge.latestCaptureTimestampMs() },
+            trace = { message ->
+                DiagnosticLogger.info(this@SubtitleForegroundService, "PairerTrace", message)
+            },
+        )
         overlay = SubtitleOverlayController(this).also { controller ->
             if (OverlayPermissionCompat.hasPermission(this)) {
                 runCatching { controller.show() }
