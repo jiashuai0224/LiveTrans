@@ -43,6 +43,7 @@ class SubtitleForegroundService : Service() {
     @Volatile private var lastHookAudioFrameAt = 0L
     @Volatile private var lastHookAudioTrackId = 0
     @Volatile private var sessionStartedAtElapsedMs = 0L
+    @Volatile private var firstAudioFrameAtElapsedMs = 0L
     @Volatile private var lastInputEventElapsedMs = 0L
     @Volatile private var lastOutputEventElapsedMs = 0L
     private var hookAutoMediaEpoch = 0L
@@ -146,6 +147,9 @@ class SubtitleForegroundService : Service() {
                 DiagnosticLogger.error(this, "AudioCapture", message, error)
             },
             onDiagnostic = { message ->
+                if (message.startsWith("First PCM frame reached translation bridge")) {
+                    firstAudioFrameAtElapsedMs = SystemClock.elapsedRealtime()
+                }
                 DiagnosticLogger.info(this, "AudioBridge", message)
             },
         )
@@ -376,6 +380,7 @@ class SubtitleForegroundService : Service() {
             }
             lastMediaKey = current.mediaKey
             sessionStartedAtElapsedMs = SystemClock.elapsedRealtime()
+            firstAudioFrameAtElapsedMs = 0L
             lastInputEventElapsedMs = 0L
             lastOutputEventElapsedMs = 0L
             mediaPrefs.edit().putString(PREF_LAST_MEDIA_KEY, current.mediaKey.value).apply()
@@ -402,6 +407,7 @@ class SubtitleForegroundService : Service() {
             val latestAudioAtMs = bridge?.latestCaptureTimestampMs() ?: 0L
             val latestAudioAgeMs = if (latestAudioAtMs > 0L) eventAtMs - latestAudioAtMs else -1L
             val sinceSessionStartMs = if (sessionStartedAtElapsedMs > 0L) eventAtMs - sessionStartedAtElapsedMs else -1L
+            val sinceFirstAudioFrameMs = if (firstAudioFrameAtElapsedMs > 0L) eventAtMs - firstAudioFrameAtElapsedMs else -1L
             val queue = bridge?.audioDiagnostics()
             DiagnosticLogger.info(this@SubtitleForegroundService, "GeminiEvent",
                 "Engine event type=" + event.javaClass.simpleName +
@@ -410,6 +416,7 @@ class SubtitleForegroundService : Service() {
                     " payloadChars=" + payloadChars +
                     " latestAudioCaptureAgeMs=" + latestAudioAgeMs +
                     " sinceSessionStartMs=" + sinceSessionStartMs +
+                    " sinceFirstAudioFrameMs=" + sinceFirstAudioFrameMs +
                     " audioQueueChunks=" + (queue?.pendingAudioChunks ?: -1) +
                     " audioQueueBytes=" + (queue?.pendingAudioBytes ?: -1L) +
                     " audioDroppedFrames=" + (queue?.droppedAudioFrames ?: -1L) +
