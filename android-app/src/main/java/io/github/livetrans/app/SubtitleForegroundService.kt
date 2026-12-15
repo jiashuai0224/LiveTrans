@@ -10,6 +10,7 @@ import android.content.pm.ServiceInfo
 import android.media.projection.MediaProjection
 import android.media.projection.MediaProjectionManager
 import android.os.Build
+import android.os.Debug
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
@@ -68,9 +69,26 @@ class SubtitleForegroundService : Service() {
                 "Heartbeat runtime=" + runtimeStarted + " sessionActive=" + (session != null) +
                     " media=" + (session?.mediaKey?.value ?: "none") + " hookMediaActive=" + hookMediaActive +
                     " playbackTimestamp=" + playbackAt + " hookTimestamp=" + hookAt +
-                    " hookFrameAgeMs=" + hookAge + " selectedSource=" + (compositeSource?.selectedSourceKind()?.name ?: "unknown"))
+                    " hookFrameAgeMs=" + hookAge + " selectedSource=" + (compositeSource?.selectedSourceKind()?.name ?: "unknown") +
+                    " audioQueueChunks=" + (bridge?.audioDiagnostics()?.pendingAudioChunks ?: 0) +
+                    " audioQueueBytes=" + (bridge?.audioDiagnostics()?.pendingAudioBytes ?: 0L) +
+                    " audioQueueDurationMs=" + (bridge?.audioDiagnostics()?.pendingAudioDurationMs ?: 0L) +
+                    " audioQueueOldestAgeMs=" + (bridge?.audioDiagnostics()?.oldestPendingAgeMs ?: 0L) +
+                    " audioDroppedFrames=" + (bridge?.audioDiagnostics()?.droppedAudioFrames ?: 0L) +
+                    " audioDroppedBytes=" + (bridge?.audioDiagnostics()?.droppedAudioBytes ?: 0L) +
+                    " audioQueuePeakBytes=" + (bridge?.audioDiagnostics()?.peakPendingAudioBytes ?: 0L) +
+                    memoryDiagnostics())
             diagnosticHandler.postDelayed(this, 15_000L)
         }
+    }
+
+    private fun memoryDiagnostics(): String {
+        val runtime = Runtime.getRuntime()
+        return " javaHeapUsedBytes=" + (runtime.totalMemory() - runtime.freeMemory()) +
+            " javaHeapCommittedBytes=" + runtime.totalMemory() +
+            " javaHeapMaxBytes=" + runtime.maxMemory() +
+            " nativeHeapAllocatedBytes=" + Debug.getNativeHeapAllocatedSize() +
+            " nativeHeapSizeBytes=" + Debug.getNativeHeapSize()
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -105,7 +123,7 @@ class SubtitleForegroundService : Service() {
             return
         }
         apiKey = key
-        DiagnosticLogger.info(this, "Service", "Runtime startup sdk=" + Build.VERSION.SDK_INT + " projectionDataPresent=true apiKeyPresent=true overlayAllowed=" + OverlayPermissionCompat.hasPermission(this))
+        DiagnosticLogger.info(this, "Service", "Runtime startup sdk=" + Build.VERSION.SDK_INT + " projectionDataPresent=true apiKeyPresent=true overlayAllowed=" + OverlayPermissionCompat.hasPermission(this) + memoryDiagnostics())
         Log.i(TAG, "Runtime startup sdk=${Build.VERSION.SDK_INT} package=$packageName projectionResultCode=$resultCode projectionDataPresent=${data != null} apiKeyPresent=${!key.isNullOrBlank()} overlaySettings=${OverlayPermissionCompat.hasPermission(this)}")
         createNotificationChannel()
         startAsForeground()
@@ -419,9 +437,14 @@ class SubtitleForegroundService : Service() {
                     " sinceFirstAudioFrameMs=" + sinceFirstAudioFrameMs +
                     " audioQueueChunks=" + (queue?.pendingAudioChunks ?: -1) +
                     " audioQueueBytes=" + (queue?.pendingAudioBytes ?: -1L) +
+                    " audioQueueDurationMs=" + (queue?.pendingAudioDurationMs ?: -1L) +
+                    " audioQueueOldestAgeMs=" + (queue?.oldestPendingAgeMs ?: -1L) +
                     " audioDroppedFrames=" + (queue?.droppedAudioFrames ?: -1L) +
+                    " audioDroppedBytes=" + (queue?.droppedAudioBytes ?: -1L) +
+                    " audioQueuePeakBytes=" + (queue?.peakPendingAudioBytes ?: -1L) +
                     " engineReady=" + (queue?.engineReady ?: false) +
                     " reconnectPending=" + (queue?.reconnectPending ?: false) +
+                    memoryDiagnostics() +
                     " token=" + event.token.sessionId.value)
             val pairerStartNs = System.nanoTime()
             val effects = pairer?.accept(event).orEmpty()
