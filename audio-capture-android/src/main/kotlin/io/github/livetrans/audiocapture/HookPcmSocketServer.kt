@@ -144,7 +144,10 @@ class HookPcmSocketServer(
                 throw IOException("Invalid Hook PCM frame header")
             }
             val pcm = ByteArray(payloadSize)
+            val receiveStartedAtMs = SystemClock.elapsedRealtime()
             input.readFully(pcm)
+            val receivedAtMs = SystemClock.elapsedRealtime()
+            val producerToReceiveAgeMs = if (timestampMs > 0L) receivedAtMs - timestampMs else -1L
             if (streamId != lastStreamId) {
                 onDiagnostic("TikTok AudioTrack stream identity changed old=" + lastStreamId + " new=" + streamId)
                 lastStreamId = streamId
@@ -156,10 +159,10 @@ class HookPcmSocketServer(
             if (!firstFrameLogged) {
                 firstFrameLogged = true
                 Log.i(TAG, "First TikTok PCM frame received: bytes=$payloadSize timestamp=$timestampMs accepted=$accepted")
-                onDiagnostic("First TikTok PCM frame bytes=" + payloadSize + " timestamp=" + timestampMs + " accepted=" + accepted)
+                onDiagnostic("First TikTok PCM frame bytes=" + payloadSize + " timestamp=" + timestampMs + " producerToReceiveAgeMs=" + producerToReceiveAgeMs + " socketReadMs=" + (receivedAtMs - receiveStartedAtMs) + " accepted=" + accepted)
             } else if (frameCount % 500L == 0L) {
                 Log.i(TAG, "TikTok PCM frames received=$frameCount accepted=$acceptedFrameCount receiverGateAccepted=$accepted")
-                onDiagnostic("TikTok PCM progress frames=" + frameCount + " acceptedFrames=" + acceptedFrameCount + " lastFrameBytes=" + payloadSize + " lastTimestamp=" + timestampMs + " lastAccepted=" + accepted)
+                onDiagnostic("TikTok PCM progress frames=" + frameCount + " acceptedFrames=" + acceptedFrameCount + " lastFrameBytes=" + payloadSize + " lastTimestamp=" + timestampMs + " producerToReceiveAgeMs=" + producerToReceiveAgeMs + " socketReadMs=" + (receivedAtMs - receiveStartedAtMs) + " lastAccepted=" + accepted)
             }
         }
     }
