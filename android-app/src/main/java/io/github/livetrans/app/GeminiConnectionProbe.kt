@@ -80,7 +80,7 @@ object GeminiConnectionProbe {
                             "text",
                             "Automatically identify the spoken source language and translate spoken dialogue into Simplified Chinese. Preserve names and meaning. Transcribe spoken dialogue only; ignore background music, instrumental audio, singing, and sung lyrics. If speech overlaps music, prioritize the speech. Do not add explanations."
                         ))
-                    )))
+                    ))
                 val payload = JSONObject().put("setup", setup).toString()
                 val accepted = webSocket.send(payload)
                 report("probe_setup_sent: accepted=$accepted payloadChars=${payload.length}；本测试不发送音频。")
