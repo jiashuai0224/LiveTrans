@@ -34,18 +34,37 @@ class HookPcmSocketServer(
     override fun start(listener: PlaybackCaptureListener) {
         check(running.compareAndSet(false, true)) { "Hook PCM socket already started" }
         this.listener = listener
-        receiver.start(listener)
         try {
-            server = LocalServerSocket(socketName)
-            onDiagnostic("Hook PCM socket server listening name=" + socketName + " expectedTikTokUid=" + expectedPeerUid)
-            worker = Thread(::acceptLoop, "LiveTrans-HookPcm").apply {
-                isDaemon = true
-                start()
+            receiver.start(listener)
+            runCatching {
+                onDiagnostic("Hook PCM socket bind starting name=" + socketName)
             }
+            server = LocalServerSocket(socketName)
+            runCatching {
+                onDiagnostic("Hook PCM socket server listening name=" + socketName + " expectedTikTokUid=" + expectedPeerUid)
+            }
+            val acceptThread = Thread(::acceptLoop, "LiveTrans-HookPcm").apply {
+                isDaemon = true
+            }
+            worker = acceptThread
+            acceptThread.start()
         } catch (t: Throwable) {
             running.set(false)
-            receiver.close()
+            clients.toList().forEach { socket -> runCatching { socket.close() } }
+            clients.clear()
+            runCatching { server?.close() }
+            server = null
+            worker?.interrupt()
+            worker = null
+            runCatching { receiver.close() }
             this.listener = null
+            runCatching {
+                onDiagnostic(
+                    "Hook PCM socket startup failed name=" + socketName +
+                        " exception=" + t.javaClass.simpleName +
+                        " message=" + (t.message ?: "unknown")
+                )
+            }
             throw t
         }
     }
@@ -150,15 +169,20 @@ class HookPcmSocketServer(
     }
 
     override fun close() {
-        if (!running.compareAndSet(true, false)) return
-        receiver.close()
+        val wasRunning = running.getAndSet(false)
+        // Always release partially initialized resources, even when start() failed after
+        // allocating the LocalServerSocket but before the accept thread became active.
+        runCatching { receiver.close() }
         clients.toList().forEach { socket -> runCatching { socket.close() } }
         clients.clear()
         runCatching { server?.close() }
+        server = null
         worker?.interrupt()
         worker = null
-        server = null
         listener = null
+        runCatching {
+            onDiagnostic("Hook PCM socket closed name=" + socketName + " wasRunning=" + wasRunning)
+        }
     }
 
     companion object {
