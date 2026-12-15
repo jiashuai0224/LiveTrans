@@ -98,14 +98,35 @@ class GeminiTranscriptPairer(
      * A clause is committed only after a terminator has following text in BOTH transcript streams.
      * This look-ahead avoids treating the still-growing tail as final during continuous speech.
      */
-    private fun processStableClauses(): MutableList<CoordinatorEffect> {
+    /**
+     * Aligns only when both independent transcript streams expose the same number of stable
+     * clauses. If their boundaries disagree, keep the complete pending pair revisable instead
+     * of pairing the first punctuation mark on each side by arrival order. At turn completion,
+     * an unmatched 1:N / N:1 group is committed as one segment rather than guessed into pairs.
+     */
+    private fun processStableClauses(force: Boolean = false): MutableList<CoordinatorEffect> {
         val effects = mutableListOf<CoordinatorEffect>()
-        while (true) {
+        val sourceCount = stableBoundaries(pendingSource()).size
+        val translationCount = stableBoundaries(pendingTranslation()).size
+
+        if (sourceCount != translationCount) {
+            if (!force) return effects
+            val sourceGroup = pendingSource().trim()
+            val translationGroup = pendingTranslation().trim()
+            if (sourceGroup.isNotEmpty() && translationGroup.isNotEmpty()) {
+                effects += commitPair(sourceGroup, translationGroup)
+                consumedSource = sourceFull.length
+                consumedTranslation = translationFull.length
+            }
+            return effects
+        }
+
+        var remaining = sourceCount
+        while (remaining > 0) {
             val sourcePending = pendingSource()
             val translationPending = pendingTranslation()
-            if (sourcePending.isBlank() || translationPending.isBlank()) break
-            val sourceBoundary = stableBoundary(sourcePending) ?: break
-            val translationBoundary = stableBoundary(translationPending) ?: break
+            val sourceBoundary = stableBoundaries(sourcePending).firstOrNull() ?: break
+            val translationBoundary = stableBoundaries(translationPending).firstOrNull() ?: break
             val sourceClause = sourcePending.substring(0, sourceBoundary).trim()
             val translationClause = translationPending.substring(0, translationBoundary).trim()
             if (sourceClause.isEmpty() || translationClause.isEmpty()) break
@@ -114,6 +135,7 @@ class GeminiTranscriptPairer(
             consumedTranslation += translationBoundary
             while (consumedSource < sourceFull.length && sourceFull[consumedSource].isWhitespace()) consumedSource++
             while (consumedTranslation < translationFull.length && translationFull[consumedTranslation].isWhitespace()) consumedTranslation++
+            remaining--
         }
         return effects
     }
@@ -163,7 +185,7 @@ class GeminiTranscriptPairer(
     }
 
     private fun finishTurn(): List<CoordinatorEffect> {
-        val effects = processStableClauses()
+        val effects = processStableClauses(force = true)
         val source = pendingSource().trim()
         val translation = pendingTranslation().trim()
         if (source.isNotBlank() && translation.isNotBlank()) {
@@ -214,7 +236,8 @@ class GeminiTranscriptPairer(
     private fun pendingTranslation(): String =
         translationFull.substring(consumedTranslation.coerceIn(0, translationFull.length))
 
-    private fun stableBoundary(text: String): Int? {
+    private fun stableBoundaries(text: String): List<Int> {
+        val boundaries = mutableListOf<Int>()
         for (index in text.indices) {
             val ch = text[index]
             val terminal = ch in charArrayOf('。', '！', '？', '!', '?', '；', ';')
@@ -222,10 +245,10 @@ class GeminiTranscriptPairer(
             val longClauseComma = text.length > 180 && ch in charArrayOf(',', '，', '、')
             if ((terminal || period || longClauseComma) &&
                 text.substring(index + 1).any { !it.isWhitespace() }) {
-                return index + 1
+                boundaries += index + 1
             }
         }
-        return null
+        return boundaries
     }
 
     /** Accepts either cumulative snapshots or incremental chunks, suppressing repeated overlap. */
