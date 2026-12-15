@@ -434,6 +434,10 @@ class SubtitleForegroundService : Service() {
                         onError = { reason ->
                             DiagnosticLogger.warn(this, "TextTranslation",
                                 "Translation failed segmentId=${request.segmentId.value} reason=$reason; source retained")
+                        },
+                        onRetry = { detail ->
+                            DiagnosticLogger.warn(this, "TextTranslation",
+                                "Translation retry $detail")
                         }
                     )
                 }
