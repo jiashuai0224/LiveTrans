@@ -2,6 +2,7 @@ package io.github.livetrans.audiocapture
 
 import android.util.Log
 import android.os.SystemClock
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicLong
 import io.github.livetrans.domain.MediaKey
 import io.github.livetrans.domain.PcmAudioFrame
@@ -24,6 +25,7 @@ class PlaybackTranslationBridge(
 ) : PlaybackCaptureListener, AutoCloseable {
     private val sessions = MediaSessionController(engineFactory)
     private val receivedFrames = AtomicLong(0L)
+    private val firstFrameLoggedForSession = AtomicBoolean(false)
     private val windowFrames = AtomicLong(0L)
     private val windowBytes = AtomicLong(0L)
     private val windowRejected = AtomicLong(0L)
@@ -38,6 +40,7 @@ class PlaybackTranslationBridge(
         config: GeminiLiveConfig,
         listener: MediaSessionListener,
     ): SessionToken {
+        firstFrameLoggedForSession.set(false)
         val token = sessions.start(
             mediaKey = mediaKey,
             config = config,
@@ -61,7 +64,7 @@ class PlaybackTranslationBridge(
         windowFrames.incrementAndGet()
         windowBytes.addAndGet(frame.pcm16kMono.size.toLong())
         if (captureAgeMs >= 0L) updateMax(windowMaxCaptureAgeMs, captureAgeMs)
-        if (count == 1L) {
+        if (firstFrameLoggedForSession.compareAndSet(false, true)) {
             val firstFrameMessage = "First PCM frame reached translation bridge sequence=$count bytes=${frame.pcm16kMono.size} captureAgeMs=$captureAgeMs"
             Log.i(TAG, firstFrameMessage)
             runCatching { onDiagnostic(firstFrameMessage) }
