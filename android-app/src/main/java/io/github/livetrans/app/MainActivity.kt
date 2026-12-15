@@ -242,11 +242,15 @@ class MainActivity : ComponentActivity() {
             status.text = "请先填写 Gemini API Key"
             return
         }
-        if (!DiagnosticLogger.resetForNewRun(this)) {
-            status.text = "无法清空并验证旧日志，已取消启动。请检查应用存储空间后重试。"
-            return
+        val logReset = DiagnosticLogger.resetForNewRun(this)
+        if (!logReset) {
+            // A diagnostic reset failure must not block the user's translation session.
+            // Keep the warning visible, then continue through the normal permission flow.
+            status.text = "日志清空失败，仍将继续启动翻译。"
+            Toast.makeText(this, "日志清空失败，本次翻译仍会继续，日志可能包含上一次记录。", Toast.LENGTH_LONG).show()
+        } else {
+            status.text = "旧日志已清空，正在请求授权…"
         }
-        status.text = "旧日志已清空，正在请求授权…"
         beginStartFlow()
     }
 
