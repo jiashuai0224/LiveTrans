@@ -369,10 +369,26 @@ class SubtitleForegroundService : Service() {
                 is GeminiLiveEvent.OutputTranscript -> event.text.length
                 else -> 0
             }
-            DiagnosticLogger.info(this@SubtitleForegroundService, "GeminiEvent",
-                "Engine event type=" + event.javaClass.simpleName +
-                    " payloadChars=" + payloadChars +
-                    " token=" + event.token.sessionId.value)
+            when (event) {
+                is GeminiLiveEvent.TransportDiagnostic -> DiagnosticLogger.info(
+                    this@SubtitleForegroundService, "GeminiTransport",
+                    "stage=" + event.stage + " " + event.details + " token=" + event.token.sessionId.value
+                )
+                is GeminiLiveEvent.Failed -> DiagnosticLogger.error(
+                    this@SubtitleForegroundService, "GeminiEvent",
+                    "Engine event type=Failed category=" + event.category +
+                        " message=" + event.message + " token=" + event.token.sessionId.value
+                )
+                is GeminiLiveEvent.Closed -> DiagnosticLogger.warn(
+                    this@SubtitleForegroundService, "GeminiEvent",
+                    "Engine event type=Closed code=" + event.code + " reason=" + event.reason +
+                        " token=" + event.token.sessionId.value
+                )
+                else -> DiagnosticLogger.info(this@SubtitleForegroundService, "GeminiEvent",
+                    "Engine event type=" + event.javaClass.simpleName +
+                        " payloadChars=" + payloadChars +
+                        " token=" + event.token.sessionId.value)
+            }
             val effects = pairer?.accept(event).orEmpty()
             DiagnosticLogger.info(this@SubtitleForegroundService, "SubtitlePipeline",
                 "Pairer result event=" + event.javaClass.simpleName +
