@@ -142,8 +142,8 @@ class Gemini4LiveTranslationEngine : LiveTranslationEngine {
                 if (state == State.READY) emit(GeminiLiveEvent.Ready(token))
             }
             is ParsedMessage.Content -> {
-                parsed.inputTranscript?.let { emit(GeminiLiveEvent.InputTranscript(it, token)) }
-                parsed.outputTranscript?.let { emit(GeminiLiveEvent.OutputTranscript(it, token)) }
+                parsed.inputTranscript?.let { emit(GeminiLiveEvent.InputTranscript(it, token, parsed.inputTranscriptFinished)) }
+                parsed.outputTranscript?.let { emit(GeminiLiveEvent.OutputTranscript(it, token, parsed.outputTranscriptFinished)) }
                 if (parsed.turnComplete) emit(GeminiLiveEvent.TurnCompleted(token))
             }
             is ParsedMessage.GoAway -> emit(GeminiLiveEvent.GoAway(parsed.timeLeft, token))
