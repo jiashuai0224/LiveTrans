@@ -30,7 +30,16 @@ final class HookPcmSocketClient {
     private static final String TAG = "LiveTransHookPCM";
     private static volatile boolean firstFrameLogged = false;
 
-    private static final ArrayBlockingQueue<byte[]> QUEUE = new ArrayBlockingQueue<>(MAX_QUEUE);
+    private static final class PcmFrame {
+        final byte[] bytes;
+        final int streamId;
+        PcmFrame(byte[] bytes, int streamId) {
+            this.bytes = bytes;
+            this.streamId = streamId;
+        }
+    }
+
+    private static final ArrayBlockingQueue<PcmFrame> QUEUE = new ArrayBlockingQueue<>(MAX_QUEUE);
     private static final Object BUFFER_LOCK = new Object();
     private static byte[] pending = new byte[FRAME_BYTES * 4];
     private static int pendingSize = 0;
@@ -173,9 +182,9 @@ final class HookPcmSocketClient {
                 byte[] frame = Arrays.copyOfRange(pending, 0, FRAME_BYTES);
                 System.arraycopy(pending, FRAME_BYTES, pending, 0, pendingSize - FRAME_BYTES);
                 pendingSize -= FRAME_BYTES;
-                if (!QUEUE.offer(frame)) {
+                if (!QUEUE.offer(new PcmFrame(frame, streamId))) {
                     QUEUE.poll();
-                    QUEUE.offer(frame);
+                    QUEUE.offer(new PcmFrame(frame, streamId));
                 }
                 if (!firstFrameLogged) {
                     firstFrameLogged = true;
@@ -198,14 +207,14 @@ final class HookPcmSocketClient {
                 synchronized (BUFFER_LOCK) { pendingSize = 0; }
                 output = new DataOutputStream(new BufferedOutputStream(socket.getOutputStream()));
                 while (started && socket.isConnected()) {
-                    byte[] frame = QUEUE.poll(1, TimeUnit.SECONDS);
+                    PcmFrame frame = QUEUE.poll(1, TimeUnit.SECONDS);
                     if (frame == null) continue;
                     output.writeInt(MAGIC);
                     output.writeShort(VERSION);
-                    output.writeInt(frame.length);
+                    output.writeInt(frame.bytes.length);
                     output.writeLong(SystemClock.elapsedRealtime());
-                    output.writeInt(currentTrackId);
-                    output.write(frame);
+                    output.writeInt(frame.streamId);
+                    output.write(frame.bytes);
                     output.flush();
                 }
             } catch (InterruptedException interrupted) {
