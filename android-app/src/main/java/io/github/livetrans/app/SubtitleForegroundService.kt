@@ -91,6 +91,8 @@ class SubtitleForegroundService : Service() {
     }
 
     private fun startRuntime(intent: Intent) {
+        // A new runtime is a new diagnostic test: never mix it with the previous run.
+        DiagnosticLogger.resetForNewRun(this)
         val resultCode = intent.getIntExtra(EXTRA_RESULT_CODE, 0)
         @Suppress("DEPRECATION")
         val data = intent.getParcelableExtra<Intent>(EXTRA_PROJECTION_DATA)
@@ -144,7 +146,12 @@ class SubtitleForegroundService : Service() {
             },
         )
         val activeBridge = bridge ?: return
-        pairer = GeminiTranscriptPairer(SubtitleCoordinator()) {
+        pairer = GeminiTranscriptPairer(
+            SubtitleCoordinator(),
+            onDiagnostic = { message ->
+                DiagnosticLogger.info(this, "PairerTrace", message)
+            },
+        ) {
             activeBridge.latestCaptureTimestampMs()
         }
         overlay = SubtitleOverlayController(this).also { controller ->
