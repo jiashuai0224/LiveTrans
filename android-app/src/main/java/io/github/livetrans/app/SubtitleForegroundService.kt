@@ -67,7 +67,7 @@ class SubtitleForegroundService : Service() {
                     " media=" + (session?.mediaKey?.value ?: "none") + " hookMediaActive=" + hookMediaActive +
                     " playbackTimestamp=" + playbackAt + " hookTimestamp=" + hookAt +
                     " hookFrameAgeMs=" + hookAge + " selectedSource=" + (compositeSource?.selectedSourceKind()?.name ?: "unknown") +
-                    " engineReady=" + (queue?.engineReady ?: false) +
+                    " engineReadyBeforeEventHandling=" + (queue?.engineReady ?: false) +
                     " pendingAudioChunks=" + (queue?.pendingAudioChunks ?: 0) +
                     " pendingAudioBytes=" + (queue?.pendingAudioBytes ?: 0) +
                     " pendingAudioDurationMs=" + (queue?.pendingAudioDurationMs ?: 0L) +
