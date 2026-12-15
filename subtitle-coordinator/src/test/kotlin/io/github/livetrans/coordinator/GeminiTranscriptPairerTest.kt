@@ -157,4 +157,64 @@ class GeminiTranscriptPairerTest {
             is io.github.livetrans.domain.CoordinatorEffect.Rejected)
     }
 
+
+    @Test fun waitsForMatchingStableClauseCountsBeforeCommittingPairs() {
+        val coordinator = SubtitleCoordinator()
+        val pairer = GeminiTranscriptPairer(coordinator) { 2300L }
+        val active = token()
+        pairer.activate(active)
+
+        pairer.accept(GeminiLiveEvent.InputTranscript("First. Second. Tail", active))
+        pairer.accept(GeminiLiveEvent.OutputTranscript("第一句。第二句", active))
+
+        val waiting = coordinator.snapshot()
+        assertTrue(waiting.committedSegments.isEmpty())
+        assertEquals(1, waiting.liveSegments.size)
+        assertEquals("First. Second. Tail", waiting.liveSegments.single().sourceText)
+        assertEquals("第一句。第二句", waiting.liveSegments.single().translatedText)
+
+        // The translated stream catches up with its second stable boundary.
+        pairer.accept(GeminiLiveEvent.OutputTranscript("。尾巴", active))
+        val aligned = coordinator.snapshot()
+        assertEquals(2, aligned.committedSegments.size)
+        assertEquals("First.", aligned.committedSegments[0].sourceText)
+        assertEquals("第一句。", aligned.committedSegments[0].translatedText)
+        assertEquals("Second.", aligned.committedSegments[1].sourceText)
+        assertEquals("第二句。", aligned.committedSegments[1].translatedText)
+        assertEquals("Tail", aligned.liveSegments.single().sourceText)
+        assertEquals("尾巴", aligned.liveSegments.single().translatedText)
+    }
+
+    @Test fun turnCompleteGroupsUnmatchedOneToManyClausesInsteadOfGuessingPairs() {
+        val coordinator = SubtitleCoordinator()
+        val pairer = GeminiTranscriptPairer(coordinator) { 2400L }
+        val active = token()
+        pairer.activate(active)
+
+        pairer.accept(GeminiLiveEvent.InputTranscript("One sentence", active))
+        pairer.accept(GeminiLiveEvent.OutputTranscript("第一句。第二句。", active))
+        pairer.accept(GeminiLiveEvent.TurnCompleted(active))
+
+        val committed = coordinator.snapshot().committedSegments
+        assertEquals(1, committed.size)
+        assertEquals("One sentence", committed.single().sourceText)
+        assertEquals("第一句。第二句。", committed.single().translatedText)
+    }
+
+    @Test fun turnCompleteGroupsUnmatchedManyToOneClausesInsteadOfGuessingPairs() {
+        val coordinator = SubtitleCoordinator()
+        val pairer = GeminiTranscriptPairer(coordinator) { 2500L }
+        val active = token()
+        pairer.activate(active)
+
+        pairer.accept(GeminiLiveEvent.InputTranscript("First. Second.", active))
+        pairer.accept(GeminiLiveEvent.OutputTranscript("合并后的译文", active))
+        pairer.accept(GeminiLiveEvent.TurnCompleted(active))
+
+        val committed = coordinator.snapshot().committedSegments
+        assertEquals(1, committed.size)
+        assertEquals("First. Second.", committed.single().sourceText)
+        assertEquals("合并后的译文", committed.single().translatedText)
+    }
+
 }
