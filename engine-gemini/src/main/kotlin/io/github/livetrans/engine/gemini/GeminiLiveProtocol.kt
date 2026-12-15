@@ -58,9 +58,24 @@ internal object GeminiLiveProtocol {
                 ?.takeIf { it.isNotBlank() }
             val output = server.optJSONObject("outputTranscription")?.optString("text")
                 ?.takeIf { it.isNotBlank() }
+            val inputObject = server.optJSONObject("inputTranscription")
+            val outputObject = server.optJSONObject("outputTranscription")
+            val modelTurn = server.optJSONObject("modelTurn")
+            val parts = modelTurn?.optJSONArray("parts")
+            val modelTurnText = buildString {
+                if (parts != null) for (index in 0 until parts.length()) {
+                    val partText = parts.optJSONObject(index)?.optString("text").orEmpty()
+                    if (partText.isNotBlank()) append(partText)
+                }
+            }
             return ParsedMessage.Content(
                 inputTranscript = input,
+                inputTranscriptFinished = inputObject?.let { optionalBoolean(it, "finished") },
                 outputTranscript = output,
+                outputTranscriptFinished = outputObject?.let { optionalBoolean(it, "finished") },
+                modelTurnPresent = modelTurn != null,
+                modelTurnPartCount = parts?.length() ?: 0,
+                modelTurnText = modelTurnText,
                 turnComplete = server.optBoolean("turnComplete", false)
             )
         }
@@ -74,13 +89,21 @@ internal object GeminiLiveProtocol {
         }
         return ParsedMessage.Ignored
     }
+
+    private fun optionalBoolean(json: JSONObject, key: String): Boolean? =
+        if (json.has(key) && !json.isNull(key)) json.optBoolean(key) else null
 }
 
 internal sealed interface ParsedMessage {
     data object SetupComplete : ParsedMessage
     data class Content(
         val inputTranscript: String?,
+        val inputTranscriptFinished: Boolean?,
         val outputTranscript: String?,
+        val outputTranscriptFinished: Boolean?,
+        val modelTurnPresent: Boolean,
+        val modelTurnPartCount: Int,
+        val modelTurnText: String,
         val turnComplete: Boolean,
     ) : ParsedMessage
     data class GoAway(val timeLeft: String?) : ParsedMessage
