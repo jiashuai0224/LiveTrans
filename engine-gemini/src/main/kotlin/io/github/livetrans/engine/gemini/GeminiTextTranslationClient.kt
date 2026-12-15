@@ -91,6 +91,12 @@ class GeminiTextTranslationClient(
         if (task.cancelled || calls[key] !== task) return
         val call = client.newCall(buildRequest(request))
         task.call = call
+        // Close the small race where a media switch cancels the task while this attempt
+        // is being created but before its Call has been published on the task.
+        if (task.cancelled || calls[key] !== task) {
+            call.cancel()
+            return
+        }
         call.enqueue(object : Callback {
             override fun onFailure(call: Call, error: IOException) {
                 if (call.isCanceled() || task.cancelled) return
