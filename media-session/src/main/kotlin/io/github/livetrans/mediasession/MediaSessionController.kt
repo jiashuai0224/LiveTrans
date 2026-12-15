@@ -18,6 +18,16 @@ fun interface LiveTranslationEngineFactory {
     fun create(): LiveTranslationEngine
 }
 
+data class AudioQueueDiagnostics(
+    val engineReady: Boolean,
+    val pendingAudioChunks: Int,
+    val pendingAudioBytes: Long,
+    val droppedAudioFrames: Long,
+    val reconnectPending: Boolean,
+    val reconnectAttempts: Int,
+    val latestAudioTimestampMs: Long,
+)
+
 interface MediaSessionListener {
     /** Called after the old token is invalidated and before audio is accepted for the new media. */
     fun onMediaChanged(previous: SessionToken?, current: SessionToken)
@@ -114,6 +124,19 @@ class MediaSessionController(
     }
 
     fun latestAudioTimestampMs(): Long = synchronized(lock) { latestAudioTimestampMs }
+
+    /** Snapshot of controller-side buffering; contains no audio payload. */
+    fun audioDiagnostics(): AudioQueueDiagnostics = synchronized(lock) {
+        AudioQueueDiagnostics(
+            engineReady = engineReady,
+            pendingAudioChunks = pendingAudio.size,
+            pendingAudioBytes = pendingAudio.sumOf { it.size.toLong() },
+            droppedAudioFrames = droppedAudioFrames,
+            reconnectPending = reconnectFuture != null,
+            reconnectAttempts = reconnectAttempts,
+            latestAudioTimestampMs = latestAudioTimestampMs,
+        )
+    }
 
     private fun connectLocked(
         token: SessionToken,
