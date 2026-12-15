@@ -179,6 +179,8 @@ class MediaSessionController(
                 }
                 is GeminiLiveEvent.InputTranscript,
                 is GeminiLiveEvent.OutputTranscript,
+                is GeminiLiveEvent.ProtocolTrace,
+                is GeminiLiveEvent.ModelTurnTrace,
                 is GeminiLiveEvent.TurnCompleted -> Unit
             }
         }
