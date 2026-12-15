@@ -16,8 +16,7 @@ class GeminiLiveProtocolTest {
         assertFalse(generation.getJSONObject("translationConfig").getBoolean("echoTargetLanguage"))
         assertTrue(setup.has("inputAudioTranscription"))
         assertTrue(setup.has("outputAudioTranscription"))
-        assertTrue(setup.has("sessionResumption"))
-        assertFalse(setup.getJSONObject("sessionResumption").has("handle"))
+        assertFalse(setup.has("sessionResumption"))
         assertFalse(root.toString().contains("not-serialized"))
     }
 
