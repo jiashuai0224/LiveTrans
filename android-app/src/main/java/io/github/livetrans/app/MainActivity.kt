@@ -126,6 +126,13 @@ class MainActivity : ComponentActivity() {
             }
         }, matchWidth())
         root.addView(Button(this).apply {
+            text = "独立测试 Gemini WebSocket"
+            setOnClickListener {
+                status.text = "正在进行独立 Gemini 连接测试…"
+                GeminiConnectionProbe.start(this@MainActivity) { message -> status.text = message }
+            }
+        }, matchWidth())
+        root.addView(Button(this).apply {
             text = "清除已保存的 API Key"
             setOnClickListener {
                 vault.clear()
