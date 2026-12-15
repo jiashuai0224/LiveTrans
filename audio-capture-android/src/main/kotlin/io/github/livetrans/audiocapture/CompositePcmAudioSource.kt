@@ -16,12 +16,30 @@ class CompositePcmAudioSource(
     @Volatile private var downstream: PlaybackCaptureListener? = null
     @Volatile private var selected = AudioSourceKind.ANDROID_PLAYBACK
     @Volatile private var accepting = false
+    @Volatile private var started = false
 
     override fun start(listener: PlaybackCaptureListener) {
+        check(!started) { "Composite audio source already started" }
         downstream = listener
-        playbackSource.start(this)
-        hookSource.start(this)
-        applyGate()
+        try {
+            Log.i(TAG, "Starting Android playback capture source")
+            playbackSource.start(this)
+            Log.i(TAG, "Android playback capture source started; starting TikTok Hook source")
+            hookSource.start(this)
+            started = true
+            applyGate()
+            Log.i(TAG, "All composite audio sources started")
+        } catch (t: Throwable) {
+            accepting = false
+            Log.e(TAG, "Composite source startup failed; rolling back all upstream sources", t)
+            runCatching { playbackSource.close() }
+                .onFailure { t.addSuppressed(it) }
+            runCatching { hookSource.close() }
+                .onFailure { t.addSuppressed(it) }
+            started = false
+            downstream = null
+            throw t
+        }
     }
 
     fun selectedSourceKind(): AudioSourceKind = selected
@@ -66,11 +84,13 @@ class CompositePcmAudioSource(
     }
 
     override fun close() {
-        Log.i(TAG, "Closing composite audio source selected=$selected playbackTimestamp=${playbackSource.latestCaptureTimestampMs()} hookTimestamp=${hookSource.latestCaptureTimestampMs()}")
+        Log.i(TAG, "Closing composite audio source selected=$selected started=$started playbackTimestamp=${playbackSource.latestCaptureTimestampMs()} hookTimestamp=${hookSource.latestCaptureTimestampMs()}")
         accepting = false
-        applyGate()
+        runCatching { playbackSource.setAcceptingAudio(false) }
+        runCatching { hookSource.setAcceptingAudio(false) }
         runCatching { playbackSource.close() }
         runCatching { hookSource.close() }
+        started = false
         downstream = null
     }
 }
