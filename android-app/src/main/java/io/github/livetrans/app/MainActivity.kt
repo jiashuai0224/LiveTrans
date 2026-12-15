@@ -103,13 +103,6 @@ class MainActivity : ComponentActivity() {
             setOnClickListener { beginStartFlow() }
         }, matchWidth())
         root.addView(Button(this).apply {
-            text = "官方 Kotlin SDK 独立连接测试"
-            setOnClickListener {
-                status.text = "正在通过 Google 官方 Kotlin SDK 测试 Gemini Live…"
-                GeminiSdkConnectionProbe.start(this@MainActivity) { message -> status.text = message }
-            }
-        }, matchWidth())
-        root.addView(Button(this).apply {
             text = "停止翻译"
             setOnClickListener {
                 startService(Intent(this@MainActivity, SubtitleForegroundService::class.java)
