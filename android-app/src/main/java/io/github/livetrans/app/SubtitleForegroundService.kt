@@ -65,18 +65,19 @@ class SubtitleForegroundService : Service() {
             val playbackAt = compositeSource?.latestCaptureTimestampMs() ?: 0L
             val hookAt = hookAudioSource?.latestCaptureTimestampMs() ?: 0L
             val hookAge = if (lastHookAudioFrameAt > 0L) SystemClock.elapsedRealtime() - lastHookAudioFrameAt else -1L
+            val queue = bridge?.audioDiagnostics()
             DiagnosticLogger.info(this@SubtitleForegroundService, "AudioHealth",
                 "Heartbeat runtime=" + runtimeStarted + " sessionActive=" + (session != null) +
                     " media=" + (session?.mediaKey?.value ?: "none") + " hookMediaActive=" + hookMediaActive +
                     " playbackTimestamp=" + playbackAt + " hookTimestamp=" + hookAt +
                     " hookFrameAgeMs=" + hookAge + " selectedSource=" + (compositeSource?.selectedSourceKind()?.name ?: "unknown") +
-                    " audioQueueChunks=" + (bridge?.audioDiagnostics()?.pendingAudioChunks ?: 0) +
-                    " audioQueueBytes=" + (bridge?.audioDiagnostics()?.pendingAudioBytes ?: 0L) +
-                    " audioQueueDurationMs=" + (bridge?.audioDiagnostics()?.pendingAudioDurationMs ?: 0L) +
-                    " audioQueueOldestAgeMs=" + (bridge?.audioDiagnostics()?.oldestPendingAgeMs ?: 0L) +
-                    " audioDroppedFrames=" + (bridge?.audioDiagnostics()?.droppedAudioFrames ?: 0L) +
-                    " audioDroppedBytes=" + (bridge?.audioDiagnostics()?.droppedAudioBytes ?: 0L) +
-                    " audioQueuePeakBytes=" + (bridge?.audioDiagnostics()?.peakPendingAudioBytes ?: 0L) +
+                    " audioQueueChunks=" + (queue?.pendingAudioChunks ?: 0) +
+                    " audioQueueBytes=" + (queue?.pendingAudioBytes ?: 0L) +
+                    " audioQueueDurationMs=" + (queue?.pendingAudioDurationMs ?: 0L) +
+                    " audioQueueOldestAgeMs=" + (queue?.oldestPendingAgeMs ?: 0L) +
+                    " audioDroppedFrames=" + (queue?.droppedAudioFrames ?: 0L) +
+                    " audioDroppedBytes=" + (queue?.droppedAudioBytes ?: 0L) +
+                    " audioQueuePeakBytes=" + (queue?.peakPendingAudioBytes ?: 0L) +
                     memoryDiagnostics())
             diagnosticHandler.postDelayed(this, 15_000L)
         }
