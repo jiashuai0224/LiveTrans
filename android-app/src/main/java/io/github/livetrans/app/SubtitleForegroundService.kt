@@ -92,7 +92,12 @@ class SubtitleForegroundService : Service() {
 
     private fun startRuntime(intent: Intent) {
         // A new runtime is a new diagnostic test: never mix it with the previous run.
-        DiagnosticLogger.resetForNewRun(this)
+        // Abort startup if the old log cannot be cleared and verified.
+        if (!DiagnosticLogger.resetForNewRun(this)) {
+            Log.e(TAG, "Diagnostic log reset failed; refusing to start with mixed test logs")
+            stopSelf()
+            return
+        }
         val resultCode = intent.getIntExtra(EXTRA_RESULT_CODE, 0)
         @Suppress("DEPRECATION")
         val data = intent.getParcelableExtra<Intent>(EXTRA_PROJECTION_DATA)
