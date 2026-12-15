@@ -42,6 +42,9 @@ class SubtitleForegroundService : Service() {
     private var hookMediaActive = false
     @Volatile private var lastHookAudioFrameAt = 0L
     @Volatile private var lastHookAudioTrackId = 0
+    @Volatile private var sessionStartedAtElapsedMs = 0L
+    @Volatile private var lastInputEventElapsedMs = 0L
+    @Volatile private var lastOutputEventElapsedMs = 0L
     private var hookAutoMediaEpoch = 0L
     private var pairer: GeminiTranscriptPairer? = null
     private var monitor: MediaSessionIdentityMonitor? = null
@@ -141,6 +144,9 @@ class SubtitleForegroundService : Service() {
             onCaptureError = { message, error ->
                 Log.e(TAG, message, error)
                 DiagnosticLogger.error(this, "AudioCapture", message, error)
+            },
+            onDiagnostic = { message ->
+                DiagnosticLogger.info(this, "AudioBridge", message)
             },
         )
         val activeBridge = bridge ?: return
@@ -369,25 +375,62 @@ class SubtitleForegroundService : Service() {
                     "Cleared overlay at media epoch boundary old=${oldKey?.value ?: "none"} new=${current.mediaKey.value}")
             }
             lastMediaKey = current.mediaKey
+            sessionStartedAtElapsedMs = SystemClock.elapsedRealtime()
+            lastInputEventElapsedMs = 0L
+            lastOutputEventElapsedMs = 0L
             mediaPrefs.edit().putString(PREF_LAST_MEDIA_KEY, current.mediaKey.value).apply()
             applyEffects(pairer?.activate(current).orEmpty())
         }
 
         override fun onEngineEvent(event: GeminiLiveEvent) {
+            val eventAtMs = SystemClock.elapsedRealtime()
             val payloadChars = when (event) {
                 is GeminiLiveEvent.InputTranscript -> event.text.length
                 is GeminiLiveEvent.OutputTranscript -> event.text.length
                 else -> 0
             }
+            val eventGapMs = when (event) {
+                is GeminiLiveEvent.InputTranscript -> (eventAtMs - lastInputEventElapsedMs).takeIf { lastInputEventElapsedMs > 0L } ?: -1L
+                is GeminiLiveEvent.OutputTranscript -> (eventAtMs - lastOutputEventElapsedMs).takeIf { lastOutputEventElapsedMs > 0L } ?: -1L
+                else -> -1L
+            }
+            when (event) {
+                is GeminiLiveEvent.InputTranscript -> lastInputEventElapsedMs = eventAtMs
+                is GeminiLiveEvent.OutputTranscript -> lastOutputEventElapsedMs = eventAtMs
+                else -> Unit
+            }
+            val latestAudioAtMs = bridge?.latestCaptureTimestampMs() ?: 0L
+            val latestAudioAgeMs = if (latestAudioAtMs > 0L) eventAtMs - latestAudioAtMs else -1L
+            val sinceSessionStartMs = if (sessionStartedAtElapsedMs > 0L) eventAtMs - sessionStartedAtElapsedMs else -1L
+            val queue = bridge?.audioDiagnostics()
             DiagnosticLogger.info(this@SubtitleForegroundService, "GeminiEvent",
                 "Engine event type=" + event.javaClass.simpleName +
+                    " elapsedMs=" + eventAtMs +
+                    " eventGapMs=" + eventGapMs +
                     " payloadChars=" + payloadChars +
+                    " latestAudioCaptureAgeMs=" + latestAudioAgeMs +
+                    " sinceSessionStartMs=" + sinceSessionStartMs +
+                    " audioQueueChunks=" + (queue?.pendingAudioChunks ?: -1) +
+                    " audioQueueBytes=" + (queue?.pendingAudioBytes ?: -1L) +
+                    " audioDroppedFrames=" + (queue?.droppedAudioFrames ?: -1L) +
+                    " engineReady=" + (queue?.engineReady ?: false) +
+                    " reconnectPending=" + (queue?.reconnectPending ?: false) +
                     " token=" + event.token.sessionId.value)
+            val pairerStartNs = System.nanoTime()
             val effects = pairer?.accept(event).orEmpty()
+            val pairerDurationMs = (System.nanoTime() - pairerStartNs) / 1_000_000L
             DiagnosticLogger.info(this@SubtitleForegroundService, "SubtitlePipeline",
                 "Pairer result event=" + event.javaClass.simpleName +
+                    " pairerDurationMs=" + pairerDurationMs +
+                    " effectsCount=" + effects.size +
                     " effects=" + effects.joinToString(",") { it.javaClass.simpleName })
+            val applyStartNs = System.nanoTime()
             applyEffects(effects)
+            val applyDurationMs = (System.nanoTime() - applyStartNs) / 1_000_000L
+            if (effects.isNotEmpty()) {
+                DiagnosticLogger.info(this@SubtitleForegroundService, "SubtitlePipeline",
+                    "Apply effects durationMs=" + applyDurationMs + " effectsCount=" + effects.size)
+            }
         }
 
         override fun onSessionStopped(previous: SessionToken?) {
