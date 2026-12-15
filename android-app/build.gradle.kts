@@ -38,6 +38,7 @@ android {
     packaging {
         resources {
             excludes += "META-INF/INDEX.LIST"
+            excludes += "META-INF/DEPENDENCIES"
         }
     }
 }
@@ -54,4 +55,3 @@ dependencies {
     compileOnly("de.robv.android.xposed:api:82")
     testImplementation("junit:junit:4.13.2")
 }
-
