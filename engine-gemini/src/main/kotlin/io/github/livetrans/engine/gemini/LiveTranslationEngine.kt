@@ -16,6 +16,8 @@ sealed interface GeminiLiveEvent {
     data class ResumptionHandle(val handle: String?, override val token: SessionToken) : GeminiLiveEvent
     data class Failed(val category: String, val message: String, override val token: SessionToken) : GeminiLiveEvent
     data class Closed(val code: Int, val reason: String, override val token: SessionToken) : GeminiLiveEvent
+    /** Safe transport telemetry; never contains API keys, audio bytes, or transcript text. */
+    data class TransportDiagnostic(val stage: String, val details: String, override val token: SessionToken) : GeminiLiveEvent
 }
 
 fun interface GeminiLiveListener {
