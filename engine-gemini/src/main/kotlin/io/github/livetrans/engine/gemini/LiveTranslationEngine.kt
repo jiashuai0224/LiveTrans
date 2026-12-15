@@ -9,8 +9,10 @@ import io.github.livetrans.domain.SessionToken
 sealed interface GeminiLiveEvent {
     val token: SessionToken
     data class Ready(override val token: SessionToken) : GeminiLiveEvent
-    data class InputTranscript(val text: String, override val token: SessionToken) : GeminiLiveEvent
-    data class OutputTranscript(val text: String, override val token: SessionToken) : GeminiLiveEvent
+    data class InputTranscript(val text: String, override val token: SessionToken, val finished: Boolean? = null) : GeminiLiveEvent
+    data class OutputTranscript(val text: String, override val token: SessionToken, val finished: Boolean? = null) : GeminiLiveEvent
+    data class ProtocolTrace(val sequence: Long, val deltaMs: Double?, val topLevelKeys: String, override val token: SessionToken) : GeminiLiveEvent
+    data class ModelTurnTrace(val stage: String, val partCount: Int, val text: String, override val token: SessionToken) : GeminiLiveEvent
     data class TurnCompleted(override val token: SessionToken) : GeminiLiveEvent
     data class GoAway(val timeLeft: String?, override val token: SessionToken) : GeminiLiveEvent
     data class ResumptionHandle(val handle: String?, override val token: SessionToken) : GeminiLiveEvent
