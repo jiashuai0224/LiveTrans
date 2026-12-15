@@ -35,12 +35,6 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
     kotlinOptions { jvmTarget = "17" }
-    packaging {
-        resources {
-            excludes += "META-INF/INDEX.LIST"
-            excludes += "META-INF/DEPENDENCIES"
-        }
-    }
 }
 dependencies {
     implementation(project(":domain"))
@@ -50,8 +44,6 @@ dependencies {
     implementation(project(":audio-capture-android"))
     implementation("androidx.core:core-ktx:1.15.0")
     implementation("androidx.activity:activity-ktx:1.10.0")
-    implementation("com.google.genai:google-genai-kotlin:2.6.0")
-    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.9.0")
     compileOnly("de.robv.android.xposed:api:82")
     testImplementation("junit:junit:4.13.2")
 }
