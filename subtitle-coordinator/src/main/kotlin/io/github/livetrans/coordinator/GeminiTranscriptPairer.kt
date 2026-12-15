@@ -94,7 +94,11 @@ class GeminiTranscriptPairer(
     }
 
     private fun emitPairedRevision(): List<CoordinatorEffect> {
-        if ((!sourceDirty && !translationDirty) || sourceFull.isBlank() || translationFull.isBlank()) return emptyList()
+        if (!sourceDirty && !translationDirty) return emptyList()
+        if (sourceFull.isBlank() || translationFull.isBlank()) {
+            recordTrace("waiting sourceChars=${sourceFull.length} translationChars=${translationFull.length} sourceDirty=$sourceDirty translationDirty=$translationDirty sourceConsumed=$consumedSource translationConsumed=$consumedTranslation")
+            return emptyList()
+        }
         sourceDirty = false
         translationDirty = false
         val effects = processStableClauses()
@@ -176,9 +180,11 @@ class GeminiTranscriptPairer(
     }
 
     private fun finishTurn(): List<CoordinatorEffect> {
+        recordTrace("turn-complete sourceFull=${logText(sourceFull)} translationFull=${logText(translationFull)} sourceConsumed=$consumedSource translationConsumed=$consumedTranslation")
         val effects = processStableClauses()
         val source = pendingSource().trim()
         val translation = pendingTranslation().trim()
+        recordTrace("turn-tail source=${logText(source)} translation=${logText(translation)}")
         if (source.isNotBlank() && translation.isNotBlank()) {
             effects += commitPair(source, translation)
         } else {
@@ -187,6 +193,7 @@ class GeminiTranscriptPairer(
             if (source.isNotBlank() || translation.isNotBlank()) nextSequence += 1
             resetSegment()
         }
+        recordTrace("turn-complete-result nextSequence=$nextSequence effects=${effects.size}")
         resetTurnBuffers()
         return effects
     }
