@@ -369,10 +369,39 @@ class SubtitleForegroundService : Service() {
                 is GeminiLiveEvent.OutputTranscript -> event.text.length
                 else -> 0
             }
-            DiagnosticLogger.info(this@SubtitleForegroundService, "GeminiEvent",
-                "Engine event type=" + event.javaClass.simpleName +
-                    " payloadChars=" + payloadChars +
-                    " token=" + event.token.sessionId.value)
+            when (event) {
+                is GeminiLiveEvent.ProtocolTrace -> DiagnosticLogger.info(
+                    this@SubtitleForegroundService, "GeminiWireOrder",
+                    "seq=" + event.sequence + " deltaMs=" + (event.deltaMs?.toString() ?: "first") +
+                        " keys=" + event.topLevelKeys + " token=" + event.token.sessionId.value
+                )
+                is GeminiLiveEvent.InputTranscript -> DiagnosticLogger.info(
+                    this@SubtitleForegroundService, "GeminiTranscript",
+                    "channel=input finished=" + (event.finished?.toString() ?: "absent") +
+                        " chars=" + event.text.length + " text=" + event.text.replace(Regex("[\\r\\n]+"), " ") +
+                        " token=" + event.token.sessionId.value
+                )
+                is GeminiLiveEvent.OutputTranscript -> DiagnosticLogger.info(
+                    this@SubtitleForegroundService, "GeminiTranscript",
+                    "channel=output finished=" + (event.finished?.toString() ?: "absent") +
+                        " chars=" + event.text.length + " text=" + event.text.replace(Regex("[\\r\\n]+"), " ") +
+                        " token=" + event.token.sessionId.value
+                )
+                is GeminiLiveEvent.ModelTurnTrace -> DiagnosticLogger.info(
+                    this@SubtitleForegroundService, "GeminiModelTurn",
+                    "stage=" + event.stage + " parts=" + event.partCount + " chars=" + event.text.length +
+                        " text=" + event.text.replace(Regex("[\\r\\n]+"), " ") +
+                        " token=" + event.token.sessionId.value
+                )
+                is GeminiLiveEvent.TurnCompleted -> DiagnosticLogger.info(
+                    this@SubtitleForegroundService, "GeminiTurn",
+                    "turnComplete=true token=" + event.token.sessionId.value
+                )
+                else -> DiagnosticLogger.info(this@SubtitleForegroundService, "GeminiEvent",
+                    "Engine event type=" + event.javaClass.simpleName +
+                        " payloadChars=" + payloadChars +
+                        " token=" + event.token.sessionId.value)
+            }
             val effects = pairer?.accept(event).orEmpty()
             DiagnosticLogger.info(this@SubtitleForegroundService, "SubtitlePipeline",
                 "Pairer result event=" + event.javaClass.simpleName +
