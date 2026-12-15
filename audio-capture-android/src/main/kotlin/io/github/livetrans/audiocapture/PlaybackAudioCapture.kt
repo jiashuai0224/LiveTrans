@@ -122,7 +122,7 @@ class PlaybackAudioCapture(
                 }
                 val rms = if (alignedCount > 0) kotlin.math.sqrt(sumSquares.toDouble() / (alignedCount / 2)).toInt() else 0
                 val capturedAtMs = (if (
-                    audioRecord.getTimestamp(timestamp, AudioTimestamp.TIMEBASE_MONOTONIC) == AudioRecord.SUCCESS
+                    audioRecord.getTimestamp(timestamp, AudioTimestamp.TIMEBASE_BOOTTIME) == AudioRecord.SUCCESS
                 ) {
                     (timestamp.nanoTime +
                         (framesRead - timestamp.framePosition) * NANOS_PER_SECOND / SAMPLE_RATE) / NANOS_PER_MILLI
