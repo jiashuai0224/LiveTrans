@@ -64,13 +64,14 @@ object GeminiConnectionProbe {
         socket = client.newWebSocket(request, object : WebSocketListener() {
             override fun onOpen(webSocket: WebSocket, response: Response) {
                 report("probe_open: HTTP ${response.code} ${response.message}；开始发送最小 Setup。")
-                val setup = JSONObject()
-                    .put("model", "models/gemini-4-live-translate")
-                    .put("generationConfig", JSONObject()
-                        .put("responseModalities", org.json.JSONArray().put("AUDIO")))
+                val generationConfig = JSONObject()
+                    .put("responseModalities", org.json.JSONArray().put("AUDIO"))
                     .put("translationConfig", JSONObject()
                         .put("targetLanguageCode", "zh-Hans")
                         .put("echoTargetLanguage", false))
+                val setup = JSONObject()
+                    .put("model", "models/gemini-4-live-translate")
+                    .put("generationConfig", generationConfig)
                 val payload = JSONObject().put("setup", setup).toString()
                 val accepted = webSocket.send(payload)
                 report("probe_setup_sent: accepted=$accepted payloadChars=${payload.length}；本测试不发送音频。")
