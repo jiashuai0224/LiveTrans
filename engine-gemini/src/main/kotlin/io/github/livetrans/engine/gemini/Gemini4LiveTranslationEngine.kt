@@ -88,7 +88,9 @@ class Gemini4LiveTranslationEngine : LiveTranslationEngine {
                 val previousState = state
                 state = State.CLOSED
                 val safeMessage = (t.message ?: "Gemini WebSocket failed").replace(config.apiKey, "[REDACTED]")
-                emitDiagnostic("websocket_failure", "exception=${t.javaClass.name} message=$safeMessage responseCode=${response?.code} responseMessage=${response?.message} protocol=${response?.protocol} responseHeaderNames=${response?.headers?.names()?.joinToString(",")} previousState=$previousState elapsedMs=${elapsedMs()} pendingAudio=${pendingAudio.size} audioOffered=${audioChunksOffered.get()} audioSent=${audioChunksSent.get()} audioBytesSent=${audioBytesSent.get()}", token)
+                val responseBody = runCatching { response?.body?.string()?.take(1000) }.getOrNull()
+                    ?.replace(config.apiKey, "[REDACTED]")?.replace(Regex("[\\r\\n]+"), " ")
+                emitDiagnostic("websocket_failure", "exception=${t.javaClass.name} message=$safeMessage responseCode=${response?.code} responseMessage=${response?.message} protocol=${response?.protocol} responseHeaderNames=${response?.headers?.names()?.joinToString(",")} responseBody=${responseBody ?: "none"} previousState=$previousState elapsedMs=${elapsedMs()} pendingAudio=${pendingAudio.size} audioOffered=${audioChunksOffered.get()} audioSent=${audioChunksSent.get()} audioBytesSent=${audioBytesSent.get()}", token)
                 emit(GeminiLiveEvent.Failed(
                     response?.code?.let { "HTTP_${it}" } ?: "WEBSOCKET",
                     "${t.javaClass.simpleName}: $safeMessage; responseCode=${response?.code}; previousState=$previousState; elapsedMs=${elapsedMs()}",
