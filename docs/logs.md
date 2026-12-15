@@ -45,3 +45,17 @@ LiveTrans 的诊断日志用于定位音频采集、Gemini 实时连接、字幕
 5. OutputTranscript 到 Pairer 很快，但 `SubtitleUI queueDelayMs` 明显升高：检查主线程或悬浮窗渲染负载。
 
 注意：`latestAudioCaptureAgeMs` 表示 Gemini 事件到达时，最近一帧采集音频的年龄，是判断“字幕相对当前音频是否落后”的近似指标，不等同于单词级端到端延迟。参与相减的采集时间戳和事件时间必须来自同一时钟基准（当前统一为 BOOTTIME）。`sinceFirstAudioFrameMs` 每个媒体会话重新计时；若为 -1，表示该会话尚未观察到首帧。
+
+
+## 初始化与重连音频队列保护
+
+控制器在 Gemini Ready 前以及网络重连期间暂存 PCM。暂存队列必须同时受以下限制：
+
+- 最多 50 个音频块。
+- 总 PCM 数据不超过 48,000 字节（16 kHz、单声道、16-bit PCM 约 1.5 秒）。
+- 单个音频块在控制器队列中的等待时间不超过 1,500ms。
+- 超限时从最旧块开始淘汰，优先保留最新音频；Ready 后再次检查时效，过期音频不得回放。
+
+`AudioQueue` / `AudioHealth` 应记录当前块数、字节数、估算音频时长、最旧块等待时间、累计丢弃块数/字节数和队列峰值。启动、Gemini 生命周期事件及定期心跳同时记录 Java Heap 已用/已提交/最大值，以及 Native Heap 已分配/总大小。
+
+这些 Heap 数值是运行时采样，不等同于 OOM 证明。必须结合系统 `OutOfMemoryError`、进程终止原因和采样趋势，区分真实堆内存耗尽与有界音频队列淘汰。
