@@ -280,7 +280,7 @@ class MediaSessionController(
     }
 
     private fun clearPendingAudioLocked() {
-        clearPendingAudioLocked()
+        pendingAudio.clear()
         pendingAudioBytes = 0
     }
 
