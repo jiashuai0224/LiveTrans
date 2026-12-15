@@ -60,6 +60,8 @@ class PlaybackTranslationBridge(
 
     fun latestCaptureTimestampMs(): Long = audioSource.latestCaptureTimestampMs()
 
+    fun audioQueueDiagnostics() = sessions.audioQueueDiagnostics()
+
     override fun close() {
         audioSource.setAcceptingAudio(false)
         audioSource.close()

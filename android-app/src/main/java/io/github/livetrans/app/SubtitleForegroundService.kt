@@ -14,6 +14,7 @@ import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
 import android.os.SystemClock
+import android.os.Debug
 import android.util.Log
 import androidx.core.app.NotificationCompat
 import io.github.livetrans.audiocapture.AudioSourceKind
@@ -60,13 +61,32 @@ class SubtitleForegroundService : Service() {
             val playbackAt = compositeSource?.latestCaptureTimestampMs() ?: 0L
             val hookAt = hookAudioSource?.latestCaptureTimestampMs() ?: 0L
             val hookAge = if (lastHookAudioFrameAt > 0L) SystemClock.elapsedRealtime() - lastHookAudioFrameAt else -1L
+            val queue = bridge?.audioQueueDiagnostics()
             DiagnosticLogger.info(this@SubtitleForegroundService, "AudioHealth",
                 "Heartbeat runtime=" + runtimeStarted + " sessionActive=" + (session != null) +
                     " media=" + (session?.mediaKey?.value ?: "none") + " hookMediaActive=" + hookMediaActive +
                     " playbackTimestamp=" + playbackAt + " hookTimestamp=" + hookAt +
-                    " hookFrameAgeMs=" + hookAge + " selectedSource=" + (compositeSource?.selectedSourceKind()?.name ?: "unknown"))
+                    " hookFrameAgeMs=" + hookAge + " selectedSource=" + (compositeSource?.selectedSourceKind()?.name ?: "unknown") +
+                    " engineReadyBeforeEventHandling=" + (queue?.engineReady ?: false) +
+                    " pendingAudioChunks=" + (queue?.pendingAudioChunks ?: 0) +
+                    " pendingAudioBytes=" + (queue?.pendingAudioBytes ?: 0) +
+                    " pendingAudioDurationMs=" + (queue?.pendingAudioDurationMs ?: 0L) +
+                    " oldestPendingAudioAgeMs=" + (queue?.oldestPendingAgeMs ?: 0L) +
+                    " droppedAudioFrames=" + (queue?.droppedAudioFrames ?: 0L) +
+                    " droppedAudioBytes=" + (queue?.droppedAudioBytes ?: 0L) +
+                    " peakPendingAudioBytes=" + (queue?.peakPendingAudioBytes ?: 0) +
+                    " reconnectAttempts=" + (queue?.reconnectAttempts ?: 0) + memoryDiagnostics())
             diagnosticHandler.postDelayed(this, 15_000L)
         }
+    }
+
+    private fun memoryDiagnostics(): String {
+        val runtime = Runtime.getRuntime()
+        return " javaHeapUsedBytes=" + (runtime.totalMemory() - runtime.freeMemory()) +
+            " javaHeapCommittedBytes=" + runtime.totalMemory() +
+            " javaHeapMaxBytes=" + runtime.maxMemory() +
+            " nativeHeapAllocatedBytes=" + Debug.getNativeHeapAllocatedSize() +
+            " nativeHeapSizeBytes=" + Debug.getNativeHeapSize()
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -101,7 +121,7 @@ class SubtitleForegroundService : Service() {
             return
         }
         apiKey = key
-        DiagnosticLogger.info(this, "Service", "Runtime startup sdk=" + Build.VERSION.SDK_INT + " projectionDataPresent=true apiKeyPresent=true overlayAllowed=" + OverlayPermissionCompat.hasPermission(this))
+        DiagnosticLogger.info(this, "Service", "Runtime startup sdk=" + Build.VERSION.SDK_INT + " projectionDataPresent=true apiKeyPresent=true overlayAllowed=" + OverlayPermissionCompat.hasPermission(this) + memoryDiagnostics())
         Log.i(TAG, "Runtime startup sdk=${Build.VERSION.SDK_INT} package=$packageName projectionResultCode=$resultCode projectionDataPresent=${data != null} apiKeyPresent=${!key.isNullOrBlank()} overlaySettings=${OverlayPermissionCompat.hasPermission(this)}")
         createNotificationChannel()
         startAsForeground()
@@ -383,6 +403,20 @@ class SubtitleForegroundService : Service() {
                 "Engine event type=" + event.javaClass.simpleName +
                     " payloadChars=" + payloadChars +
                     " token=" + event.token.sessionId.value)
+            if (event is GeminiLiveEvent.Ready || event is GeminiLiveEvent.Failed || event is GeminiLiveEvent.Closed) {
+                val queue = bridge?.audioQueueDiagnostics()
+                DiagnosticLogger.info(this@SubtitleForegroundService, "AudioQueue",
+                    "Engine lifecycle event=" + event.javaClass.simpleName +
+                        " engineReady=" + (queue?.engineReady ?: false) +
+                        " pendingAudioChunks=" + (queue?.pendingAudioChunks ?: 0) +
+                        " pendingAudioBytes=" + (queue?.pendingAudioBytes ?: 0) +
+                        " pendingAudioDurationMs=" + (queue?.pendingAudioDurationMs ?: 0L) +
+                        " oldestPendingAudioAgeMs=" + (queue?.oldestPendingAgeMs ?: 0L) +
+                        " droppedAudioFrames=" + (queue?.droppedAudioFrames ?: 0L) +
+                        " droppedAudioBytes=" + (queue?.droppedAudioBytes ?: 0L) +
+                        " peakPendingAudioBytes=" + (queue?.peakPendingAudioBytes ?: 0) +
+                        " reconnectAttempts=" + (queue?.reconnectAttempts ?: 0) + memoryDiagnostics())
+            }
             val effects = pairer?.accept(event).orEmpty()
             DiagnosticLogger.info(this@SubtitleForegroundService, "SubtitlePipeline",
                 "Pairer result event=" + event.javaClass.simpleName +

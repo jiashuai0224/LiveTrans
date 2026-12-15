@@ -130,9 +130,13 @@ class MediaSessionControllerTest {
 
     @Test fun reconnectBufferSurvivesASecondFailureBeforeSetupCompletes() {
         val engines = mutableListOf<FakeEngine>()
-        val controller = MediaSessionController(LiveTranslationEngineFactory {
-            FakeEngine().also { engines += it }
-        })
+        // Keep the logical queue clock deterministic: real scheduler backoff must not
+        // accidentally make this test's buffered audio exceed the 1.5s freshness limit.
+        var nowNanos = 0L
+        val controller = MediaSessionController(
+            LiveTranslationEngineFactory { FakeEngine().also { engines += it } },
+            nanoTime = { nowNanos },
+        )
         val events = Events()
         val token = controller.start(MediaKey("unstable-room"), GeminiLiveConfig("test-key"), events)
 
@@ -223,5 +227,61 @@ class MediaSessionControllerTest {
         assertFalse("unauthorized sessions must reject further PCM", controller.sendPcm16kMono(byteArrayOf(1, 2)))
         controller.close()
     }
+
+
+    @Test fun startupQueueIsBoundedByBytesAndKeepsNewestAudio() {
+        var nowNanos = 0L
+        lateinit var engine: FakeEngine
+        val controller = MediaSessionController(
+            LiveTranslationEngineFactory { FakeEngine().also { engine = it } },
+            nanoTime = { nowNanos },
+        )
+        val events = Events()
+        val token = controller.start(MediaKey("startup-queue"), GeminiLiveConfig("test-key"), events)
+
+        repeat(4) { index ->
+            assertTrue(controller.sendPcm16kMono(ByteArray(16_000) { (index + 1).toByte() }))
+        }
+
+        val queued = controller.audioQueueDiagnostics()
+        assertEquals(3, queued.pendingAudioChunks)
+        assertEquals(48_000, queued.pendingAudioBytes)
+        assertEquals(1_500L, queued.pendingAudioDurationMs)
+        assertEquals(1L, queued.droppedAudioFrames)
+        assertEquals(16_000L, queued.droppedAudioBytes)
+        assertEquals(48_000, queued.peakPendingAudioBytes)
+
+        engine.emit(GeminiLiveEvent.Ready(token))
+        assertEquals(3, engine.sent.size)
+        assertEquals(2.toByte(), engine.sent[0][0])
+        assertEquals(3.toByte(), engine.sent[1][0])
+        assertEquals(4.toByte(), engine.sent[2][0])
+        assertEquals(0, controller.audioQueueDiagnostics().pendingAudioBytes)
+        controller.close()
+    }
+
+    @Test fun startupQueueDropsAudioThatWaitedTooLongForGeminiReady() {
+        var nowNanos = 0L
+        lateinit var engine: FakeEngine
+        val controller = MediaSessionController(
+            LiveTranslationEngineFactory { FakeEngine().also { engine = it } },
+            nanoTime = { nowNanos },
+        )
+        val events = Events()
+        val token = controller.start(MediaKey("stale-startup-audio"), GeminiLiveConfig("test-key"), events)
+
+        assertTrue(controller.sendPcm16kMono(byteArrayOf(1, 2, 3, 4)))
+        nowNanos += 1_501_000_000L
+        engine.emit(GeminiLiveEvent.Ready(token))
+
+        assertTrue("expired startup audio must not be replayed", engine.sent.isEmpty())
+        val diagnostics = controller.audioQueueDiagnostics()
+        assertEquals(0, diagnostics.pendingAudioChunks)
+        assertEquals(0, diagnostics.pendingAudioBytes)
+        assertEquals(1L, diagnostics.droppedAudioFrames)
+        assertEquals(4L, diagnostics.droppedAudioBytes)
+        controller.close()
+    }
+
 
 }

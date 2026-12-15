@@ -14,6 +14,23 @@ import java.util.concurrent.Executors
 import java.util.concurrent.ScheduledFuture
 import java.util.concurrent.TimeUnit
 
+data class AudioQueueDiagnostics(
+    val engineReady: Boolean,
+    val pendingAudioChunks: Int,
+    val pendingAudioBytes: Int,
+    val pendingAudioDurationMs: Long,
+    val oldestPendingAgeMs: Long,
+    val droppedAudioFrames: Long,
+    val droppedAudioBytes: Long,
+    val peakPendingAudioBytes: Int,
+    val reconnectAttempts: Int,
+)
+
+private data class PendingAudioChunk(
+    val pcm: ByteArray,
+    val enqueuedAtNanos: Long,
+)
+
 fun interface LiveTranslationEngineFactory {
     fun create(): LiveTranslationEngine
 }
@@ -31,12 +48,16 @@ interface MediaSessionListener {
  */
 class MediaSessionController(
     private val engineFactory: LiveTranslationEngineFactory,
+    private val nanoTime: () -> Long = System::nanoTime,
 ) : AutoCloseable {
     private val lock = Any()
     private val scheduler = Executors.newSingleThreadScheduledExecutor { runnable ->
         Thread(runnable, "livetrans-media-reconnect").apply { isDaemon = true }
     }
-    private val pendingAudio = ArrayDeque<ByteArray>()
+    private val pendingAudio = ArrayDeque<PendingAudioChunk>()
+    private var pendingAudioBytes = 0
+    private var peakPendingAudioBytes = 0
+    private var droppedAudioBytes = 0L
     private var epoch = 0L
     private var activeToken: SessionToken? = null
     private var activeEngine: LiveTranslationEngine? = null
@@ -68,7 +89,7 @@ class MediaSessionController(
             reconnectFuture?.cancel(false)
             reconnectFuture = null
             reconnectAttempts = 0
-            pendingAudio.clear()
+            clearPendingAudioLocked()
             epoch += 1
             token = SessionToken(SessionId(UUID.randomUUID().toString()), epoch, mediaKey)
             newEngine = engineFactory.create()
@@ -160,7 +181,7 @@ class MediaSessionController(
                         engineReady = false
                         terminalFailure = true
                         runCatching { engine.close() }
-                        pendingAudio.clear()
+                        clearPendingAudioLocked()
                     }
                 }
                 is GeminiLiveEvent.Failed -> {
@@ -170,7 +191,7 @@ class MediaSessionController(
                         engineReady = false
                         terminalFailure = true
                         runCatching { engine.close() }
-                        pendingAudio.clear()
+                        clearPendingAudioLocked()
                     }
                 }
                 is GeminiLiveEvent.ResumptionHandle -> {
@@ -214,19 +235,71 @@ class MediaSessionController(
     }
 
     private fun enqueueAudio(pcm: ByteArray): Boolean {
-        if (pendingAudio.size >= MAX_PENDING_AUDIO_CHUNKS) {
-            pendingAudio.removeFirst()
-            droppedAudioFrames += 1
+        val now = nanoTime()
+        pruneExpiredPendingAudioLocked(now)
+
+        // Keep only the newest tail if one producer frame exceeds the complete queue budget.
+        val start = ((pcm.size - MAX_PENDING_AUDIO_BYTES).coerceAtLeast(0) + 1) and -2
+        val boundedPcm = if (start > 0) pcm.copyOfRange(start, pcm.size) else pcm.copyOf()
+        pendingAudio.addLast(PendingAudioChunk(boundedPcm, now))
+        pendingAudioBytes += boundedPcm.size
+
+        while (pendingAudio.size > MAX_PENDING_AUDIO_CHUNKS ||
+            pendingAudioBytes > MAX_PENDING_AUDIO_BYTES
+        ) {
+            dropOldestPendingAudioLocked()
         }
-        pendingAudio.addLast(pcm.copyOf())
+        peakPendingAudioBytes = maxOf(peakPendingAudioBytes, pendingAudioBytes)
         return true
     }
 
     private fun drainPendingAudioLocked(engine: LiveTranslationEngine) {
         while (pendingAudio.isNotEmpty()) {
-            if (!engine.sendPcm16kMono(pendingAudio.first())) return
+            pruneExpiredPendingAudioLocked(nanoTime())
+            val next = pendingAudio.firstOrNull() ?: return
+            if (!engine.sendPcm16kMono(next.pcm)) return
             pendingAudio.removeFirst()
+            pendingAudioBytes -= next.pcm.size
         }
+    }
+
+    private fun pruneExpiredPendingAudioLocked(nowNanos: Long) {
+        while (pendingAudio.isNotEmpty()) {
+            val oldest = pendingAudio.first()
+            val ageMs = ((nowNanos - oldest.enqueuedAtNanos).coerceAtLeast(0L) / NANOS_PER_MILLI)
+            if (ageMs <= MAX_PENDING_AUDIO_AGE_MS) return
+            dropOldestPendingAudioLocked()
+        }
+    }
+
+    private fun dropOldestPendingAudioLocked() {
+        val dropped = pendingAudio.removeFirst()
+        pendingAudioBytes -= dropped.pcm.size
+        droppedAudioFrames += 1
+        droppedAudioBytes += dropped.pcm.size
+    }
+
+    private fun clearPendingAudioLocked() {
+        pendingAudio.clear()
+        pendingAudioBytes = 0
+    }
+
+    fun audioQueueDiagnostics(): AudioQueueDiagnostics = synchronized(lock) {
+        val now = nanoTime()
+        val oldestAge = pendingAudio.firstOrNull()?.let {
+            ((now - it.enqueuedAtNanos).coerceAtLeast(0L) / NANOS_PER_MILLI)
+        } ?: 0L
+        AudioQueueDiagnostics(
+            engineReady = engineReady,
+            pendingAudioChunks = pendingAudio.size,
+            pendingAudioBytes = pendingAudioBytes,
+            pendingAudioDurationMs = pendingAudioBytes.toLong() * 1_000L / PCM_BYTES_PER_SECOND,
+            oldestPendingAgeMs = oldestAge,
+            droppedAudioFrames = droppedAudioFrames,
+            droppedAudioBytes = droppedAudioBytes,
+            peakPendingAudioBytes = peakPendingAudioBytes,
+            reconnectAttempts = reconnectAttempts,
+        )
     }
 
     private fun safeNotify(listener: MediaSessionListener, event: GeminiLiveEvent) {
@@ -251,7 +324,7 @@ class MediaSessionController(
             activeConfig = null
             activeListener = null
             minimumAudioTimestampMs = Long.MIN_VALUE
-            pendingAudio.clear()
+            clearPendingAudioLocked()
         }
         runCatching { oldEngine?.close() }
         listener?.let { runCatching { it.onSessionStopped(previous) } }
@@ -268,5 +341,11 @@ class MediaSessionController(
 
     companion object {
         private const val MAX_PENDING_AUDIO_CHUNKS = 50
+        private const val PCM_BYTES_PER_SECOND = 16_000L * 2L
+        private const val MAX_PENDING_AUDIO_DURATION_MS = 1_500L
+        private const val MAX_PENDING_AUDIO_BYTES =
+            (PCM_BYTES_PER_SECOND * MAX_PENDING_AUDIO_DURATION_MS / 1_000L).toInt()
+        private const val MAX_PENDING_AUDIO_AGE_MS = 1_500L
+        private const val NANOS_PER_MILLI = 1_000_000L
     }
 }
