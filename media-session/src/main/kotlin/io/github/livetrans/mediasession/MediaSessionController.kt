@@ -49,6 +49,9 @@ class MediaSessionController(
     private var droppedAudioFrames = 0L
     private var minimumAudioTimestampMs = Long.MIN_VALUE
     private var latestAudioTimestampMs = 0L
+    private var audioFramesSeen = 0L
+    private var audioFramesRejectedByTimestamp = 0L
+    private var audioFramesQueued = 0L
 
     fun start(
         mediaKey: MediaKey,
@@ -88,16 +91,34 @@ class MediaSessionController(
                 return token
             }
             runCatching { listener.onMediaChanged(previous, token) }
+            notifyDiagnosticLocked(listener, token, "session_start", "media=${mediaKey.value} epoch=${token.epoch} previous=${previous?.mediaKey?.value ?: "none"} audioTimestampAtSwitchMs=$audioTimestampAtMediaSwitchMs")
             connectLocked(token, newEngine, activeConfig ?: config, listener)
         }
         return token
     }
 
     fun sendAudioFrame(frame: PcmAudioFrame): Boolean = synchronized(lock) {
-        if (activeToken == null || !frame.isGeminiReady()) return@synchronized false
-        if (frame.captureTimestampMs <= minimumAudioTimestampMs) return@synchronized false
+        audioFramesSeen += 1
+        val token = activeToken
+        if (token == null || !frame.isGeminiReady()) {
+            if (audioFramesSeen == 1L || audioFramesSeen % 100L == 0L) activeListener?.let {
+                if (token != null) notifyDiagnosticLocked(it, token, "audio_frame_rejected", "reason=not_gemini_ready frameCount=$audioFramesSeen bytes=${frame.pcm16kMono.size}")
+            }
+            return@synchronized false
+        }
+        if (frame.captureTimestampMs <= minimumAudioTimestampMs) {
+            audioFramesRejectedByTimestamp += 1
+            if (audioFramesRejectedByTimestamp == 1L || audioFramesRejectedByTimestamp % 100L == 0L) {
+                activeListener?.let { notifyDiagnosticLocked(it, token, "audio_frame_rejected", "reason=before_media_switch_timestamp rejected=$audioFramesRejectedByTimestamp frameTimestampMs=${frame.captureTimestampMs} minimumTimestampMs=$minimumAudioTimestampMs") }
+            }
+            return@synchronized false
+        }
         latestAudioTimestampMs = maxOf(latestAudioTimestampMs, frame.captureTimestampMs)
-        sendPcmLocked(frame.pcm16kMono)
+        val accepted = sendPcmLocked(frame.pcm16kMono)
+        if (audioFramesSeen == 1L || audioFramesSeen % 100L == 0L) activeListener?.let {
+            notifyDiagnosticLocked(it, token, "audio_frame_forward", "seen=$audioFramesSeen accepted=$accepted engineReady=$engineReady queued=$audioFramesQueued pending=$pendingAudio.size timestampMs=${frame.captureTimestampMs} bytes=${frame.pcm16kMono.size}")
+        }
+        accepted
     }
 
     fun sendPcm16kMono(pcm: ByteArray): Boolean = synchronized(lock) {
@@ -122,6 +143,7 @@ class MediaSessionController(
         listener: MediaSessionListener,
     ) {
         try {
+            notifyDiagnosticLocked(listener, token, "connect_attempt", "engine=${engine.javaClass.simpleName} attempt=${reconnectAttempts + 1} resumptionHandlePresent=${!config.resumptionHandle.isNullOrBlank()} pendingAudio=${pendingAudio.size}")
             engineReady = false
             // Keep controller-owned audio buffered until Ready. Sending during CONNECTING
             // would transfer ownership to the engine's volatile queue; a failed handshake
@@ -148,6 +170,7 @@ class MediaSessionController(
             safeNotify(listener, event)
             when (event) {
                 is GeminiLiveEvent.Ready -> {
+                    notifyDiagnosticLocked(listener, token, "engine_ready", "pendingAudio=${pendingAudio.size} reconnectAttempts=$reconnectAttempts latestAudioTimestampMs=$latestAudioTimestampMs")
                     engineReady = true
                     reconnectAttempts = 0
                     drainPendingAudioLocked(engine)
@@ -164,6 +187,7 @@ class MediaSessionController(
                     }
                 }
                 is GeminiLiveEvent.Failed -> {
+                    notifyDiagnosticLocked(listener, token, "engine_failed", "category=${event.category} message=${event.message} retryable=${isRetryable(event)} pendingAudio=${pendingAudio.size}")
                     if (isRetryable(event)) scheduleReconnectLocked(engine, token)
                     else {
                         activeEngine = null
@@ -179,7 +203,8 @@ class MediaSessionController(
                 }
                 is GeminiLiveEvent.InputTranscript,
                 is GeminiLiveEvent.OutputTranscript,
-                is GeminiLiveEvent.TurnCompleted -> Unit
+                is GeminiLiveEvent.TurnCompleted,
+                is GeminiLiveEvent.TransportDiagnostic -> Unit
             }
         }
     }
@@ -199,6 +224,8 @@ class MediaSessionController(
         engineReady = false
         runCatching { engine.close() }
         val delay = (500L shl reconnectAttempts.coerceAtMost(4)).coerceAtMost(8_000L)
+        val attempt = reconnectAttempts + 1
+        activeListener?.let { notifyDiagnosticLocked(it, token, "reconnect_scheduled", "attempt=$attempt delayMs=$delay pendingAudio=${pendingAudio.size} latestAudioTimestampMs=$latestAudioTimestampMs") }
         reconnectAttempts += 1
         reconnectFuture = scheduler.schedule({
             synchronized(lock) {
@@ -217,8 +244,13 @@ class MediaSessionController(
         if (pendingAudio.size >= MAX_PENDING_AUDIO_CHUNKS) {
             pendingAudio.removeFirst()
             droppedAudioFrames += 1
+            activeToken?.let { token -> activeListener?.let { notifyDiagnosticLocked(it, token, "audio_queue_drop", "dropped=$droppedAudioFrames capacity=$MAX_PENDING_AUDIO_CHUNKS newChunkBytes=${pcm.size}") } }
         }
         pendingAudio.addLast(pcm.copyOf())
+        audioFramesQueued += 1
+        if (audioFramesQueued == 1L || audioFramesQueued % 100L == 0L) {
+            activeToken?.let { token -> activeListener?.let { notifyDiagnosticLocked(it, token, "audio_queue", "queued=$audioFramesQueued pending=${pendingAudio.size} dropped=$droppedAudioFrames bytes=${pcm.size}") } }
+        }
         return true
     }
 
@@ -227,6 +259,10 @@ class MediaSessionController(
             if (!engine.sendPcm16kMono(pendingAudio.first())) return
             pendingAudio.removeFirst()
         }
+    }
+
+    private fun notifyDiagnosticLocked(listener: MediaSessionListener, token: SessionToken, stage: String, details: String) {
+        safeNotify(listener, GeminiLiveEvent.TransportDiagnostic(stage, details, token))
     }
 
     private fun safeNotify(listener: MediaSessionListener, event: GeminiLiveEvent) {
