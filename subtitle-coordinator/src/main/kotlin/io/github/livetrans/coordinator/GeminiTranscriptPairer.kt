@@ -268,8 +268,6 @@ class GeminiTranscriptPairer(
         compactedPrefixTail = (compactedPrefixTail + committedPrefix).takeLast(COMPACTED_ANCHOR_CHARS)
         outputFull = outputFull.substring(consumedOutput.coerceIn(0, outputFull.length))
         consumedOutput = 0
-        // The visible draft has not changed; do not emit it again after compaction.
-        lastDraft = pendingOutput().trim()
     }
 
     private fun commonSuffixLength(left: String, right: String): Int {
