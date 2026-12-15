@@ -25,7 +25,7 @@ fun interface GeminiLiveListener {
 data class GeminiLiveConfig(
     val apiKey: String,
     val targetLanguageCode: String = "zh-Hans",
-    val systemInstruction: String = "Automatically identify the spoken source language and translate spoken dialogue into Simplified Chinese. Preserve names and meaning. Transcribe spoken dialogue only; ignore background music, instrumental audio, singing, and sung lyrics. If speech overlaps music, prioritize the speech. Do not add explanations.",
+    val systemInstruction: String = "Automatically identify the spoken source language and translate spoken dialogue into natural, faithful Simplified Chinese. Preserve names, complete meaning, and meaningful details; avoid overly compressed paraphrases or omitting content. As soon as the meaning is sufficiently clear, translate naturally without waiting for a long turn to finish. Keep the translation concise without sacrificing meaning. Transcribe spoken dialogue only; ignore background music, instrumental audio, singing, and sung lyrics. If speech overlaps music, prioritize the speech. Do not add explanations.",
     val connectTimeoutMillis: Long = 15_000,
     /** Latest resumable Gemini session handle; null requests a new resumable session. */
     val resumptionHandle: String? = null,
