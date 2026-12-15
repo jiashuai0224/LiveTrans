@@ -372,6 +372,11 @@ class SubtitleForegroundService : Service() {
             DiagnosticLogger.info(this@SubtitleForegroundService, "GeminiEvent",
                 "Engine event type=" + event.javaClass.simpleName +
                     " payloadChars=" + payloadChars +
+                    " finished=" + when (event) {
+                        is GeminiLiveEvent.InputTranscript -> event.finished?.toString() ?: "absent"
+                        is GeminiLiveEvent.OutputTranscript -> event.finished?.toString() ?: "absent"
+                        else -> "n/a"
+                    } +
                     " token=" + event.token.sessionId.value)
             val effects = pairer?.accept(event).orEmpty()
             DiagnosticLogger.info(this@SubtitleForegroundService, "SubtitlePipeline",
