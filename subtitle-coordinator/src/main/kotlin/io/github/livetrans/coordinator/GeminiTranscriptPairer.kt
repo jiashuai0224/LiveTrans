@@ -14,10 +14,10 @@ import io.github.livetrans.engine.gemini.GeminiLiveEvent
  */
 class GeminiTranscriptPairer(
     private val coordinator: SubtitleCoordinator,
-    /** Must return the latest monotonic audio-capture timestamp, not wall-clock time. */
-    private val audioClockMs: () -> Long,
     /** Diagnostic-only observer. It must not feed back into pairing decisions. */
     private val trace: (String) -> Unit = {},
+    /** Must return the latest monotonic audio-capture timestamp, not wall-clock time. */
+    private val audioClockMs: () -> Long,
 ) {
     private var activeToken: SessionToken? = null
     private var nextSequence = 0L
