@@ -34,7 +34,10 @@ class MediaSessionControllerTest {
         override fun onMediaChanged(previous: SessionToken?, current: SessionToken) {
             changed += previous to current
         }
-        override fun onEngineEvent(event: GeminiLiveEvent) { received += event }
+        override fun onEngineEvent(event: GeminiLiveEvent) {
+            // Transport diagnostics are telemetry, not functional engine callbacks.
+            if (event !is GeminiLiveEvent.TransportDiagnostic) received += event
+        }
         override fun onSessionStopped(previous: SessionToken?) { stopped = previous }
     }
 
