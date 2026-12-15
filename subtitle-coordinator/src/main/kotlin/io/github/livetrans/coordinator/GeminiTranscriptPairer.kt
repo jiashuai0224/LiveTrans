@@ -188,7 +188,8 @@ class GeminiTranscriptPairer(
      */
     private fun merge(current: String, incoming: String): String {
         val next = incoming.trim()
-        if (next.isEmpty() || current == next || current.endsWith(next)) return current
+        if (next.isEmpty() || current == next ||
+            (outputMode != OutputMode.CUMULATIVE && current.endsWith(next))) return current
 
         val afterCompactedPrefix = suffixAfterCompactedPrefix(next)
         if (afterCompactedPrefix != null) {
