@@ -44,8 +44,22 @@ class GeminiLiveProtocolTest {
             """{"serverContent":{"inputTranscription":{"text":"Hello"},"outputTranscription":{"text":"你好"},"turnComplete":true}}"""
         ) as ParsedMessage.Content
         assertEquals("Hello", parsed.inputTranscript)
+        assertNull(parsed.inputTranscriptFinished)
         assertEquals("你好", parsed.outputTranscript)
+        assertNull(parsed.outputTranscriptFinished)
+        assertFalse(parsed.modelTurnPresent)
         assertTrue(parsed.turnComplete)
+    }
+
+    @Test fun parserPreservesFinishedFlagsAndModelTurnText() {
+        val parsed = GeminiLiveProtocol.parse(
+            """{"serverContent":{"inputTranscription":{"text":"Hello","finished":true},"outputTranscription":{"text":"你好","finished":false},"modelTurn":{"parts":[{"text":"你好"},{"inlineData":{"mimeType":"audio/pcm","data":"AA=="}}]}}}"""
+        ) as ParsedMessage.Content
+        assertEquals(true, parsed.inputTranscriptFinished)
+        assertEquals(false, parsed.outputTranscriptFinished)
+        assertTrue(parsed.modelTurnPresent)
+        assertEquals(2, parsed.modelTurnPartCount)
+        assertEquals("你好", parsed.modelTurnText)
     }
 
     @Test fun parserRecognizesSetupGoAwayAndResumeEvents() {
