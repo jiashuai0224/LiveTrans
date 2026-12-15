@@ -24,10 +24,11 @@ internal object GeminiLiveProtocol {
                 "parts",
                 org.json.JSONArray().put(JSONObject().put("text", config.systemInstruction))
             ))
-            // Enable resumability on the initial session and pass the latest handle on reconnect.
-            .put("sessionResumption", JSONObject().apply {
-                config.resumptionHandle?.takeIf { it.isNotBlank() }?.let { put("handle", it) }
-            })
+        // The Gemini 4 Live Translate model's documented initial setup does not
+        // require a sessionResumption object. Send it only when a real handle exists.
+        config.resumptionHandle?.takeIf { it.isNotBlank() }?.let { handle ->
+            setup.put("sessionResumption", JSONObject().put("handle", handle))
+        }
         return JSONObject().put("setup", setup).toString()
     }
 
