@@ -6,7 +6,7 @@ import org.junit.Test
 import java.util.Base64
 
 class GeminiLiveProtocolTest {
-    @Test fun setupUsesGemini4TranslateAndSeparateTranscriptionChannels() {
+    @Test fun setupUsesMinimalGemini4TranslateConfiguration() {
         val root = JSONObject(GeminiLiveProtocol.setup(GeminiLiveConfig(apiKey = "not-serialized")))
         val setup = root.getJSONObject("setup")
         assertEquals("models/gemini-4-live-translate", setup.getString("model"))
@@ -14,8 +14,9 @@ class GeminiLiveProtocolTest {
         assertEquals("AUDIO", generation.getJSONArray("responseModalities").getString(0))
         assertEquals("zh-Hans", generation.getJSONObject("translationConfig").getString("targetLanguageCode"))
         assertFalse(generation.getJSONObject("translationConfig").getBoolean("echoTargetLanguage"))
-        assertTrue(setup.has("inputAudioTranscription"))
-        assertTrue(setup.has("outputAudioTranscription"))
+        assertFalse(setup.has("inputAudioTranscription"))
+        assertFalse(setup.has("outputAudioTranscription"))
+        assertFalse(setup.has("systemInstruction"))
         assertFalse(setup.has("sessionResumption"))
         assertFalse(root.toString().contains("not-serialized"))
     }
@@ -68,7 +69,7 @@ class GeminiLiveProtocolTest {
 
     @Test fun subtitleOutputUsesTranslationTranscriptAndIgnoresGeneratedAudio() {
         val parsed = GeminiLiveProtocol.parse(
-            """{"serverContent":{"outputTranscription":{"text":"你好"},"modelTurn":{"parts":[{"inlineData":{"mimeType":"audio/pcm;rate=24000","data":"AA=="}}]}}}"""
+            """{"serverContent":{"outputTranscription":{"text":"你好"},"modelTurn":{"parts":[{"inlineData":{"mimeType":"audio/pcm;rate=24000","data":"AA=="}}]}}"""
         ) as ParsedMessage.Content
         assertEquals("你好", parsed.outputTranscript)
     }
