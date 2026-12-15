@@ -62,7 +62,7 @@ class GeminiTranscriptPairer(
             is GeminiLiveEvent.InputTranscript -> {
                 val before = sourceFull
                 val merged = merge(sourceFull, event.text)
-                trace("event channel=input incomingChars=${event.text.length} incoming=${logText(event.text)} before=${logText(before)} after=${logText(merged)} strategy=${mergeStrategy(before, event.text)} finished=${event.finished}")
+                recordTrace("event channel=input incomingChars=${event.text.length} incoming=${logText(event.text)} before=${logText(before)} after=${logText(merged)} strategy=${mergeStrategy(before, event.text)} finished=${event.finished}")
                 if (merged != sourceFull) {
                     sourceFull = merged
                     sourceDirty = true
@@ -72,7 +72,7 @@ class GeminiTranscriptPairer(
             is GeminiLiveEvent.OutputTranscript -> {
                 val before = translationFull
                 val merged = merge(translationFull, event.text)
-                trace("event channel=output incomingChars=${event.text.length} incoming=${logText(event.text)} before=${logText(before)} after=${logText(merged)} strategy=${mergeStrategy(before, event.text)} finished=${event.finished}")
+                recordTrace("event channel=output incomingChars=${event.text.length} incoming=${logText(event.text)} before=${logText(before)} after=${logText(merged)} strategy=${mergeStrategy(before, event.text)} finished=${event.finished}")
                 if (merged != translationFull) {
                     translationFull = merged
                     translationDirty = true
@@ -114,11 +114,11 @@ class GeminiTranscriptPairer(
             if (sourcePending.isBlank() || translationPending.isBlank()) break
             val sourceBoundary = stableBoundary(sourcePending)
             val translationBoundary = stableBoundary(translationPending)
-            trace("boundary seq=$nextSequence sourceBoundary=${sourceBoundary ?: "none"} translationBoundary=${translationBoundary ?: "none"} sourcePending=${logText(sourcePending)} translationPending=${logText(translationPending)} sourceLookAhead=${sourceBoundary?.let { sourcePending.substring(it).any { ch -> !ch.isWhitespace() } } ?: false} translationLookAhead=${translationBoundary?.let { translationPending.substring(it).any { ch -> !ch.isWhitespace() } } ?: false}")
+            recordTrace("boundary seq=$nextSequence sourceBoundary=${sourceBoundary ?: "none"} translationBoundary=${translationBoundary ?: "none"} sourcePending=${logText(sourcePending)} translationPending=${logText(translationPending)} sourceLookAhead=${sourceBoundary?.let { sourcePending.substring(it).any { ch -> !ch.isWhitespace() } } ?: false} translationLookAhead=${translationBoundary?.let { translationPending.substring(it).any { ch -> !ch.isWhitespace() } } ?: false}")
             if (sourceBoundary == null || translationBoundary == null) break
             val sourceClause = sourcePending.substring(0, sourceBoundary).trim()
             val translationClause = translationPending.substring(0, translationBoundary).trim()
-            trace("candidate seq=$nextSequence sourceClause=${logText(sourceClause)} translationClause=${logText(translationClause)}")
+            recordTrace("candidate seq=$nextSequence sourceClause=${logText(sourceClause)} translationClause=${logText(translationClause)}")
             if (sourceClause.isEmpty() || translationClause.isEmpty()) break
             effects += commitPair(sourceClause, translationClause)
             consumedSource += sourceBoundary
@@ -140,7 +140,7 @@ class GeminiTranscriptPairer(
         revision += 1
         lastDraftSource = source
         lastDraftTranslation = translation
-        trace("draft segment=${segmentId.value} seq=$nextSequence revision=$revision source=${logText(source)} translation=${logText(translation)} audioTimestampMs=$now")
+        recordTrace("draft segment=${segmentId.value} seq=$nextSequence revision=$revision source=${logText(source)} translation=${logText(translation)} audioTimestampMs=$now")
         return coordinator.accept(
             LiveTranslationEvent.PairUpdate(
                 token = token,
@@ -161,7 +161,7 @@ class GeminiTranscriptPairer(
         if (firstAudioTimestampMs == 0L) firstAudioTimestampMs = now
         revision += 1
         val timestamp = now.coerceAtLeast(firstAudioTimestampMs)
-        trace("commit segment=${segmentId.value} seq=$nextSequence revision=$revision source=${logText(sourceText)} translation=${logText(translatedText)} audioTimestampMs=$timestamp")
+        recordTrace("commit segment=${segmentId.value} seq=$nextSequence revision=$revision source=${logText(sourceText)} translation=${logText(translatedText)} audioTimestampMs=$timestamp")
         val update = LiveTranslationEvent.PairUpdate(
             token, segmentId, nextSequence, revision,
             sourceText, translatedText, stable = true, audioTimestampMs = timestamp
@@ -239,6 +239,11 @@ class GeminiTranscriptPairer(
             }
         }
         return null
+    }
+
+    /** Logging failures must never interrupt the subtitle pipeline. */
+    private fun recordTrace(message: String) {
+        runCatching { trace(message) }
     }
 
     private fun logText(value: String): String =
