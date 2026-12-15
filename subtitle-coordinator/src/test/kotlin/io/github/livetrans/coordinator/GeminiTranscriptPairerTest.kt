@@ -76,9 +76,11 @@ class GeminiTranscriptPairerTest {
         val effects = pairer.accept(GeminiLiveEvent.InputTranscript("First sentence. Second part is still being spoken", active))
         assertEquals(1, requests(effects).size)
         val state = coordinator.snapshot()
-        assertEquals(1, state.liveSegments.size)
-        assertEquals("Second part is still being spoken", state.liveSegments.single().sourceText)
-        assertEquals(SegmentStatus.DRAFT, state.liveSegments.single().status)
+        assertEquals(2, state.liveSegments.size)
+        val draft = state.liveSegments.single { it.status == SegmentStatus.DRAFT }
+        val stable = state.liveSegments.single { it.status == SegmentStatus.STABLE }
+        assertEquals("First sentence.", stable.sourceText)
+        assertEquals("Second part is still being spoken", draft.sourceText)
     }
 
     @Test fun inputFinishedFlushesTheRemainingSourceAsItsOwnSegment() {
@@ -103,7 +105,10 @@ class GeminiTranscriptPairerTest {
         val effects = pairer.accept(GeminiLiveEvent.InputTranscript(longText, active))
         val request = requests(effects).single()
         assertEquals(180, request.sourceText.length)
-        assertEquals(40, coordinator.snapshot().liveSegments.single().sourceText.length)
+        val liveSegments = coordinator.snapshot().liveSegments
+        assertEquals(2, liveSegments.size)
+        assertEquals(180, liveSegments.single { it.status == SegmentStatus.STABLE }.sourceText.length)
+        assertEquals(40, liveSegments.single { it.status == SegmentStatus.DRAFT }.sourceText.length)
         assertTrue(coordinator.snapshot().committedSegments.isEmpty())
     }
 
