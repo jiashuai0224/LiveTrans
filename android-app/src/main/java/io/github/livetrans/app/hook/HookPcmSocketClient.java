@@ -23,7 +23,6 @@ final class HookPcmSocketClient {
     private static final String SOCKET_NAME = "livetrans_hook_pcm_v1";
     private static final int MAGIC = 0x53535043; // SSPC
     private static final int VERSION = 2;
-    private static volatile int currentTrackId = 0;
     private static final int TARGET_RATE = 16000;
     private static final int FRAME_BYTES = 640; // 20 ms, mono PCM16
     private static final int MAX_QUEUE = 64;
@@ -167,7 +166,6 @@ final class HookPcmSocketClient {
             // during player hand-off). Their callbacks can interleave rapidly. Track identity is
             // diagnostic metadata, not a media boundary; clearing the queue here can starve the
             // receiver and drop every frame while identities alternate.
-            currentTrackId = streamId;
             if (pendingSize + bytes.length > pending.length) {
                 int newSize = Math.max(pending.length * 2, pendingSize + bytes.length);
                 pending = Arrays.copyOf(pending, Math.min(newSize, FRAME_BYTES * 64));
