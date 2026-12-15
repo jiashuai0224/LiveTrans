@@ -14,9 +14,9 @@ internal object GeminiLiveProtocol {
         val generation = JSONObject()
             .put("responseModalities", org.json.JSONArray().put("AUDIO"))
             .put("translationConfig", translation)
-        // Diagnostic experiment: send only the required model and translation
-        // configuration. Optional transcription and system-instruction fields
-        // are intentionally omitted to isolate SetupComplete behavior.
+        // Diagnostic experiment: send only the model and translation configuration.
+        // Optional transcription and system-instruction fields are omitted to isolate
+        // whether they prevent the server from acknowledging SetupComplete.
         val setup = JSONObject()
             .put("model", MODEL)
             .put("generationConfig", generation)
