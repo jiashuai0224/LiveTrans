@@ -166,7 +166,10 @@ class GeminiTranscriptPairer(
         for (index in text.indices) {
             val ch = text[index]
             val hasFollowingText = text.substring(index + 1).any { !it.isWhitespace() }
-            if (ch in TERMINATORS && hasFollowingText) return index + 1
+            // InputTranscript is a confirmed source snapshot. A sentence-ending
+            // punctuation mark at its tail is already a safe segment boundary;
+            // waiting for another word would leave complete short sentences untranslated.
+            if (ch in TERMINATORS && (hasFollowingText || index == text.lastIndex)) return index + 1
             if (text.length > MAX_SEGMENT_CHARS && index >= MAX_SEGMENT_CHARS &&
                 ch in charArrayOf(',', '，', '、') && hasFollowingText
             ) return index + 1
