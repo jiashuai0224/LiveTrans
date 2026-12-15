@@ -142,6 +142,8 @@ class Gemini4LiveTranslationEngine : LiveTranslationEngine {
                 if (state == State.READY) emit(GeminiLiveEvent.Ready(token))
             }
             is ParsedMessage.Content -> {
+                // Preserve input timing for diagnostics; GeminiTranscriptPairer ignores this event for subtitles.
+                parsed.inputTranscript?.let { emit(GeminiLiveEvent.InputTranscript(it, token)) }
                 parsed.outputTranscript?.let { emit(GeminiLiveEvent.OutputTranscript(it, token)) }
                 if (parsed.turnComplete) emit(GeminiLiveEvent.TurnCompleted(token))
             }
