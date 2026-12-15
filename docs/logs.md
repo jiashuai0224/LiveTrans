@@ -22,7 +22,7 @@ LiveTrans 的诊断日志用于定位音频采集、Gemini 实时连接、字幕
 
 ## 实时字幕延迟诊断字段
 
-新版本按单调时钟记录音频到字幕的分段耗时。所有延迟字段使用毫秒；日志保留时间戳、计数、长度和状态，不记录 PCM 内容、完整原文或译文。
+新版本按统一的 BOOTTIME 时钟记录音频到字幕的分段耗时。Playback PCM 的 AudioTimestamp 使用 `TIMEBASE_BOOTTIME`，并与 `SystemClock.elapsedRealtime()` 比较；两者都包含设备深度睡眠时间。不要把 `TIMEBASE_MONOTONIC`（对应 `System.nanoTime()`，不包含深度睡眠）产生的时间戳直接与 `elapsedRealtime()` 相减。所有延迟字段使用毫秒；日志保留时间戳、计数、长度和状态，不记录 PCM 内容、完整原文或译文。
 
 ### 音频采集层
 
@@ -32,7 +32,7 @@ LiveTrans 的诊断日志用于定位音频采集、Gemini 实时连接、字幕
 
 ### Gemini 与字幕处理层
 
-- `GeminiEvent`: 事件单调时间、同类事件间隔、payload 字符数、最近音频帧年龄、会话启动到事件的耗时、首个音频帧到事件的耗时、待发送队列状态。
+- `GeminiEvent`: 事件 BOOTTIME 时间、同类事件间隔、payload 字符数、最近音频帧年龄、会话启动到事件的耗时、当前媒体会话首帧音频到事件的耗时、待发送队列状态。媒体会话切换后首帧计时重新开始。
 - `SubtitlePipeline`: Pairer 处理耗时、产生的 effect 数量和类型、effect 应用耗时。
 - `SubtitleUI`: UI 队列等待耗时、实际设置字幕文本时的字符数、提交段数、实时段数和是否跟随底部。
 
@@ -44,4 +44,4 @@ LiveTrans 的诊断日志用于定位音频采集、Gemini 实时连接、字幕
 4. 音频年龄和队列正常，但 `sinceFirstAudioFrameMs` 到首个 OutputTranscript 很长，或 OutputTranscript 间隔明显拉长：延迟更可能位于 Gemini 服务端处理/输出节奏。
 5. OutputTranscript 到 Pairer 很快，但 `SubtitleUI queueDelayMs` 明显升高：检查主线程或悬浮窗渲染负载。
 
-注意：`latestAudioCaptureAgeMs` 表示 Gemini 事件到达时，最近一帧采集音频的年龄，是判断“字幕相对当前音频是否落后”的近似指标，不等同于单词级端到端延迟。只有设备音频源提供可靠的同一单调时钟时间戳时，才能进一步推导更精确的音频时间线。
+注意：`latestAudioCaptureAgeMs` 表示 Gemini 事件到达时，最近一帧采集音频的年龄，是判断“字幕相对当前音频是否落后”的近似指标，不等同于单词级端到端延迟。参与相减的采集时间戳和事件时间必须来自同一时钟基准（当前统一为 BOOTTIME）。`sinceFirstAudioFrameMs` 每个媒体会话重新计时；若为 -1，表示该会话尚未观察到首帧。
