@@ -42,6 +42,13 @@ class SubtitleForegroundService : Service() {
     private var hookMediaActive = false
     @Volatile private var lastHookAudioFrameAt = 0L
     @Volatile private var lastHookAudioTrackId = 0
+    // AudioTrack object identities may alternate while TikTok overlaps player instances.
+    // Only treat a track as replaced after the previous stable track has gone quiet and the
+    // candidate identity remains active for a short confirmation window.
+    private val hookTrackLastSeenAt = mutableMapOf<Int, Long>()
+    private var stableHookAudioTrackId = 0
+    private var pendingHookTrackId = 0
+    private var pendingHookTrackSince = 0L
     private var hookAutoMediaEpoch = 0L
     private var pairer: GeminiTranscriptPairer? = null
     private var monitor: MediaSessionIdentityMonitor? = null
@@ -267,32 +274,70 @@ class SubtitleForegroundService : Service() {
 
     /**
      * TikTok feed videos do not always publish a MediaSession or trigger LIVE lifecycle hooks.
-     * The authenticated PCM stream itself is therefore the fallback signal that playback began.
-     * A long audio-write gap starts a fresh epoch, covering pause/resume and most video changes.
+     * The authenticated PCM stream is the fallback signal that playback began. AudioTrack object
+     * identity is not itself a boundary: TikTok can overlap/recycle multiple tracks during hand-off.
+     * A long audio gap or a confirmed stable track replacement starts a fresh media epoch.
      */
     private fun onTikTokAudioFrame(trackId: Int) {
         val now = SystemClock.elapsedRealtime()
-        val previous = lastHookAudioFrameAt
-        val previousTrackId = lastHookAudioTrackId
+        val previousFrameAt = lastHookAudioFrameAt
         lastHookAudioTrackId = trackId
         lastHookAudioFrameAt = now
-        val trackChanged = previousTrackId != 0 && previousTrackId != trackId
-        if (trackChanged) {
-            DiagnosticLogger.info(this, "MediaIdentity", "TikTok AudioTrack replaced oldTrack=" + previousTrackId + " newTrack=" + trackId + "; starting a fresh video epoch")
+
+        val previousStableTrack = stableHookAudioTrackId
+        hookTrackLastSeenAt[trackId] = now
+        // Keep this small map bounded; only recent active tracks matter for arbitration.
+        hookTrackLastSeenAt.entries.removeAll { now - it.value > TRACK_ID_MEMORY_MS }
+
+        var stableTrackChanged = false
+        if (previousStableTrack == 0) {
+            stableHookAudioTrackId = trackId
+            pendingHookTrackId = 0
+            pendingHookTrackSince = 0L
+        } else if (trackId == previousStableTrack) {
+            pendingHookTrackId = 0
+            pendingHookTrackSince = 0L
+        } else {
+            val stableTrackLastSeen = hookTrackLastSeenAt[previousStableTrack] ?: 0L
+            val stableTrackQuietFor = if (stableTrackLastSeen == 0L) Long.MAX_VALUE else now - stableTrackLastSeen
+            if (stableTrackQuietFor >= TRACK_SWITCH_QUIET_MS) {
+                if (pendingHookTrackId != trackId) {
+                    pendingHookTrackId = trackId
+                    pendingHookTrackSince = now
+                } else if (now - pendingHookTrackSince >= TRACK_SWITCH_CONFIRM_MS) {
+                    stableHookAudioTrackId = trackId
+                    pendingHookTrackId = 0
+                    pendingHookTrackSince = 0L
+                    stableTrackChanged = true
+                    DiagnosticLogger.info(this, "MediaIdentity",
+                        "TikTok stable AudioTrack changed oldTrack=" + previousStableTrack +
+                            " newTrack=" + trackId + "; previous track quiet for " + stableTrackQuietFor + "ms")
+                }
+            } else {
+                // The old track is still producing frames; this is an overlapping player
+                // hand-off, not evidence that the user switched to another video.
+                pendingHookTrackId = 0
+                pendingHookTrackSince = 0L
+            }
         }
-        if (previous == 0L || now - previous > AUTO_HOOK_IDLE_GAP_MS || trackChanged) {
-            DiagnosticLogger.info(this, "HookPCM", "TikTok Hook PCM first/new-epoch frame received; timestamp=" + (hookAudioSource?.latestCaptureTimestampMs() ?: 0L) + " runtimeStarted=" + runtimeStarted + " hookMediaActive=" + hookMediaActive)
+
+        val idleGap = previousFrameAt == 0L || now - previousFrameAt > AUTO_HOOK_IDLE_GAP_MS
+        if (idleGap || stableTrackChanged) {
+            DiagnosticLogger.info(this, "HookPCM", "TikTok Hook PCM first/new-epoch frame received; timestamp=" +
+                (hookAudioSource?.latestCaptureTimestampMs() ?: 0L) + " runtimeStarted=" + runtimeStarted +
+                " hookMediaActive=" + hookMediaActive + " idleGap=" + idleGap + " stableTrackChanged=" + stableTrackChanged)
         }
         if (hookMediaActive) return
-        if (previous == 0L || now - previous > AUTO_HOOK_IDLE_GAP_MS || trackChanged) {
-            mainHandler.post { beginAutoHookVideoSession(now, trackId, trackChanged) }
+        if (idleGap || stableTrackChanged) {
+            val selectedTrackId = stableHookAudioTrackId
+            mainHandler.post { beginAutoHookVideoSession(now, selectedTrackId, stableTrackChanged) }
         }
     }
 
     private fun beginAutoHookVideoSession(frameAt: Long, trackId: Int, forceBoundary: Boolean = false) {
         if (!runtimeStarted || hookMediaActive) return
         // Ignore delayed callbacks if another audio epoch has already superseded this one.
-        if (lastHookAudioFrameAt - frameAt > AUTO_HOOK_IDLE_GAP_MS || lastHookAudioTrackId != trackId) return
+        if (lastHookAudioFrameAt - frameAt > AUTO_HOOK_IDLE_GAP_MS || stableHookAudioTrackId != trackId) return
         if (!forceBoundary && lastHookAudioFrameAt - frameAt > AUTO_HOOK_IDLE_GAP_MS) return
         val activeBridge = bridge ?: return
         val activeListener = listener ?: return
