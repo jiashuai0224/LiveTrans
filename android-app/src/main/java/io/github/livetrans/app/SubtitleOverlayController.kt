@@ -6,6 +6,7 @@ import android.graphics.Color
 import android.graphics.PixelFormat
 import android.graphics.drawable.GradientDrawable
 import android.os.Handler
+import android.os.SystemClock
 import android.os.Looper
 import android.util.Log
 import android.view.Gravity
@@ -167,6 +168,7 @@ class SubtitleOverlayController(context: Context) : AutoCloseable {
         val current = content ?: return
         val scroller = scroll ?: return
         val generation = renderGeneration.incrementAndGet()
+        val renderQueuedAtMs = SystemClock.elapsedRealtime()
         val shouldFollow = pinnedToBottom
         val lines = buildList {
             snapshot.committedSegments.takeLast(MAX_HISTORY_SEGMENTS).forEach {
@@ -180,8 +182,17 @@ class SubtitleOverlayController(context: Context) : AutoCloseable {
         current.post {
             // A delayed render from an ended media epoch must never overwrite a newer blank state.
             if (renderGeneration.get() != generation || content !== current) return@post
-            current.text = lines.joinToString("\n").trimEnd()
+            val renderedText = lines.joinToString("\n").trimEnd()
                 .ifBlank { EMPTY_OVERLAY_TEXT }
+            current.text = renderedText
+            val appliedAtMs = SystemClock.elapsedRealtime()
+            DiagnosticLogger.info(appContext, "SubtitleUI",
+                "Render applied generation=" + generation +
+                    " queueDelayMs=" + (appliedAtMs - renderQueuedAtMs) +
+                    " renderTextChars=" + renderedText.length +
+                    " committedSegments=" + snapshot.committedSegments.size +
+                    " liveSegments=" + snapshot.liveSegments.size +
+                    " pinnedToBottom=" + shouldFollow)
             if (shouldFollow) scroller.post { scroller.fullScroll(View.FOCUS_DOWN) }
         }
     }
