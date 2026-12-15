@@ -237,10 +237,12 @@ class GeminiTranscriptPairer(
     private fun stableBoundary(text: String): Int? {
         for (index in text.indices) {
             val ch = text[index]
-            val terminal = ch in charArrayOf('。', '！', '？', '!', '?', '；', ';')
+            // Only sentence-final punctuation may advance a cross-channel commit.
+            // Commas/semicolons are not reliable alignment markers: the two transcript
+            // channels often place them at different semantic positions.
+            val terminal = ch in charArrayOf('。', '！', '？', '!', '?')
             val period = ch == '.' && index + 1 < text.length && text[index + 1].isWhitespace()
-            val longClauseComma = text.length > 180 && ch in charArrayOf(',', '，', '、')
-            if ((terminal || period || longClauseComma) &&
+            if ((terminal || period) &&
                 text.substring(index + 1).any { !it.isWhitespace() }) {
                 return index + 1
             }
