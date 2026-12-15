@@ -25,6 +25,9 @@ class Gemini4LiveTranslationEngine : LiveTranslationEngine {
     @Volatile private var client: OkHttpClient? = null
     private val audioLock = Any()
     private val pendingAudio = ArrayDeque<ByteArray>()
+    private var inboundMessageSequence = 0L
+    private var previousInboundAtNanos = 0L
+    private var modelTurnActive = false
 
     @Synchronized
     override fun connect(token: SessionToken, config: GeminiLiveConfig, listener: GeminiLiveListener) {
@@ -33,6 +36,9 @@ class Gemini4LiveTranslationEngine : LiveTranslationEngine {
         activeConfig = config
         eventListener = listener
         state = State.CONNECTING
+        inboundMessageSequence = 0L
+        previousInboundAtNanos = 0L
+        modelTurnActive = false
         val http = OkHttpClient.Builder()
             .connectTimeout(config.connectTimeoutMillis, TimeUnit.MILLISECONDS)
             .readTimeout(0, TimeUnit.MILLISECONDS)
@@ -129,6 +135,15 @@ class Gemini4LiveTranslationEngine : LiveTranslationEngine {
     }
 
     private fun handleMessage(text: String, token: SessionToken) {
+        val nowNanos = System.nanoTime()
+        val deltaMs = if (previousInboundAtNanos == 0L) null
+            else (nowNanos - previousInboundAtNanos) / 1_000_000.0
+        previousInboundAtNanos = nowNanos
+        inboundMessageSequence += 1L
+        val topLevelKeys = runCatching {
+            org.json.JSONObject(text).keys().asSequence().joinToString(",")
+        }.getOrDefault("unparseable")
+        emit(GeminiLiveEvent.ProtocolTrace(inboundMessageSequence, deltaMs, topLevelKeys, token))
         val parsed = try {
             GeminiLiveProtocol.parse(text)
         } catch (t: Throwable) {
@@ -142,9 +157,26 @@ class Gemini4LiveTranslationEngine : LiveTranslationEngine {
                 if (state == State.READY) emit(GeminiLiveEvent.Ready(token))
             }
             is ParsedMessage.Content -> {
-                parsed.inputTranscript?.let { emit(GeminiLiveEvent.InputTranscript(it, token)) }
-                parsed.outputTranscript?.let { emit(GeminiLiveEvent.OutputTranscript(it, token)) }
-                if (parsed.turnComplete) emit(GeminiLiveEvent.TurnCompleted(token))
+                parsed.inputTranscript?.let {
+                    emit(GeminiLiveEvent.InputTranscript(it, token, parsed.inputTranscriptFinished))
+                }
+                parsed.outputTranscript?.let {
+                    emit(GeminiLiveEvent.OutputTranscript(it, token, parsed.outputTranscriptFinished))
+                }
+                if (parsed.modelTurnPresent) {
+                    if (!modelTurnActive) {
+                        modelTurnActive = true
+                        emit(GeminiLiveEvent.ModelTurnTrace("begin", parsed.modelTurnPartCount, "", token))
+                    }
+                    emit(GeminiLiveEvent.ModelTurnTrace("update", parsed.modelTurnPartCount, parsed.modelTurnText, token))
+                }
+                if (parsed.turnComplete) {
+                    if (modelTurnActive) {
+                        emit(GeminiLiveEvent.ModelTurnTrace("end", parsed.modelTurnPartCount, parsed.modelTurnText, token))
+                        modelTurnActive = false
+                    }
+                    emit(GeminiLiveEvent.TurnCompleted(token))
+                }
             }
             is ParsedMessage.GoAway -> emit(GeminiLiveEvent.GoAway(parsed.timeLeft, token))
             is ParsedMessage.Resumption -> emit(GeminiLiveEvent.ResumptionHandle(parsed.handle, token))
