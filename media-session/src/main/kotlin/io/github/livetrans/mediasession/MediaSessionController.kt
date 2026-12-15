@@ -57,7 +57,7 @@ class MediaSessionController(
     private val pendingAudio = ArrayDeque<PendingAudioChunk>()
     private var pendingAudioBytes = 0
     private var peakPendingAudioBytes = 0
-    private var droppedAudioBytes = 0L()
+    private var droppedAudioBytes = 0L
     private var epoch = 0L
     private var activeToken: SessionToken? = null
     private var activeEngine: LiveTranslationEngine? = null
