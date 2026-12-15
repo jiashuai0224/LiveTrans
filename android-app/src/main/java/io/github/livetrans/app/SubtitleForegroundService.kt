@@ -14,6 +14,7 @@ import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
 import android.os.SystemClock
+import android.os.Debug
 import android.util.Log
 import androidx.core.app.NotificationCompat
 import io.github.livetrans.audiocapture.AudioSourceKind
@@ -74,9 +75,18 @@ class SubtitleForegroundService : Service() {
                     " droppedAudioFrames=" + (queue?.droppedAudioFrames ?: 0L) +
                     " droppedAudioBytes=" + (queue?.droppedAudioBytes ?: 0L) +
                     " peakPendingAudioBytes=" + (queue?.peakPendingAudioBytes ?: 0) +
-                    " reconnectAttempts=" + (queue?.reconnectAttempts ?: 0))
+                    " reconnectAttempts=" + (queue?.reconnectAttempts ?: 0) + memoryDiagnostics())
             diagnosticHandler.postDelayed(this, 15_000L)
         }
+    }
+
+    private fun memoryDiagnostics(): String {
+        val runtime = Runtime.getRuntime()
+        return " javaHeapUsedBytes=" + (runtime.totalMemory() - runtime.freeMemory()) +
+            " javaHeapCommittedBytes=" + runtime.totalMemory() +
+            " javaHeapMaxBytes=" + runtime.maxMemory() +
+            " nativeHeapAllocatedBytes=" + Debug.getNativeHeapAllocatedSize() +
+            " nativeHeapSizeBytes=" + Debug.getNativeHeapSize()
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -111,7 +121,7 @@ class SubtitleForegroundService : Service() {
             return
         }
         apiKey = key
-        DiagnosticLogger.info(this, "Service", "Runtime startup sdk=" + Build.VERSION.SDK_INT + " projectionDataPresent=true apiKeyPresent=true overlayAllowed=" + OverlayPermissionCompat.hasPermission(this))
+        DiagnosticLogger.info(this, "Service", "Runtime startup sdk=" + Build.VERSION.SDK_INT + " projectionDataPresent=true apiKeyPresent=true overlayAllowed=" + OverlayPermissionCompat.hasPermission(this) + memoryDiagnostics())
         Log.i(TAG, "Runtime startup sdk=${Build.VERSION.SDK_INT} package=$packageName projectionResultCode=$resultCode projectionDataPresent=${data != null} apiKeyPresent=${!key.isNullOrBlank()} overlaySettings=${OverlayPermissionCompat.hasPermission(this)}")
         createNotificationChannel()
         startAsForeground()
@@ -405,7 +415,7 @@ class SubtitleForegroundService : Service() {
                         " droppedAudioFrames=" + (queue?.droppedAudioFrames ?: 0L) +
                         " droppedAudioBytes=" + (queue?.droppedAudioBytes ?: 0L) +
                         " peakPendingAudioBytes=" + (queue?.peakPendingAudioBytes ?: 0) +
-                        " reconnectAttempts=" + (queue?.reconnectAttempts ?: 0))
+                        " reconnectAttempts=" + (queue?.reconnectAttempts ?: 0) + memoryDiagnostics())
             }
             val effects = pairer?.accept(event).orEmpty()
             DiagnosticLogger.info(this@SubtitleForegroundService, "SubtitlePipeline",
