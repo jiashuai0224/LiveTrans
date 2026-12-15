@@ -1,0 +1,509 @@
+2026-12-15 11:58:34.611 I/Diagnostics [main] Diagnostic log reset and verified for new runtime
+2026-12-15 11:58:34.709 I/OverlayPermission [main] Overlay check package=io.github.livetrans.app uid=10239 sdk=33 settingsCanDrawOverlays=true appOp=not_queried result=true
+2026-12-15 11:58:34.713 I/Permissions [main] Start requested overlayAllowed=true notificationListenerAllowed=true audioPermission=true
+2026-12-15 11:58:35.889 I/OverlayPermission [main] Overlay check package=io.github.livetrans.app uid=10239 sdk=33 settingsCanDrawOverlays=true appOp=not_queried result=true
+2026-12-15 11:58:35.896 I/OverlayPermission [main] Overlay check package=io.github.livetrans.app uid=10239 sdk=33 settingsCanDrawOverlays=true appOp=not_queried result=true
+2026-12-15 11:58:35.897 I/Service [main] Runtime startup sdk=33 projectionDataPresent=true apiKeyPresent=true overlayAllowed=true
+2026-12-15 11:58:35.898 I/OverlayPermission [main] Overlay check package=io.github.livetrans.app uid=10239 sdk=33 settingsCanDrawOverlays=true appOp=not_queried result=true
+2026-12-15 11:58:35.918 I/OverlayPermission [main] Overlay check package=io.github.livetrans.app uid=10239 sdk=33 settingsCanDrawOverlays=true appOp=not_queried result=true
+2026-12-15 11:58:36.252 I/PlaybackPCM [main] Playback AudioRecord started state=1 recordingState=3 sampleRate=16000 minBuffer=1280 configuredBuffer=12800
+2026-12-15 11:58:36.253 I/HookPCM [main] Hook PCM socket bind starting name=livetrans_hook_pcm_v1
+2026-12-15 11:58:36.255 I/HookPCM [main] Hook PCM socket server listening name=livetrans_hook_pcm_v1 expectedTikTokUid=10246
+2026-12-15 11:58:36.257 I/PlaybackPCM [main] Playback capture forwarding gate=false running=true recordingState=3
+2026-12-15 11:58:36.259 I/HookPCM [main] Hook PCM receiver acceptingAudio=false connectedClients=0
+2026-12-15 11:58:36.260 I/AudioCapture [main] Capture sources started; waiting for media identity
+2026-12-15 11:58:36.263 I/MediaSession [main] Starting monitor; notificationListener=io.github.livetrans.app/.MediaSessionAccessService
+2026-12-15 11:58:36.271 I/MediaSession [main] Active controller count=1; controllers=pkg=com.zhiliaoapp.musically,state=2,title=Microsoft Developer,mediaId=
+2026-12-15 11:58:36.273 I/MediaSession [main] Resolved identity changed old=none new=com.zhiliaoapp.musically:Microsoft Developer
+2026-12-15 11:58:36.274 I/PlaybackPCM [main] Playback capture forwarding gate=false running=true recordingState=3
+2026-12-15 11:58:36.275 I/HookPCM [main] Hook PCM receiver acceptingAudio=false connectedClients=0
+2026-12-15 11:58:36.277 I/SubtitleOverlay [main] Cleared overlay at media epoch boundary old=none new=com.zhiliaoapp.musically:Microsoft Developer
+2026-12-15 11:58:36.278 I/SubtitlePipeline [main] Render snapshot active=true liveSegments=0 committedSegments=0
+2026-12-15 11:58:36.303 I/PlaybackPCM [main] Playback capture forwarding gate=true running=true recordingState=3
+2026-12-15 11:58:36.304 I/HookPCM [main] Hook PCM receiver acceptingAudio=false connectedClients=0
+2026-12-15 11:58:36.305 I/Service [main] Runtime started; 15-second health heartbeat enabled
+2026-12-15 11:58:36.334 I/HookPCM [LiveTrans-HookPcm] Authenticated TikTok PCM client uid=10246 activeClients=1
+2026-12-15 11:58:36.366 I/HookPCM [LiveTrans-HookPcmClient] TikTok AudioTrack stream identity changed old=0 new=1447642942
+2026-12-15 11:58:36.372 I/HookPCM [LiveTrans-HookPcmClient] TikTok Hook PCM first/new-epoch frame received; timestamp=0 runtimeStarted=true hookMediaActive=false
+2026-12-15 11:58:36.381 I/HookPCM [LiveTrans-HookPcmClient] First TikTok PCM frame bytes=640 timestamp=1861398 accepted=false
+2026-12-15 11:58:36.382 I/PlaybackPCM [livetrans-playback-capture] Playback capture readCount=1 bytes=3200 rms=0 peak=0 accepting=true timestampMs=1861318
+2026-12-15 11:58:36.479 I/AudioHealth [main] Heartbeat runtime=true sessionActive=true media=com.zhiliaoapp.musically:Microsoft Developer hookMediaActive=false playbackTimestamp=1861419 hookTimestamp=0 hookFrameAgeMs=97 selectedSource=ANDROID_PLAYBACK
+2026-12-15 11:58:36.500 I/PlaybackPCM [main] Playback capture forwarding gate=false running=true recordingState=3
+2026-12-15 11:58:36.506 I/HookPCM [main] Hook PCM receiver acceptingAudio=true connectedClients=1
+2026-12-15 11:58:36.507 I/SubtitleOverlay [main] Cleared overlay before automatic TikTok video epoch switch track=1447642942 forceBoundary=false
+2026-12-15 11:58:36.508 I/PlaybackPCM [main] Playback capture forwarding gate=false running=true recordingState=3
+2026-12-15 11:58:36.509 I/HookPCM [main] Hook PCM receiver acceptingAudio=false connectedClients=1
+2026-12-15 11:58:36.511 I/SubtitlePipeline [main] Render snapshot active=false liveSegments=0 committedSegments=0
+2026-12-15 11:58:36.515 I/SubtitleOverlay [main] Cleared floating subtitle overlay after session stop media=com.zhiliaoapp.musically:Microsoft Developer
+2026-12-15 11:58:36.516 I/SubtitleOverlay [main] Cleared overlay at media epoch boundary old=com.zhiliaoapp.musically:Microsoft Developer new=hook-video:com.zhiliaoapp.musically:1
+2026-12-15 11:58:36.517 I/SubtitlePipeline [main] Render snapshot active=true liveSegments=0 committedSegments=0
+2026-12-15 11:58:36.520 E/AudioCapture [LiveTrans-HookPcmClient] Hook PCM client disconnected | IOException: socket closed
+2026-12-15 11:58:36.521 I/PlaybackPCM [main] Playback capture forwarding gate=false running=true recordingState=3
+2026-12-15 11:58:36.522 I/HookPCM [main] Hook PCM receiver acceptingAudio=true connectedClients=0
+2026-12-15 11:58:36.524 I/HookPCM [LiveTrans-HookPcmClient] TikTok PCM client disconnected activeClients=0
+2026-12-15 11:58:36.528 I/MediaIdentity [main] Auto TikTok video session started key=hook-video:com.zhiliaoapp.musically:1 token=SessionToken(sessionId=SessionId(value=573302ea-f6e6-4918-9b8f-a2383df929b9), epoch=3, mediaKey=MediaKey(value=hook-video:com.zhiliaoapp.musically:1)) source=LSPOSED_HOOK
+2026-12-15 11:58:36.818 I/HookPCM [LiveTrans-HookPcm] Authenticated TikTok PCM client uid=10246 activeClients=1
+2026-12-15 11:58:36.954 I/HookPCM [LiveTrans-HookPcmClient] TikTok AudioTrack stream identity changed old=0 new=1447642942
+2026-12-15 11:58:36.955 I/HookPCM [LiveTrans-HookPcmClient] First TikTok PCM frame bytes=640 timestamp=1861989 accepted=true
+2026-12-15 11:58:37.714 I/TikTokRoomEvent [main] Ignored lifecycle event owner=com.ss.android.ugc.aweme.live.LivePlayActivity method=activityResume active=true instance=0 reason=non-authoritative-source currentInstance=0 room=room-285
+2026-12-15 11:58:37.728 I/TikTokRoomEvent [main] Ignored lifecycle event owner=com.bytedance.android.livesdk.LiveRoomFragment method=onResume active=true instance=123123320 reason=non-authoritative-source currentInstance=0 room=room-285
+2026-12-15 11:58:37.742 I/TikTokRoomEvent [main] type=LIVE_FRAGMENT_VISIBLE owner=com.bytedance.android.livesdk.chatroom.ui.LivePlayFragment method=onResume active=true decision=fragment-resumed-after-leave roomChanged=true room=room-286 instance=182196391 activeInstance=182196391
+2026-12-15 11:58:37.759 I/PlaybackPCM [main] Playback capture forwarding gate=true running=true recordingState=3
+2026-12-15 11:58:37.786 I/HookPCM [main] Hook PCM receiver acceptingAudio=false connectedClients=1
+2026-12-15 11:58:37.800 E/AudioCapture [LiveTrans-HookPcmClient] Hook PCM client disconnected | IOException: Bad file descriptor
+2026-12-15 11:58:37.802 I/HookPCM [LiveTrans-HookPcmClient] TikTok PCM client disconnected activeClients=0
+2026-12-15 11:58:37.814 I/SubtitleOverlay [main] TikTok LIVE room transition old=hook-video:com.zhiliaoapp.musically:1 new=hook:com.zhiliaoapp.musically:room-286; overlay cleared
+2026-12-15 11:58:37.815 I/PlaybackPCM [main] Playback capture forwarding gate=false running=true recordingState=3
+2026-12-15 11:58:37.815 I/HookPCM [main] Hook PCM receiver acceptingAudio=false connectedClients=0
+2026-12-15 11:58:37.821 I/SubtitlePipeline [main] Render snapshot active=false liveSegments=0 committedSegments=0
+2026-12-15 11:58:37.824 I/SubtitleOverlay [main] Cleared floating subtitle overlay after session stop media=hook-video:com.zhiliaoapp.musically:1
+2026-12-15 11:58:37.829 I/SubtitleOverlay [main] Cleared overlay at media epoch boundary old=hook-video:com.zhiliaoapp.musically:1 new=hook:com.zhiliaoapp.musically:room-286
+2026-12-15 11:58:37.842 I/SubtitlePipeline [main] Render snapshot active=true liveSegments=0 committedSegments=0
+2026-12-15 11:58:37.846 I/PlaybackPCM [main] Playback capture forwarding gate=true running=true recordingState=3
+2026-12-15 11:58:37.847 I/HookPCM [main] Hook PCM receiver acceptingAudio=false connectedClients=0
+2026-12-15 11:58:37.870 I/TikTokRoomEvent [main] type=LIVE_FRAGMENT_VISIBLE owner=com.bytedance.android.livesdk.chatroom.ui.LivePlayFragment method=onResume active=true decision=fragment-instance-handoff roomChanged=true room=room-287 instance=93695236 activeInstance=93695236
+2026-12-15 11:58:37.882 I/PlaybackPCM [main] Playback capture forwarding gate=true running=true recordingState=3
+2026-12-15 11:58:37.883 I/HookPCM [main] Hook PCM receiver acceptingAudio=false connectedClients=0
+2026-12-15 11:58:37.886 I/SubtitleOverlay [main] TikTok LIVE room transition old=hook:com.zhiliaoapp.musically:room-286 new=hook:com.zhiliaoapp.musically:room-287; overlay cleared
+2026-12-15 11:58:37.888 I/PlaybackPCM [main] Playback capture forwarding gate=false running=true recordingState=3
+2026-12-15 11:58:37.889 I/HookPCM [main] Hook PCM receiver acceptingAudio=false connectedClients=0
+2026-12-15 11:58:37.890 I/SubtitlePipeline [main] Render snapshot active=false liveSegments=0 committedSegments=0
+2026-12-15 11:58:37.891 I/SubtitleOverlay [main] Cleared floating subtitle overlay after session stop media=hook:com.zhiliaoapp.musically:room-286
+2026-12-15 11:58:37.892 I/SubtitleOverlay [main] Cleared overlay at media epoch boundary old=hook:com.zhiliaoapp.musically:room-286 new=hook:com.zhiliaoapp.musically:room-287
+2026-12-15 11:58:37.893 I/SubtitlePipeline [main] Render snapshot active=true liveSegments=0 committedSegments=0
+2026-12-15 11:58:37.898 I/PlaybackPCM [main] Playback capture forwarding gate=true running=true recordingState=3
+2026-12-15 11:58:37.899 I/HookPCM [main] Hook PCM receiver acceptingAudio=false connectedClients=0
+2026-12-15 11:58:37.926 I/TikTokRoomEvent [main] type=LIVE_FRAGMENT_VISIBLE owner=com.bytedance.android.livesdk.chatroom.ui.LivePlayFragment method=onResume active=true decision=fragment-instance-handoff roomChanged=true room=room-288 instance=84232417 activeInstance=84232417
+2026-12-15 11:58:38.002 I/PlaybackPCM [main] Playback capture forwarding gate=true running=true recordingState=3
+2026-12-15 11:58:38.005 I/HookPCM [main] Hook PCM receiver acceptingAudio=false connectedClients=0
+2026-12-15 11:58:38.007 I/SubtitleOverlay [main] TikTok LIVE room transition old=hook:com.zhiliaoapp.musically:room-287 new=hook:com.zhiliaoapp.musically:room-288; overlay cleared
+2026-12-15 11:58:38.008 I/PlaybackPCM [main] Playback capture forwarding gate=false running=true recordingState=3
+2026-12-15 11:58:38.010 I/HookPCM [main] Hook PCM receiver acceptingAudio=false connectedClients=0
+2026-12-15 11:58:38.015 I/SubtitlePipeline [main] Render snapshot active=false liveSegments=0 committedSegments=0
+2026-12-15 11:58:38.016 I/SubtitleOverlay [main] Cleared floating subtitle overlay after session stop media=hook:com.zhiliaoapp.musically:room-287
+2026-12-15 11:58:38.020 I/SubtitleOverlay [main] Cleared overlay at media epoch boundary old=hook:com.zhiliaoapp.musically:room-287 new=hook:com.zhiliaoapp.musically:room-288
+2026-12-15 11:58:38.024 I/SubtitlePipeline [main] Render snapshot active=true liveSegments=0 committedSegments=0
+2026-12-15 11:58:38.040 I/PlaybackPCM [main] Playback capture forwarding gate=true running=true recordingState=3
+2026-12-15 11:58:38.040 I/HookPCM [main] Hook PCM receiver acceptingAudio=false connectedClients=0
+2026-12-15 11:58:38.053 I/MediaSession [main] Resolved identity changed old=com.zhiliaoapp.musically:Microsoft Developer new=none
+2026-12-15 11:58:38.103 I/HookPCM [LiveTrans-HookPcm] Authenticated TikTok PCM client uid=10246 activeClients=1
+2026-12-15 11:58:38.378 I/HookPCM [LiveTrans-HookPcmClient] TikTok AudioTrack stream identity changed old=0 new=249626223
+2026-12-15 11:58:38.382 I/MediaIdentity [LiveTrans-HookPcmClient] TikTok AudioTrack replaced oldTrack=1447642942 newTrack=249626223; starting a fresh video epoch
+2026-12-15 11:58:38.389 I/HookPCM [LiveTrans-HookPcmClient] TikTok Hook PCM first/new-epoch frame received; timestamp=1862702 runtimeStarted=true hookMediaActive=true
+2026-12-15 11:58:38.390 I/HookPCM [LiveTrans-HookPcmClient] First TikTok PCM frame bytes=640 timestamp=1863413 accepted=false
+2026-12-15 11:58:41.571 I/GeminiEvent [OkHttp https://generativelanguage.googleapis.com/...] Engine event type=Ready payloadChars=0 token=f8d0ad4b-fac0-4238-b54c-113cdff0c8d6
+2026-12-15 11:58:41.574 I/SubtitlePipeline [OkHttp https://generativelanguage.googleapis.com/...] Pairer result event=Ready effects=
+2026-12-15 11:58:43.182 I/GeminiEvent [OkHttp https://generativelanguage.googleapis.com/...] Engine event type=InputTranscript payloadChars=24 token=f8d0ad4b-fac0-4238-b54c-113cdff0c8d6
+2026-12-15 11:58:43.184 I/SubtitlePipeline [OkHttp https://generativelanguage.googleapis.com/...] Pairer result event=InputTranscript effects=
+2026-12-15 11:58:43.591 I/GeminiEvent [OkHttp https://generativelanguage.googleapis.com/...] Engine event type=OutputTranscript payloadChars=4 token=f8d0ad4b-fac0-4238-b54c-113cdff0c8d6
+2026-12-15 11:58:43.594 I/SubtitlePipeline [OkHttp https://generativelanguage.googleapis.com/...] Pairer result event=OutputTranscript effects=Render
+2026-12-15 11:58:43.595 I/SubtitlePipeline [OkHttp https://generativelanguage.googleapis.com/...] Render snapshot active=true liveSegments=1 committedSegments=0
+2026-12-15 11:58:43.651 I/GeminiEvent [OkHttp https://generativelanguage.googleapis.com/...] Engine event type=InputTranscript payloadChars=7 token=f8d0ad4b-fac0-4238-b54c-113cdff0c8d6
+2026-12-15 11:58:43.652 I/SubtitlePipeline [OkHttp https://generativelanguage.googleapis.com/...] Pairer result event=InputTranscript effects=
+2026-12-15 11:58:43.784 I/GeminiEvent [OkHttp https://generativelanguage.googleapis.com/...] Engine event type=ResumptionHandle payloadChars=0 token=f8d0ad4b-fac0-4238-b54c-113cdff0c8d6
+2026-12-15 11:58:43.785 I/SubtitlePipeline [OkHttp https://generativelanguage.googleapis.com/...] Pairer result event=ResumptionHandle effects=
+2026-12-15 11:58:44.103 I/GeminiEvent [OkHttp https://generativelanguage.googleapis.com/...] Engine event type=InputTranscript payloadChars=19 token=f8d0ad4b-fac0-4238-b54c-113cdff0c8d6
+2026-12-15 11:58:44.104 I/SubtitlePipeline [OkHttp https://generativelanguage.googleapis.com/...] Pairer result event=InputTranscript effects=
+2026-12-15 11:58:44.154 I/GeminiEvent [OkHttp https://generativelanguage.googleapis.com/...] Engine event type=OutputTranscript payloadChars=6 token=f8d0ad4b-fac0-4238-b54c-113cdff0c8d6
+2026-12-15 11:58:44.158 I/SubtitlePipeline [OkHttp https://generativelanguage.googleapis.com/...] Pairer result event=OutputTranscript effects=Render
+2026-12-15 11:58:44.160 I/SubtitlePipeline [OkHttp https://generativelanguage.googleapis.com/...] Render snapshot active=true liveSegments=1 committedSegments=0
+2026-12-15 11:58:44.480 I/GeminiEvent [OkHttp https://generativelanguage.googleapis.com/...] Engine event type=ResumptionHandle payloadChars=0 token=f8d0ad4b-fac0-4238-b54c-113cdff0c8d6
+2026-12-15 11:58:44.481 I/SubtitlePipeline [OkHttp https://generativelanguage.googleapis.com/...] Pairer result event=ResumptionHandle effects=
+2026-12-15 11:58:44.555 I/GeminiEvent [OkHttp https://generativelanguage.googleapis.com/...] Engine event type=InputTranscript payloadChars=15 token=f8d0ad4b-fac0-4238-b54c-113cdff0c8d6
+2026-12-15 11:58:44.556 I/SubtitlePipeline [OkHttp https://generativelanguage.googleapis.com/...] Pairer result event=InputTranscript effects=
+2026-12-15 11:58:44.618 I/GeminiEvent [OkHttp https://generativelanguage.googleapis.com/...] Engine event type=OutputTranscript payloadChars=3 token=f8d0ad4b-fac0-4238-b54c-113cdff0c8d6
+2026-12-15 11:58:44.620 I/SubtitlePipeline [OkHttp https://generativelanguage.googleapis.com/...] Pairer result event=OutputTranscript effects=Render,Render,Render
+2026-12-15 11:58:44.621 I/SubtitlePipeline [OkHttp https://generativelanguage.googleapis.com/...] Render snapshot active=true liveSegments=1 committedSegments=0
+2026-12-15 11:58:44.622 I/SubtitlePipeline [OkHttp https://generativelanguage.googleapis.com/...] Render snapshot active=true liveSegments=0 committedSegments=1
+2026-12-15 11:58:44.623 I/SubtitlePipeline [OkHttp https://generativelanguage.googleapis.com/...] Render snapshot active=true liveSegments=1 committedSegments=1
+2026-12-15 11:58:44.818 I/GeminiEvent [OkHttp https://generativelanguage.googleapis.com/...] Engine event type=OutputTranscript payloadChars=3 token=f8d0ad4b-fac0-4238-b54c-113cdff0c8d6
+2026-12-15 11:58:44.824 I/SubtitlePipeline [OkHttp https://generativelanguage.googleapis.com/...] Pairer result event=OutputTranscript effects=Render
+2026-12-15 11:58:44.825 I/SubtitlePipeline [OkHttp https://generativelanguage.googleapis.com/...] Render snapshot active=true liveSegments=1 committedSegments=1
+2026-12-15 11:58:44.901 I/GeminiEvent [OkHttp https://generativelanguage.googleapis.com/...] Engine event type=InputTranscript payloadChars=9 token=f8d0ad4b-fac0-4238-b54c-113cdff0c8d6
+2026-12-15 11:58:44.904 I/SubtitlePipeline [OkHttp https://generativelanguage.googleapis.com/...] Pairer result event=InputTranscript effects=
+2026-12-15 11:58:45.078 I/GeminiEvent [OkHttp https://generativelanguage.googleapis.com/...] Engine event type=ResumptionHandle payloadChars=0 token=f8d0ad4b-fac0-4238-b54c-113cdff0c8d6
+2026-12-15 11:58:45.080 I/SubtitlePipeline [OkHttp https://generativelanguage.googleapis.com/...] Pairer result event=ResumptionHandle effects=
+2026-12-15 11:58:45.353 I/GeminiEvent [OkHttp https://generativelanguage.googleapis.com/...] Engine event type=OutputTranscript payloadChars=7 token=f8d0ad4b-fac0-4238-b54c-113cdff0c8d6
+2026-12-15 11:58:45.355 I/SubtitlePipeline [OkHttp https://generativelanguage.googleapis.com/...] Pairer result event=OutputTranscript effects=Render
+2026-12-15 11:58:45.356 I/SubtitlePipeline [OkHttp https://generativelanguage.googleapis.com/...] Render snapshot active=true liveSegments=1 committedSegments=1
+2026-12-15 11:58:45.729 I/GeminiEvent [OkHttp https://generativelanguage.googleapis.com/...] Engine event type=InputTranscript payloadChars=7 token=f8d0ad4b-fac0-4238-b54c-113cdff0c8d6
+2026-12-15 11:58:45.731 I/SubtitlePipeline [OkHttp https://generativelanguage.googleapis.com/...] Pairer result event=InputTranscript effects=
+2026-12-15 11:58:45.772 I/GeminiEvent [OkHttp https://generativelanguage.googleapis.com/...] Engine event type=ResumptionHandle payloadChars=0 token=f8d0ad4b-fac0-4238-b54c-113cdff0c8d6
+2026-12-15 11:58:45.773 I/SubtitlePipeline [OkHttp https://generativelanguage.googleapis.com/...] Pairer result event=ResumptionHandle effects=
+2026-12-15 11:58:46.106 I/GeminiEvent [OkHttp https://generativelanguage.googleapis.com/...] Engine event type=OutputTranscript payloadChars=7 token=f8d0ad4b-fac0-4238-b54c-113cdff0c8d6
+2026-12-15 11:58:46.112 I/SubtitlePipeline [OkHttp https://generativelanguage.googleapis.com/...] Pairer result event=OutputTranscript effects=Render
+2026-12-15 11:58:46.116 I/SubtitlePipeline [OkHttp https://generativelanguage.googleapis.com/...] Render snapshot active=true liveSegments=1 committedSegments=1
+2026-12-15 11:58:46.264 I/PlaybackPCM [livetrans-playback-capture] Playback capture readCount=100 bytes=3200 rms=7248 peak=30653 accepting=true timestampMs=1871218
+2026-12-15 11:58:46.300 I/GeminiEvent [OkHttp https://generativelanguage.googleapis.com/...] Engine event type=ResumptionHandle payloadChars=0 token=f8d0ad4b-fac0-4238-b54c-113cdff0c8d6
+2026-12-15 11:58:46.302 I/SubtitlePipeline [OkHttp https://generativelanguage.googleapis.com/...] Pairer result event=ResumptionHandle effects=
+2026-12-15 11:58:46.807 I/GeminiEvent [OkHttp https://generativelanguage.googleapis.com/...] Engine event type=InputTranscript payloadChars=27 token=f8d0ad4b-fac0-4238-b54c-113cdff0c8d6
+2026-12-15 11:58:46.808 I/SubtitlePipeline [OkHttp https://generativelanguage.googleapis.com/...] Pairer result event=InputTranscript effects=
+2026-12-15 11:58:46.899 I/MediaSession [main] Active controller count=0; controllers=none
+2026-12-15 11:58:47.323 I/GeminiEvent [OkHttp https://generativelanguage.googleapis.com/...] Engine event type=OutputTranscript payloadChars=6 token=f8d0ad4b-fac0-4238-b54c-113cdff0c8d6
+2026-12-15 11:58:47.325 I/SubtitlePipeline [OkHttp https://generativelanguage.googleapis.com/...] Pairer result event=OutputTranscript effects=Render
+2026-12-15 11:58:47.327 I/SubtitlePipeline [OkHttp https://generativelanguage.googleapis.com/...] Render snapshot active=true liveSegments=1 committedSegments=1
+2026-12-15 11:58:47.563 I/GeminiEvent [OkHttp https://generativelanguage.googleapis.com/...] Engine event type=ResumptionHandle payloadChars=0 token=f8d0ad4b-fac0-4238-b54c-113cdff0c8d6
+2026-12-15 11:58:47.564 I/SubtitlePipeline [OkHttp https://generativelanguage.googleapis.com/...] Pairer result event=ResumptionHandle effects=
+2026-12-15 11:58:47.771 I/GeminiEvent [OkHttp https://generativelanguage.googleapis.com/...] Engine event type=InputTranscript payloadChars=24 token=f8d0ad4b-fac0-4238-b54c-113cdff0c8d6
+2026-12-15 11:58:47.772 I/SubtitlePipeline [OkHttp https://generativelanguage.googleapis.com/...] Pairer result event=InputTranscript effects=
+2026-12-15 11:58:48.087 I/GeminiEvent [OkHttp https://generativelanguage.googleapis.com/...] Engine event type=OutputTranscript payloadChars=6 token=f8d0ad4b-fac0-4238-b54c-113cdff0c8d6
+2026-12-15 11:58:48.089 I/SubtitlePipeline [OkHttp https://generativelanguage.googleapis.com/...] Pairer result event=OutputTranscript effects=Render
+2026-12-15 11:58:48.089 I/SubtitlePipeline [OkHttp https://generativelanguage.googleapis.com/...] Render snapshot active=true liveSegments=1 committedSegments=1
+2026-12-15 11:58:48.214 I/HookPCM [LiveTrans-HookPcmClient] TikTok PCM progress frames=500 acceptedFrames=0 lastFrameBytes=640 lastTimestamp=1873249 lastAccepted=false
+2026-12-15 11:58:48.284 I/GeminiEvent [OkHttp https://generativelanguage.googleapis.com/...] Engine event type=ResumptionHandle payloadChars=0 token=f8d0ad4b-fac0-4238-b54c-113cdff0c8d6
+2026-12-15 11:58:48.285 I/SubtitlePipeline [OkHttp https://generativelanguage.googleapis.com/...] Pairer result event=ResumptionHandle effects=
+2026-12-15 11:58:48.793 I/GeminiEvent [OkHttp https://generativelanguage.googleapis.com/...] Engine event type=InputTranscript payloadChars=13 token=f8d0ad4b-fac0-4238-b54c-113cdff0c8d6
+2026-12-15 11:58:48.803 I/SubtitlePipeline [OkHttp https://generativelanguage.googleapis.com/...] Pairer result event=InputTranscript effects=
+2026-12-15 11:58:49.105 I/GeminiEvent [OkHttp https://generativelanguage.googleapis.com/...] Engine event type=OutputTranscript payloadChars=5 token=f8d0ad4b-fac0-4238-b54c-113cdff0c8d6
+2026-12-15 11:58:49.109 I/SubtitlePipeline [OkHttp https://generativelanguage.googleapis.com/...] Pairer result event=OutputTranscript effects=Render
+2026-12-15 11:58:49.111 I/SubtitlePipeline [OkHttp https://generativelanguage.googleapis.com/...] Render snapshot active=true liveSegments=1 committedSegments=1
+2026-12-15 11:58:49.338 I/GeminiEvent [OkHttp https://generativelanguage.googleapis.com/...] Engine event type=ResumptionHandle payloadChars=0 token=f8d0ad4b-fac0-4238-b54c-113cdff0c8d6
+2026-12-15 11:58:49.339 I/SubtitlePipeline [OkHttp https://generativelanguage.googleapis.com/...] Pairer result event=ResumptionHandle effects=
+2026-12-15 11:58:49.822 I/GeminiEvent [OkHttp https://generativelanguage.googleapis.com/...] Engine event type=InputTranscript payloadChars=26 token=f8d0ad4b-fac0-4238-b54c-113cdff0c8d6
+2026-12-15 11:58:49.823 I/SubtitlePipeline [OkHttp https://generativelanguage.googleapis.com/...] Pairer result event=InputTranscript effects=
+2026-12-15 11:58:50.074 I/GeminiEvent [OkHttp https://generativelanguage.googleapis.com/...] Engine event type=OutputTranscript payloadChars=4 token=f8d0ad4b-fac0-4238-b54c-113cdff0c8d6
+2026-12-15 11:58:50.076 I/SubtitlePipeline [OkHttp https://generativelanguage.googleapis.com/...] Pairer result event=OutputTranscript effects=Render,Render,Render
+2026-12-15 11:58:50.077 I/SubtitlePipeline [OkHttp https://generativelanguage.googleapis.com/...] Render snapshot active=true liveSegments=1 committedSegments=1
+2026-12-15 11:58:50.078 I/SubtitlePipeline [OkHttp https://generativelanguage.googleapis.com/...] Render snapshot active=true liveSegments=0 committedSegments=2
+2026-12-15 11:58:50.079 I/SubtitlePipeline [OkHttp https://generativelanguage.googleapis.com/...] Render snapshot active=true liveSegments=1 committedSegments=2
+2026-12-15 11:58:50.500 I/GeminiEvent [OkHttp https://generativelanguage.googleapis.com/...] Engine event type=ResumptionHandle payloadChars=0 token=f8d0ad4b-fac0-4238-b54c-113cdff0c8d6
+2026-12-15 11:58:50.501 I/SubtitlePipeline [OkHttp https://generativelanguage.googleapis.com/...] Pairer result event=ResumptionHandle effects=
+2026-12-15 11:58:50.800 I/GeminiEvent [OkHttp https://generativelanguage.googleapis.com/...] Engine event type=InputTranscript payloadChars=7 token=f8d0ad4b-fac0-4238-b54c-113cdff0c8d6
+2026-12-15 11:58:50.801 I/SubtitlePipeline [OkHttp https://generativelanguage.googleapis.com/...] Pairer result event=InputTranscript effects=
+2026-12-15 11:58:51.127 I/GeminiEvent [OkHttp https://generativelanguage.googleapis.com/...] Engine event type=OutputTranscript payloadChars=7 token=f8d0ad4b-fac0-4238-b54c-113cdff0c8d6
+2026-12-15 11:58:51.144 I/SubtitlePipeline [OkHttp https://generativelanguage.googleapis.com/...] Pairer result event=OutputTranscript effects=Render
+2026-12-15 11:58:51.146 I/SubtitlePipeline [OkHttp https://generativelanguage.googleapis.com/...] Render snapshot active=true liveSegments=1 committedSegments=2
+2026-12-15 11:58:51.504 I/AudioHealth [main] Heartbeat runtime=true sessionActive=true media=hook:com.zhiliaoapp.musically:room-288 hookMediaActive=true playbackTimestamp=1876418 hookTimestamp=1862702 hookFrameAgeMs=118 selectedSource=ANDROID_PLAYBACK
+2026-12-15 11:58:51.589 I/GeminiEvent [OkHttp https://generativelanguage.googleapis.com/...] Engine event type=ResumptionHandle payloadChars=0 token=f8d0ad4b-fac0-4238-b54c-113cdff0c8d6
+2026-12-15 11:58:51.590 I/SubtitlePipeline [OkHttp https://generativelanguage.googleapis.com/...] Pairer result event=ResumptionHandle effects=
+2026-12-15 11:58:51.852 I/GeminiEvent [OkHttp https://generativelanguage.googleapis.com/...] Engine event type=InputTranscript payloadChars=18 token=f8d0ad4b-fac0-4238-b54c-113cdff0c8d6
+2026-12-15 11:58:51.853 I/SubtitlePipeline [OkHttp https://generativelanguage.googleapis.com/...] Pairer result event=InputTranscript effects=
+2026-12-15 11:58:52.076 I/GeminiEvent [OkHttp https://generativelanguage.googleapis.com/...] Engine event type=OutputTranscript payloadChars=5 token=f8d0ad4b-fac0-4238-b54c-113cdff0c8d6
+2026-12-15 11:58:52.078 I/SubtitlePipeline [OkHttp https://generativelanguage.googleapis.com/...] Pairer result event=OutputTranscript effects=Render,Render,Render
+2026-12-15 11:58:52.082 I/SubtitlePipeline [OkHttp https://generativelanguage.googleapis.com/...] Render snapshot active=true liveSegments=1 committedSegments=2
+2026-12-15 11:58:52.085 I/SubtitlePipeline [OkHttp https://generativelanguage.googleapis.com/...] Render snapshot active=true liveSegments=0 committedSegments=3
+2026-12-15 11:58:52.087 I/SubtitlePipeline [OkHttp https://generativelanguage.googleapis.com/...] Render snapshot active=true liveSegments=1 committedSegments=3
+2026-12-15 11:58:52.438 I/GeminiEvent [OkHttp https://generativelanguage.googleapis.com/...] Engine event type=ResumptionHandle payloadChars=0 token=f8d0ad4b-fac0-4238-b54c-113cdff0c8d6
+2026-12-15 11:58:52.442 I/SubtitlePipeline [OkHttp https://generativelanguage.googleapis.com/...] Pairer result event=ResumptionHandle effects=
+2026-12-15 11:58:52.857 I/GeminiEvent [OkHttp https://generativelanguage.googleapis.com/...] Engine event type=InputTranscript payloadChars=5 token=f8d0ad4b-fac0-4238-b54c-113cdff0c8d6
+2026-12-15 11:58:52.860 I/SubtitlePipeline [OkHttp https://generativelanguage.googleapis.com/...] Pairer result event=InputTranscript effects=
+2026-12-15 11:58:53.078 I/GeminiEvent [OkHttp https://generativelanguage.googleapis.com/...] Engine event type=OutputTranscript payloadChars=8 token=f8d0ad4b-fac0-4238-b54c-113cdff0c8d6
+2026-12-15 11:58:53.084 I/SubtitlePipeline [OkHttp https://generativelanguage.googleapis.com/...] Pairer result event=OutputTranscript effects=Render
+2026-12-15 11:58:53.085 I/SubtitlePipeline [OkHttp https://generativelanguage.googleapis.com/...] Render snapshot active=true liveSegments=1 committedSegments=3
+2026-12-15 11:58:53.464 I/GeminiEvent [OkHttp https://generativelanguage.googleapis.com/...] Engine event type=ResumptionHandle payloadChars=0 token=f8d0ad4b-fac0-4238-b54c-113cdff0c8d6
+2026-12-15 11:58:53.467 I/SubtitlePipeline [OkHttp https://generativelanguage.googleapis.com/...] Pairer result event=ResumptionHandle effects=
+2026-12-15 11:58:53.749 I/GeminiEvent [OkHttp https://generativelanguage.googleapis.com/...] Engine event type=InputTranscript payloadChars=9 token=f8d0ad4b-fac0-4238-b54c-113cdff0c8d6
+2026-12-15 11:58:53.750 I/SubtitlePipeline [OkHttp https://generativelanguage.googleapis.com/...] Pairer result event=InputTranscript effects=
+2026-12-15 11:58:54.087 I/GeminiEvent [OkHttp https://generativelanguage.googleapis.com/...] Engine event type=OutputTranscript payloadChars=5 token=f8d0ad4b-fac0-4238-b54c-113cdff0c8d6
+2026-12-15 11:58:54.090 I/SubtitlePipeline [OkHttp https://generativelanguage.googleapis.com/...] Pairer result event=OutputTranscript effects=Render,Render,Render
+2026-12-15 11:58:54.092 I/SubtitlePipeline [OkHttp https://generativelanguage.googleapis.com/...] Render snapshot active=true liveSegments=1 committedSegments=3
+2026-12-15 11:58:54.094 I/SubtitlePipeline [OkHttp https://generativelanguage.googleapis.com/...] Render snapshot active=true liveSegments=0 committedSegments=4
+2026-12-15 11:58:54.097 I/SubtitlePipeline [OkHttp https://generativelanguage.googleapis.com/...] Render snapshot active=true liveSegments=1 committedSegments=4
+2026-12-15 11:58:54.312 I/GeminiEvent [OkHttp https://generativelanguage.googleapis.com/...] Engine event type=ResumptionHandle payloadChars=0 token=f8d0ad4b-fac0-4238-b54c-113cdff0c8d6
+2026-12-15 11:58:54.314 I/SubtitlePipeline [OkHttp https://generativelanguage.googleapis.com/...] Pairer result event=ResumptionHandle effects=
+2026-12-15 11:58:54.834 I/GeminiEvent [OkHttp https://generativelanguage.googleapis.com/...] Engine event type=InputTranscript payloadChars=22 token=f8d0ad4b-fac0-4238-b54c-113cdff0c8d6
+2026-12-15 11:58:54.835 I/SubtitlePipeline [OkHttp https://generativelanguage.googleapis.com/...] Pairer result event=InputTranscript effects=
+2026-12-15 11:58:55.091 I/GeminiEvent [OkHttp https://generativelanguage.googleapis.com/...] Engine event type=OutputTranscript payloadChars=5 token=f8d0ad4b-fac0-4238-b54c-113cdff0c8d6
+2026-12-15 11:58:55.108 I/SubtitlePipeline [OkHttp https://generativelanguage.googleapis.com/...] Pairer result event=OutputTranscript effects=Render,Render,Render
+2026-12-15 11:58:55.109 I/SubtitlePipeline [OkHttp https://generativelanguage.googleapis.com/...] Render snapshot active=true liveSegments=1 committedSegments=4
+2026-12-15 11:58:55.110 I/SubtitlePipeline [OkHttp https://generativelanguage.googleapis.com/...] Render snapshot active=true liveSegments=0 committedSegments=5
+2026-12-15 11:58:55.112 I/SubtitlePipeline [OkHttp https://generativelanguage.googleapis.com/...] Render snapshot active=true liveSegments=1 committedSegments=5
+2026-12-15 11:58:55.499 I/GeminiEvent [OkHttp https://generativelanguage.googleapis.com/...] Engine event type=ResumptionHandle payloadChars=0 token=f8d0ad4b-fac0-4238-b54c-113cdff0c8d6
+2026-12-15 11:58:55.501 I/SubtitlePipeline [OkHttp https://generativelanguage.googleapis.com/...] Pairer result event=ResumptionHandle effects=
+2026-12-15 11:58:55.797 I/GeminiEvent [OkHttp https://generativelanguage.googleapis.com/...] Engine event type=InputTranscript payloadChars=5 token=f8d0ad4b-fac0-4238-b54c-113cdff0c8d6
+2026-12-15 11:58:55.798 I/SubtitlePipeline [OkHttp https://generativelanguage.googleapis.com/...] Pairer result event=InputTranscript effects=
+2026-12-15 11:58:56.050 I/GeminiEvent [OkHttp https://generativelanguage.googleapis.com/...] Engine event type=OutputTranscript payloadChars=1 token=f8d0ad4b-fac0-4238-b54c-113cdff0c8d6
+2026-12-15 11:58:56.051 I/SubtitlePipeline [OkHttp https://generativelanguage.googleapis.com/...] Pairer result event=OutputTranscript effects=Render,Render,Render
+2026-12-15 11:58:56.052 I/SubtitlePipeline [OkHttp https://generativelanguage.googleapis.com/...] Render snapshot active=true liveSegments=1 committedSegments=5
+2026-12-15 11:58:56.054 I/SubtitlePipeline [OkHttp https://generativelanguage.googleapis.com/...] Render snapshot active=true liveSegments=0 committedSegments=6
+2026-12-15 11:58:56.055 I/SubtitlePipeline [OkHttp https://generativelanguage.googleapis.com/...] Render snapshot active=true liveSegments=1 committedSegments=6
+2026-12-15 11:58:56.247 I/PlaybackPCM [livetrans-playback-capture] Playback capture readCount=200 bytes=3200 rms=9806 peak=28799 accepting=true timestampMs=1881218
+2026-12-15 11:58:56.748 I/GeminiEvent [OkHttp https://generativelanguage.googleapis.com/...] Engine event type=ResumptionHandle payloadChars=0 token=f8d0ad4b-fac0-4238-b54c-113cdff0c8d6
+2026-12-15 11:58:56.749 I/SubtitlePipeline [OkHttp https://generativelanguage.googleapis.com/...] Pairer result event=ResumptionHandle effects=
+2026-12-15 11:58:56.822 I/GeminiEvent [OkHttp https://generativelanguage.googleapis.com/...] Engine event type=InputTranscript payloadChars=12 token=f8d0ad4b-fac0-4238-b54c-113cdff0c8d6
+2026-12-15 11:58:56.824 I/SubtitlePipeline [OkHttp https://generativelanguage.googleapis.com/...] Pairer result event=InputTranscript effects=
+2026-12-15 11:58:57.091 I/GeminiEvent [OkHttp https://generativelanguage.googleapis.com/...] Engine event type=OutputTranscript payloadChars=2 token=f8d0ad4b-fac0-4238-b54c-113cdff0c8d6
+2026-12-15 11:58:57.092 I/SubtitlePipeline [OkHttp https://generativelanguage.googleapis.com/...] Pairer result event=OutputTranscript effects=Render
+2026-12-15 11:58:57.093 I/SubtitlePipeline [OkHttp https://generativelanguage.googleapis.com/...] Render snapshot active=true liveSegments=1 committedSegments=6
+2026-12-15 11:58:57.431 I/MediaSession [main] Active controller count=0; controllers=none
+2026-12-15 11:58:57.765 I/GeminiEvent [OkHttp https://generativelanguage.googleapis.com/...] Engine event type=ResumptionHandle payloadChars=0 token=f8d0ad4b-fac0-4238-b54c-113cdff0c8d6
+2026-12-15 11:58:57.767 I/SubtitlePipeline [OkHttp https://generativelanguage.googleapis.com/...] Pairer result event=ResumptionHandle effects=
+2026-12-15 11:58:57.778 I/GeminiEvent [OkHttp https://generativelanguage.googleapis.com/...] Engine event type=InputTranscript payloadChars=7 token=f8d0ad4b-fac0-4238-b54c-113cdff0c8d6
+2026-12-15 11:58:57.779 I/SubtitlePipeline [OkHttp https://generativelanguage.googleapis.com/...] Pairer result event=InputTranscript effects=
+2026-12-15 11:58:58.094 I/GeminiEvent [OkHttp https://generativelanguage.googleapis.com/...] Engine event type=OutputTranscript payloadChars=6 token=f8d0ad4b-fac0-4238-b54c-113cdff0c8d6
+2026-12-15 11:58:58.096 I/SubtitlePipeline [OkHttp https://generativelanguage.googleapis.com/...] Pairer result event=OutputTranscript effects=Render
+2026-12-15 11:58:58.097 I/SubtitlePipeline [OkHttp https://generativelanguage.googleapis.com/...] Render snapshot active=true liveSegments=1 committedSegments=6
+2026-12-15 11:58:58.236 I/HookPCM [LiveTrans-HookPcmClient] TikTok PCM progress frames=1000 acceptedFrames=0 lastFrameBytes=640 lastTimestamp=1883272 lastAccepted=false
+2026-12-15 11:58:58.273 I/GeminiEvent [OkHttp https://generativelanguage.googleapis.com/...] Engine event type=ResumptionHandle payloadChars=0 token=f8d0ad4b-fac0-4238-b54c-113cdff0c8d6
+2026-12-15 11:58:58.276 I/SubtitlePipeline [OkHttp https://generativelanguage.googleapis.com/...] Pairer result event=ResumptionHandle effects=
+2026-12-15 11:58:59.694 I/GeminiEvent [OkHttp https://generativelanguage.googleapis.com/...] Engine event type=ResumptionHandle payloadChars=0 token=f8d0ad4b-fac0-4238-b54c-113cdff0c8d6
+2026-12-15 11:58:59.695 I/SubtitlePipeline [OkHttp https://generativelanguage.googleapis.com/...] Pairer result event=ResumptionHandle effects=
+2026-12-15 11:58:59.763 I/GeminiEvent [OkHttp https://generativelanguage.googleapis.com/...] Engine event type=InputTranscript payloadChars=5 token=f8d0ad4b-fac0-4238-b54c-113cdff0c8d6
+2026-12-15 11:58:59.764 I/SubtitlePipeline [OkHttp https://generativelanguage.googleapis.com/...] Pairer result event=InputTranscript effects=
+2026-12-15 11:59:00.795 I/GeminiEvent [OkHttp https://generativelanguage.googleapis.com/...] Engine event type=ResumptionHandle payloadChars=0 token=f8d0ad4b-fac0-4238-b54c-113cdff0c8d6
+2026-12-15 11:59:00.796 I/SubtitlePipeline [OkHttp https://generativelanguage.googleapis.com/...] Pairer result event=ResumptionHandle effects=
+2026-12-15 11:59:00.798 I/GeminiEvent [OkHttp https://generativelanguage.googleapis.com/...] Engine event type=InputTranscript payloadChars=9 token=f8d0ad4b-fac0-4238-b54c-113cdff0c8d6
+2026-12-15 11:59:00.799 I/SubtitlePipeline [OkHttp https://generativelanguage.googleapis.com/...] Pairer result event=InputTranscript effects=
+2026-12-15 11:59:01.433 I/GeminiEvent [OkHttp https://generativelanguage.googleapis.com/...] Engine event type=ResumptionHandle payloadChars=0 token=f8d0ad4b-fac0-4238-b54c-113cdff0c8d6
+2026-12-15 11:59:01.435 I/SubtitlePipeline [OkHttp https://generativelanguage.googleapis.com/...] Pairer result event=ResumptionHandle effects=
+2026-12-15 11:59:01.839 I/GeminiEvent [OkHttp https://generativelanguage.googleapis.com/...] Engine event type=InputTranscript payloadChars=21 token=f8d0ad4b-fac0-4238-b54c-113cdff0c8d6
+2026-12-15 11:59:01.840 I/SubtitlePipeline [OkHttp https://generativelanguage.googleapis.com/...] Pairer result event=InputTranscript effects=
+2026-12-15 11:59:02.116 I/GeminiEvent [OkHttp https://generativelanguage.googleapis.com/...] Engine event type=OutputTranscript payloadChars=6 token=f8d0ad4b-fac0-4238-b54c-113cdff0c8d6
+2026-12-15 11:59:02.117 I/SubtitlePipeline [OkHttp https://generativelanguage.googleapis.com/...] Pairer result event=OutputTranscript effects=Render
+2026-12-15 11:59:02.118 I/SubtitlePipeline [OkHttp https://generativelanguage.googleapis.com/...] Render snapshot active=true liveSegments=1 committedSegments=6
+2026-12-15 11:59:02.530 I/GeminiEvent [OkHttp https://generativelanguage.googleapis.com/...] Engine event type=ResumptionHandle payloadChars=0 token=f8d0ad4b-fac0-4238-b54c-113cdff0c8d6
+2026-12-15 11:59:02.542 I/SubtitlePipeline [OkHttp https://generativelanguage.googleapis.com/...] Pairer result event=ResumptionHandle effects=
+2026-12-15 11:59:02.749 I/GeminiEvent [OkHttp https://generativelanguage.googleapis.com/...] Engine event type=InputTranscript payloadChars=3 token=f8d0ad4b-fac0-4238-b54c-113cdff0c8d6
+2026-12-15 11:59:02.750 I/SubtitlePipeline [OkHttp https://generativelanguage.googleapis.com/...] Pairer result event=InputTranscript effects=
+2026-12-15 11:59:03.096 I/GeminiEvent [OkHttp https://generativelanguage.googleapis.com/...] Engine event type=OutputTranscript payloadChars=3 token=f8d0ad4b-fac0-4238-b54c-113cdff0c8d6
+2026-12-15 11:59:03.098 I/SubtitlePipeline [OkHttp https://generativelanguage.googleapis.com/...] Pairer result event=OutputTranscript effects=Render
+2026-12-15 11:59:03.098 I/SubtitlePipeline [OkHttp https://generativelanguage.googleapis.com/...] Render snapshot active=true liveSegments=1 committedSegments=6
+2026-12-15 11:59:03.446 I/GeminiEvent [OkHttp https://generativelanguage.googleapis.com/...] Engine event type=ResumptionHandle payloadChars=0 token=f8d0ad4b-fac0-4238-b54c-113cdff0c8d6
+2026-12-15 11:59:03.447 I/SubtitlePipeline [OkHttp https://generativelanguage.googleapis.com/...] Pairer result event=ResumptionHandle effects=
+2026-12-15 11:59:03.806 I/GeminiEvent [OkHttp https://generativelanguage.googleapis.com/...] Engine event type=InputTranscript payloadChars=14 token=f8d0ad4b-fac0-4238-b54c-113cdff0c8d6
+2026-12-15 11:59:03.826 I/SubtitlePipeline [OkHttp https://generativelanguage.googleapis.com/...] Pairer result event=InputTranscript effects=
+2026-12-15 11:59:04.184 I/GeminiEvent [OkHttp https://generativelanguage.googleapis.com/...] Engine event type=OutputTranscript payloadChars=3 token=f8d0ad4b-fac0-4238-b54c-113cdff0c8d6
+2026-12-15 11:59:04.210 I/SubtitlePipeline [OkHttp https://generativelanguage.googleapis.com/...] Pairer result event=OutputTranscript effects=Render
+2026-12-15 11:59:04.225 I/SubtitlePipeline [OkHttp https://generativelanguage.googleapis.com/...] Render snapshot active=true liveSegments=1 committedSegments=6
+2026-12-15 11:59:04.754 I/GeminiEvent [OkHttp https://generativelanguage.googleapis.com/...] Engine event type=InputTranscript payloadChars=12 token=f8d0ad4b-fac0-4238-b54c-113cdff0c8d6
+2026-12-15 11:59:04.754 I/SubtitlePipeline [OkHttp https://generativelanguage.googleapis.com/...] Pairer result event=InputTranscript effects=
+2026-12-15 11:59:05.063 I/GeminiEvent [OkHttp https://generativelanguage.googleapis.com/...] Engine event type=OutputTranscript payloadChars=2 token=f8d0ad4b-fac0-4238-b54c-113cdff0c8d6
+2026-12-15 11:59:05.064 I/SubtitlePipeline [OkHttp https://generativelanguage.googleapis.com/...] Pairer result event=OutputTranscript effects=Render
+2026-12-15 11:59:05.065 I/SubtitlePipeline [OkHttp https://generativelanguage.googleapis.com/...] Render snapshot active=true liveSegments=1 committedSegments=6
+2026-12-15 11:59:05.068 I/GeminiEvent [OkHttp https://generativelanguage.googleapis.com/...] Engine event type=ResumptionHandle payloadChars=0 token=f8d0ad4b-fac0-4238-b54c-113cdff0c8d6
+2026-12-15 11:59:05.069 I/SubtitlePipeline [OkHttp https://generativelanguage.googleapis.com/...] Pairer result event=ResumptionHandle effects=
+2026-12-15 11:59:05.732 I/GeminiEvent [OkHttp https://generativelanguage.googleapis.com/...] Engine event type=InputTranscript payloadChars=14 token=f8d0ad4b-fac0-4238-b54c-113cdff0c8d6
+2026-12-15 11:59:05.733 I/SubtitlePipeline [OkHttp https://generativelanguage.googleapis.com/...] Pairer result event=InputTranscript effects=
+2026-12-15 11:59:05.930 I/GeminiEvent [OkHttp https://generativelanguage.googleapis.com/...] Engine event type=ResumptionHandle payloadChars=0 token=f8d0ad4b-fac0-4238-b54c-113cdff0c8d6
+2026-12-15 11:59:05.931 I/SubtitlePipeline [OkHttp https://generativelanguage.googleapis.com/...] Pairer result event=ResumptionHandle effects=
+2026-12-15 11:59:06.079 I/GeminiEvent [OkHttp https://generativelanguage.googleapis.com/...] Engine event type=OutputTranscript payloadChars=5 token=f8d0ad4b-fac0-4238-b54c-113cdff0c8d6
+2026-12-15 11:59:06.081 I/SubtitlePipeline [OkHttp https://generativelanguage.googleapis.com/...] Pairer result event=OutputTranscript effects=Render
+2026-12-15 11:59:06.083 I/SubtitlePipeline [OkHttp https://generativelanguage.googleapis.com/...] Render snapshot active=true liveSegments=1 committedSegments=6
+2026-12-15 11:59:06.263 I/PlaybackPCM [livetrans-playback-capture] Playback capture readCount=300 bytes=3200 rms=1780 peak=19663 accepting=true timestampMs=1891218
+2026-12-15 11:59:06.517 I/AudioHealth [main] Heartbeat runtime=true sessionActive=true media=hook:com.zhiliaoapp.musically:room-288 hookMediaActive=true playbackTimestamp=1891418 hookTimestamp=1862702 hookFrameAgeMs=134 selectedSource=ANDROID_PLAYBACK
+2026-12-15 11:59:06.542 I/GeminiEvent [OkHttp https://generativelanguage.googleapis.com/...] Engine event type=ResumptionHandle payloadChars=0 token=f8d0ad4b-fac0-4238-b54c-113cdff0c8d6
+2026-12-15 11:59:06.544 I/SubtitlePipeline [OkHttp https://generativelanguage.googleapis.com/...] Pairer result event=ResumptionHandle effects=
+2026-12-15 11:59:06.853 I/GeminiEvent [OkHttp https://generativelanguage.googleapis.com/...] Engine event type=InputTranscript payloadChars=20 token=f8d0ad4b-fac0-4238-b54c-113cdff0c8d6
+2026-12-15 11:59:06.854 I/SubtitlePipeline [OkHttp https://generativelanguage.googleapis.com/...] Pairer result event=InputTranscript effects=
+2026-12-15 11:59:07.318 I/GeminiEvent [OkHttp https://generativelanguage.googleapis.com/...] Engine event type=OutputTranscript payloadChars=7 token=f8d0ad4b-fac0-4238-b54c-113cdff0c8d6
+2026-12-15 11:59:07.320 I/SubtitlePipeline [OkHttp https://generativelanguage.googleapis.com/...] Pairer result event=OutputTranscript effects=Render
+2026-12-15 11:59:07.321 I/SubtitlePipeline [OkHttp https://generativelanguage.googleapis.com/...] Render snapshot active=true liveSegments=1 committedSegments=6
+2026-12-15 11:59:07.451 I/GeminiEvent [OkHttp https://generativelanguage.googleapis.com/...] Engine event type=ResumptionHandle payloadChars=0 token=f8d0ad4b-fac0-4238-b54c-113cdff0c8d6
+2026-12-15 11:59:07.452 I/SubtitlePipeline [OkHttp https://generativelanguage.googleapis.com/...] Pairer result event=ResumptionHandle effects=
+2026-12-15 11:59:07.862 I/GeminiEvent [OkHttp https://generativelanguage.googleapis.com/...] Engine event type=InputTranscript payloadChars=9 token=f8d0ad4b-fac0-4238-b54c-113cdff0c8d6
+2026-12-15 11:59:07.864 I/SubtitlePipeline [OkHttp https://generativelanguage.googleapis.com/...] Pairer result event=InputTranscript effects=
+2026-12-15 11:59:07.949 I/MediaSession [main] Active controller count=0; controllers=none
+2026-12-15 11:59:08.101 I/GeminiEvent [OkHttp https://generativelanguage.googleapis.com/...] Engine event type=OutputTranscript payloadChars=1 token=f8d0ad4b-fac0-4238-b54c-113cdff0c8d6
+2026-12-15 11:59:08.102 I/SubtitlePipeline [OkHttp https://generativelanguage.googleapis.com/...] Pairer result event=OutputTranscript effects=Render
+2026-12-15 11:59:08.102 I/SubtitlePipeline [OkHttp https://generativelanguage.googleapis.com/...] Render snapshot active=true liveSegments=1 committedSegments=6
+2026-12-15 11:59:08.380 I/HookPCM [LiveTrans-HookPcmClient] TikTok PCM progress frames=1500 acceptedFrames=0 lastFrameBytes=640 lastTimestamp=1893416 lastAccepted=false
+2026-12-15 11:59:08.722 I/GeminiEvent [OkHttp https://generativelanguage.googleapis.com/...] Engine event type=ResumptionHandle payloadChars=0 token=f8d0ad4b-fac0-4238-b54c-113cdff0c8d6
+2026-12-15 11:59:08.738 I/SubtitlePipeline [OkHttp https://generativelanguage.googleapis.com/...] Pairer result event=ResumptionHandle effects=
+2026-12-15 11:59:08.751 I/GeminiEvent [OkHttp https://generativelanguage.googleapis.com/...] Engine event type=InputTranscript payloadChars=16 token=f8d0ad4b-fac0-4238-b54c-113cdff0c8d6
+2026-12-15 11:59:08.752 I/SubtitlePipeline [OkHttp https://generativelanguage.googleapis.com/...] Pairer result event=InputTranscript effects=
+2026-12-15 11:59:09.070 I/GeminiEvent [OkHttp https://generativelanguage.googleapis.com/...] Engine event type=OutputTranscript payloadChars=3 token=f8d0ad4b-fac0-4238-b54c-113cdff0c8d6
+2026-12-15 11:59:09.071 I/SubtitlePipeline [OkHttp https://generativelanguage.googleapis.com/...] Pairer result event=OutputTranscript effects=Render
+2026-12-15 11:59:09.072 I/SubtitlePipeline [OkHttp https://generativelanguage.googleapis.com/...] Render snapshot active=true liveSegments=1 committedSegments=6
+2026-12-15 11:59:09.331 I/GeminiEvent [OkHttp https://generativelanguage.googleapis.com/...] Engine event type=ResumptionHandle payloadChars=0 token=f8d0ad4b-fac0-4238-b54c-113cdff0c8d6
+2026-12-15 11:59:09.332 I/SubtitlePipeline [OkHttp https://generativelanguage.googleapis.com/...] Pairer result event=ResumptionHandle effects=
+2026-12-15 11:59:09.818 I/GeminiEvent [OkHttp https://generativelanguage.googleapis.com/...] Engine event type=InputTranscript payloadChars=22 token=f8d0ad4b-fac0-4238-b54c-113cdff0c8d6
+2026-12-15 11:59:09.834 I/SubtitlePipeline [OkHttp https://generativelanguage.googleapis.com/...] Pairer result event=InputTranscript effects=
+2026-12-15 11:59:10.078 I/GeminiEvent [OkHttp https://generativelanguage.googleapis.com/...] Engine event type=OutputTranscript payloadChars=5 token=f8d0ad4b-fac0-4238-b54c-113cdff0c8d6
+2026-12-15 11:59:10.082 I/SubtitlePipeline [OkHttp https://generativelanguage.googleapis.com/...] Pairer result event=OutputTranscript effects=Render
+2026-12-15 11:59:10.083 I/SubtitlePipeline [OkHttp https://generativelanguage.googleapis.com/...] Render snapshot active=true liveSegments=1 committedSegments=6
+2026-12-15 11:59:10.728 I/GeminiEvent [OkHttp https://generativelanguage.googleapis.com/...] Engine event type=ResumptionHandle payloadChars=0 token=f8d0ad4b-fac0-4238-b54c-113cdff0c8d6
+2026-12-15 11:59:10.730 I/SubtitlePipeline [OkHttp https://generativelanguage.googleapis.com/...] Pairer result event=ResumptionHandle effects=
+2026-12-15 11:59:10.860 I/GeminiEvent [OkHttp https://generativelanguage.googleapis.com/...] Engine event type=InputTranscript payloadChars=7 token=f8d0ad4b-fac0-4238-b54c-113cdff0c8d6
+2026-12-15 11:59:10.863 I/SubtitlePipeline [OkHttp https://generativelanguage.googleapis.com/...] Pairer result event=InputTranscript effects=
+2026-12-15 11:59:11.071 I/GeminiEvent [OkHttp https://generativelanguage.googleapis.com/...] Engine event type=OutputTranscript payloadChars=6 token=f8d0ad4b-fac0-4238-b54c-113cdff0c8d6
+2026-12-15 11:59:11.072 I/SubtitlePipeline [OkHttp https://generativelanguage.googleapis.com/...] Pairer result event=OutputTranscript effects=Render
+2026-12-15 11:59:11.074 I/SubtitlePipeline [OkHttp https://generativelanguage.googleapis.com/...] Render snapshot active=true liveSegments=1 committedSegments=6
+2026-12-15 11:59:11.469 I/GeminiEvent [OkHttp https://generativelanguage.googleapis.com/...] Engine event type=ResumptionHandle payloadChars=0 token=f8d0ad4b-fac0-4238-b54c-113cdff0c8d6
+2026-12-15 11:59:11.470 I/SubtitlePipeline [OkHttp https://generativelanguage.googleapis.com/...] Pairer result event=ResumptionHandle effects=
+2026-12-15 11:59:12.815 I/GeminiEvent [OkHttp https://generativelanguage.googleapis.com/...] Engine event type=ResumptionHandle payloadChars=0 token=f8d0ad4b-fac0-4238-b54c-113cdff0c8d6
+2026-12-15 11:59:12.816 I/SubtitlePipeline [OkHttp https://generativelanguage.googleapis.com/...] Pairer result event=ResumptionHandle effects=
+2026-12-15 11:59:13.359 I/GeminiEvent [OkHttp https://generativelanguage.googleapis.com/...] Engine event type=ResumptionHandle payloadChars=0 token=f8d0ad4b-fac0-4238-b54c-113cdff0c8d6
+2026-12-15 11:59:13.360 I/SubtitlePipeline [OkHttp https://generativelanguage.googleapis.com/...] Pairer result event=ResumptionHandle effects=
+2026-12-15 11:59:15.859 I/GeminiEvent [OkHttp https://generativelanguage.googleapis.com/...] Engine event type=InputTranscript payloadChars=33 token=f8d0ad4b-fac0-4238-b54c-113cdff0c8d6
+2026-12-15 11:59:15.860 I/SubtitlePipeline [OkHttp https://generativelanguage.googleapis.com/...] Pairer result event=InputTranscript effects=
+2026-12-15 11:59:16.060 I/GeminiEvent [OkHttp https://generativelanguage.googleapis.com/...] Engine event type=OutputTranscript payloadChars=3 token=f8d0ad4b-fac0-4238-b54c-113cdff0c8d6
+2026-12-15 11:59:16.062 I/SubtitlePipeline [OkHttp https://generativelanguage.googleapis.com/...] Pairer result event=OutputTranscript effects=Render,Render,Render
+2026-12-15 11:59:16.063 I/SubtitlePipeline [OkHttp https://generativelanguage.googleapis.com/...] Render snapshot active=true liveSegments=1 committedSegments=6
+2026-12-15 11:59:16.064 I/SubtitlePipeline [OkHttp https://generativelanguage.googleapis.com/...] Render snapshot active=true liveSegments=0 committedSegments=7
+2026-12-15 11:59:16.065 I/SubtitlePipeline [OkHttp https://generativelanguage.googleapis.com/...] Render snapshot active=true liveSegments=1 committedSegments=7
+2026-12-15 11:59:16.247 I/PlaybackPCM [livetrans-playback-capture] Playback capture readCount=400 bytes=3200 rms=605 peak=3834 accepting=true timestampMs=1901218
+2026-12-15 11:59:16.640 I/GeminiEvent [OkHttp https://generativelanguage.googleapis.com/...] Engine event type=ResumptionHandle payloadChars=0 token=f8d0ad4b-fac0-4238-b54c-113cdff0c8d6
+2026-12-15 11:59:16.642 I/SubtitlePipeline [OkHttp https://generativelanguage.googleapis.com/...] Pairer result event=ResumptionHandle effects=
+2026-12-15 11:59:16.798 I/GeminiEvent [OkHttp https://generativelanguage.googleapis.com/...] Engine event type=InputTranscript payloadChars=12 token=f8d0ad4b-fac0-4238-b54c-113cdff0c8d6
+2026-12-15 11:59:16.799 I/SubtitlePipeline [OkHttp https://generativelanguage.googleapis.com/...] Pairer result event=InputTranscript effects=
+2026-12-15 11:59:17.064 I/GeminiEvent [OkHttp https://generativelanguage.googleapis.com/...] Engine event type=OutputTranscript payloadChars=7 token=f8d0ad4b-fac0-4238-b54c-113cdff0c8d6
+2026-12-15 11:59:17.065 I/SubtitlePipeline [OkHttp https://generativelanguage.googleapis.com/...] Pairer result event=OutputTranscript effects=Render
+2026-12-15 11:59:17.066 I/SubtitlePipeline [OkHttp https://generativelanguage.googleapis.com/...] Render snapshot active=true liveSegments=1 committedSegments=7
+2026-12-15 11:59:17.722 I/GeminiEvent [OkHttp https://generativelanguage.googleapis.com/...] Engine event type=ResumptionHandle payloadChars=0 token=f8d0ad4b-fac0-4238-b54c-113cdff0c8d6
+2026-12-15 11:59:17.723 I/SubtitlePipeline [OkHttp https://generativelanguage.googleapis.com/...] Pairer result event=ResumptionHandle effects=
+2026-12-15 11:59:17.758 I/GeminiEvent [OkHttp https://generativelanguage.googleapis.com/...] Engine event type=InputTranscript payloadChars=14 token=f8d0ad4b-fac0-4238-b54c-113cdff0c8d6
+2026-12-15 11:59:17.760 I/SubtitlePipeline [OkHttp https://generativelanguage.googleapis.com/...] Pairer result event=InputTranscript effects=
+2026-12-15 11:59:18.115 I/GeminiEvent [OkHttp https://generativelanguage.googleapis.com/...] Engine event type=OutputTranscript payloadChars=5 token=f8d0ad4b-fac0-4238-b54c-113cdff0c8d6
+2026-12-15 11:59:18.117 I/SubtitlePipeline [OkHttp https://generativelanguage.googleapis.com/...] Pairer result event=OutputTranscript effects=Render
+2026-12-15 11:59:18.118 I/SubtitlePipeline [OkHttp https://generativelanguage.googleapis.com/...] Render snapshot active=true liveSegments=1 committedSegments=7
+2026-12-15 11:59:18.355 I/HookPCM [LiveTrans-HookPcmClient] TikTok PCM progress frames=2000 acceptedFrames=0 lastFrameBytes=640 lastTimestamp=1903391 lastAccepted=false
+2026-12-15 11:59:18.495 I/MediaSession [main] Active controller count=0; controllers=none
+2026-12-15 11:59:18.540 I/GeminiEvent [OkHttp https://generativelanguage.googleapis.com/...] Engine event type=ResumptionHandle payloadChars=0 token=f8d0ad4b-fac0-4238-b54c-113cdff0c8d6
+2026-12-15 11:59:18.541 I/SubtitlePipeline [OkHttp https://generativelanguage.googleapis.com/...] Pairer result event=ResumptionHandle effects=
+2026-12-15 11:59:18.764 I/GeminiEvent [OkHttp https://generativelanguage.googleapis.com/...] Engine event type=InputTranscript payloadChars=14 token=f8d0ad4b-fac0-4238-b54c-113cdff0c8d6
+2026-12-15 11:59:18.765 I/SubtitlePipeline [OkHttp https://generativelanguage.googleapis.com/...] Pairer result event=InputTranscript effects=
+2026-12-15 11:59:19.054 I/GeminiEvent [OkHttp https://generativelanguage.googleapis.com/...] Engine event type=OutputTranscript payloadChars=4 token=f8d0ad4b-fac0-4238-b54c-113cdff0c8d6
+2026-12-15 11:59:19.055 I/SubtitlePipeline [OkHttp https://generativelanguage.googleapis.com/...] Pairer result event=OutputTranscript effects=Render
+2026-12-15 11:59:19.056 I/SubtitlePipeline [OkHttp https://generativelanguage.googleapis.com/...] Render snapshot active=true liveSegments=1 committedSegments=7
+2026-12-15 11:59:19.255 I/GeminiEvent [OkHttp https://generativelanguage.googleapis.com/...] Engine event type=ResumptionHandle payloadChars=0 token=f8d0ad4b-fac0-4238-b54c-113cdff0c8d6
+2026-12-15 11:59:19.256 I/SubtitlePipeline [OkHttp https://generativelanguage.googleapis.com/...] Pairer result event=ResumptionHandle effects=
+2026-12-15 11:59:19.766 I/GeminiEvent [OkHttp https://generativelanguage.googleapis.com/...] Engine event type=InputTranscript payloadChars=17 token=f8d0ad4b-fac0-4238-b54c-113cdff0c8d6
+2026-12-15 11:59:19.767 I/SubtitlePipeline [OkHttp https://generativelanguage.googleapis.com/...] Pairer result event=InputTranscript effects=
+2026-12-15 11:59:20.052 I/GeminiEvent [OkHttp https://generativelanguage.googleapis.com/...] Engine event type=OutputTranscript payloadChars=6 token=f8d0ad4b-fac0-4238-b54c-113cdff0c8d6
+2026-12-15 11:59:20.055 I/SubtitlePipeline [OkHttp https://generativelanguage.googleapis.com/...] Pairer result event=OutputTranscript effects=Render,Render,Render
+2026-12-15 11:59:20.056 I/SubtitlePipeline [OkHttp https://generativelanguage.googleapis.com/...] Render snapshot active=true liveSegments=1 committedSegments=7
+2026-12-15 11:59:20.059 I/SubtitlePipeline [OkHttp https://generativelanguage.googleapis.com/...] Render snapshot active=true liveSegments=0 committedSegments=8
+2026-12-15 11:59:20.061 I/SubtitlePipeline [OkHttp https://generativelanguage.googleapis.com/...] Render snapshot active=true liveSegments=1 committedSegments=8
+2026-12-15 11:59:20.767 I/GeminiEvent [OkHttp https://generativelanguage.googleapis.com/...] Engine event type=ResumptionHandle payloadChars=0 token=f8d0ad4b-fac0-4238-b54c-113cdff0c8d6
+2026-12-15 11:59:20.768 I/SubtitlePipeline [OkHttp https://generativelanguage.googleapis.com/...] Pairer result event=ResumptionHandle effects=
+2026-12-15 11:59:20.858 I/GeminiEvent [OkHttp https://generativelanguage.googleapis.com/...] Engine event type=InputTranscript payloadChars=16 token=f8d0ad4b-fac0-4238-b54c-113cdff0c8d6
+2026-12-15 11:59:20.873 I/SubtitlePipeline [OkHttp https://generativelanguage.googleapis.com/...] Pairer result event=InputTranscript effects=
+2026-12-15 11:59:21.072 I/GeminiEvent [OkHttp https://generativelanguage.googleapis.com/...] Engine event type=OutputTranscript payloadChars=4 token=f8d0ad4b-fac0-4238-b54c-113cdff0c8d6
+2026-12-15 11:59:21.076 I/SubtitlePipeline [OkHttp https://generativelanguage.googleapis.com/...] Pairer result event=OutputTranscript effects=Render,Render,Render
+2026-12-15 11:59:21.078 I/SubtitlePipeline [OkHttp https://generativelanguage.googleapis.com/...] Render snapshot active=true liveSegments=1 committedSegments=8
+2026-12-15 11:59:21.079 I/SubtitlePipeline [OkHttp https://generativelanguage.googleapis.com/...] Render snapshot active=true liveSegments=0 committedSegments=9
+2026-12-15 11:59:21.084 I/SubtitlePipeline [OkHttp https://generativelanguage.googleapis.com/...] Render snapshot active=true liveSegments=1 committedSegments=9
+2026-12-15 11:59:21.412 I/GeminiEvent [OkHttp https://generativelanguage.googleapis.com/...] Engine event type=ResumptionHandle payloadChars=0 token=f8d0ad4b-fac0-4238-b54c-113cdff0c8d6
+2026-12-15 11:59:21.412 I/SubtitlePipeline [OkHttp https://generativelanguage.googleapis.com/...] Pairer result event=ResumptionHandle effects=
+2026-12-15 11:59:21.522 I/AudioHealth [main] Heartbeat runtime=true sessionActive=true media=hook:com.zhiliaoapp.musically:room-288 hookMediaActive=true playbackTimestamp=1906418 hookTimestamp=1862702 hookFrameAgeMs=127 selectedSource=ANDROID_PLAYBACK
+2026-12-15 11:59:21.770 I/GeminiEvent [OkHttp https://generativelanguage.googleapis.com/...] Engine event type=InputTranscript payloadChars=10 token=f8d0ad4b-fac0-4238-b54c-113cdff0c8d6
+2026-12-15 11:59:21.772 I/SubtitlePipeline [OkHttp https://generativelanguage.googleapis.com/...] Pairer result event=InputTranscript effects=
+2026-12-15 11:59:22.054 I/GeminiEvent [OkHttp https://generativelanguage.googleapis.com/...] Engine event type=OutputTranscript payloadChars=3 token=f8d0ad4b-fac0-4238-b54c-113cdff0c8d6
+2026-12-15 11:59:22.057 I/SubtitlePipeline [OkHttp https://generativelanguage.googleapis.com/...] Pairer result event=OutputTranscript effects=Render
+2026-12-15 11:59:22.062 I/SubtitlePipeline [OkHttp https://generativelanguage.googleapis.com/...] Render snapshot active=true liveSegments=1 committedSegments=9
+2026-12-15 11:59:22.419 I/GeminiEvent [OkHttp https://generativelanguage.googleapis.com/...] Engine event type=ResumptionHandle payloadChars=0 token=f8d0ad4b-fac0-4238-b54c-113cdff0c8d6
+2026-12-15 11:59:22.420 I/SubtitlePipeline [OkHttp https://generativelanguage.googleapis.com/...] Pairer result event=ResumptionHandle effects=
+2026-12-15 11:59:22.869 I/GeminiEvent [OkHttp https://generativelanguage.googleapis.com/...] Engine event type=InputTranscript payloadChars=16 token=f8d0ad4b-fac0-4238-b54c-113cdff0c8d6
+2026-12-15 11:59:22.871 I/SubtitlePipeline [OkHttp https://generativelanguage.googleapis.com/...] Pairer result event=InputTranscript effects=
+2026-12-15 11:59:23.110 I/GeminiEvent [OkHttp https://generativelanguage.googleapis.com/...] Engine event type=OutputTranscript payloadChars=4 token=f8d0ad4b-fac0-4238-b54c-113cdff0c8d6
+2026-12-15 11:59:23.112 I/SubtitlePipeline [OkHttp https://generativelanguage.googleapis.com/...] Pairer result event=OutputTranscript effects=Render
+2026-12-15 11:59:23.114 I/SubtitlePipeline [OkHttp https://generativelanguage.googleapis.com/...] Render snapshot active=true liveSegments=1 committedSegments=9
+2026-12-15 11:59:23.390 I/GeminiEvent [OkHttp https://generativelanguage.googleapis.com/...] Engine event type=ResumptionHandle payloadChars=0 token=f8d0ad4b-fac0-4238-b54c-113cdff0c8d6
+2026-12-15 11:59:23.391 I/SubtitlePipeline [OkHttp https://generativelanguage.googleapis.com/...] Pairer result event=ResumptionHandle effects=
+2026-12-15 11:59:23.756 I/GeminiEvent [OkHttp https://generativelanguage.googleapis.com/...] Engine event type=InputTranscript payloadChars=19 token=f8d0ad4b-fac0-4238-b54c-113cdff0c8d6
+2026-12-15 11:59:23.757 I/SubtitlePipeline [OkHttp https://generativelanguage.googleapis.com/...] Pairer result event=InputTranscript effects=
+2026-12-15 11:59:24.083 I/GeminiEvent [OkHttp https://generativelanguage.googleapis.com/...] Engine event type=OutputTranscript payloadChars=6 token=f8d0ad4b-fac0-4238-b54c-113cdff0c8d6
+2026-12-15 11:59:24.088 I/SubtitlePipeline [OkHttp https://generativelanguage.googleapis.com/...] Pairer result event=OutputTranscript effects=Render
+2026-12-15 11:59:24.100 I/SubtitlePipeline [OkHttp https://generativelanguage.googleapis.com/...] Render snapshot active=true liveSegments=1 committedSegments=9
+2026-12-15 11:59:24.542 I/GeminiEvent [OkHttp https://generativelanguage.googleapis.com/...] Engine event type=ResumptionHandle payloadChars=0 token=f8d0ad4b-fac0-4238-b54c-113cdff0c8d6
+2026-12-15 11:59:24.545 I/SubtitlePipeline [OkHttp https://generativelanguage.googleapis.com/...] Pairer result event=ResumptionHandle effects=
+2026-12-15 11:59:25.122 I/GeminiEvent [OkHttp https://generativelanguage.googleapis.com/...] Engine event type=OutputTranscript payloadChars=3 token=f8d0ad4b-fac0-4238-b54c-113cdff0c8d6
+2026-12-15 11:59:25.126 I/SubtitlePipeline [OkHttp https://generativelanguage.googleapis.com/...] Pairer result event=OutputTranscript effects=Render
+2026-12-15 11:59:25.129 I/SubtitlePipeline [OkHttp https://generativelanguage.googleapis.com/...] Render snapshot active=true liveSegments=1 committedSegments=9
+2026-12-15 11:59:25.408 I/GeminiEvent [OkHttp https://generativelanguage.googleapis.com/...] Engine event type=ResumptionHandle payloadChars=0 token=f8d0ad4b-fac0-4238-b54c-113cdff0c8d6
+2026-12-15 11:59:25.409 I/SubtitlePipeline [OkHttp https://generativelanguage.googleapis.com/...] Pairer result event=ResumptionHandle effects=
+2026-12-15 11:59:25.713 I/GeminiEvent [OkHttp https://generativelanguage.googleapis.com/...] Engine event type=InputTranscript payloadChars=4 token=f8d0ad4b-fac0-4238-b54c-113cdff0c8d6
+2026-12-15 11:59:25.714 I/SubtitlePipeline [OkHttp https://generativelanguage.googleapis.com/...] Pairer result event=InputTranscript effects=
+2026-12-15 11:59:26.055 I/GeminiEvent [OkHttp https://generativelanguage.googleapis.com/...] Engine event type=OutputTranscript payloadChars=2 token=f8d0ad4b-fac0-4238-b54c-113cdff0c8d6
+2026-12-15 11:59:26.057 I/SubtitlePipeline [OkHttp https://generativelanguage.googleapis.com/...] Pairer result event=OutputTranscript effects=Render,Render,Render
+2026-12-15 11:59:26.058 I/SubtitlePipeline [OkHttp https://generativelanguage.googleapis.com/...] Render snapshot active=true liveSegments=1 committedSegments=9
+2026-12-15 11:59:26.058 I/SubtitlePipeline [OkHttp https://generativelanguage.googleapis.com/...] Render snapshot active=true liveSegments=0 committedSegments=10
+2026-12-15 11:59:26.059 I/SubtitlePipeline [OkHttp https://generativelanguage.googleapis.com/...] Render snapshot active=true liveSegments=1 committedSegments=10
+2026-12-15 11:59:26.263 I/PlaybackPCM [livetrans-playback-capture] Playback capture readCount=500 bytes=3200 rms=7551 peak=32253 accepting=true timestampMs=1911218
+2026-12-15 11:59:26.291 I/GeminiEvent [OkHttp https://generativelanguage.googleapis.com/...] Engine event type=ResumptionHandle payloadChars=0 token=f8d0ad4b-fac0-4238-b54c-113cdff0c8d6
+2026-12-15 11:59:26.293 I/SubtitlePipeline [OkHttp https://generativelanguage.googleapis.com/...] Pairer result event=ResumptionHandle effects=
+2026-12-15 11:59:26.847 I/GeminiEvent [OkHttp https://generativelanguage.googleapis.com/...] Engine event type=InputTranscript payloadChars=28 token=f8d0ad4b-fac0-4238-b54c-113cdff0c8d6
+2026-12-15 11:59:26.849 I/SubtitlePipeline [OkHttp https://generativelanguage.googleapis.com/...] Pairer result event=InputTranscript effects=
+2026-12-15 11:59:27.333 I/GeminiEvent [OkHttp https://generativelanguage.googleapis.com/...] Engine event type=OutputTranscript payloadChars=5 token=f8d0ad4b-fac0-4238-b54c-113cdff0c8d6
+2026-12-15 11:59:27.344 I/SubtitlePipeline [OkHttp https://generativelanguage.googleapis.com/...] Pairer result event=OutputTranscript effects=Render
+2026-12-15 11:59:27.345 I/SubtitlePipeline [OkHttp https://generativelanguage.googleapis.com/...] Render snapshot active=true liveSegments=1 committedSegments=10
+2026-12-15 11:59:27.632 I/GeminiEvent [OkHttp https://generativelanguage.googleapis.com/...] Engine event type=ResumptionHandle payloadChars=0 token=f8d0ad4b-fac0-4238-b54c-113cdff0c8d6
+2026-12-15 11:59:27.633 I/SubtitlePipeline [OkHttp https://generativelanguage.googleapis.com/...] Pairer result event=ResumptionHandle effects=
+2026-12-15 11:59:27.852 I/GeminiEvent [OkHttp https://generativelanguage.googleapis.com/...] Engine event type=InputTranscript payloadChars=18 token=f8d0ad4b-fac0-4238-b54c-113cdff0c8d6
+2026-12-15 11:59:27.853 I/SubtitlePipeline [OkHttp https://generativelanguage.googleapis.com/...] Pairer result event=InputTranscript effects=
+2026-12-15 11:59:28.084 I/GeminiEvent [OkHttp https://generativelanguage.googleapis.com/...] Engine event type=OutputTranscript payloadChars=7 token=f8d0ad4b-fac0-4238-b54c-113cdff0c8d6
+2026-12-15 11:59:28.089 I/SubtitlePipeline [OkHttp https://generativelanguage.googleapis.com/...] Pairer result event=OutputTranscript effects=Render
+2026-12-15 11:59:28.090 I/SubtitlePipeline [OkHttp https://generativelanguage.googleapis.com/...] Render snapshot active=true liveSegments=1 committedSegments=10
+2026-12-15 11:59:28.508 I/HookPCM [LiveTrans-HookPcmClient] TikTok PCM progress frames=2500 acceptedFrames=0 lastFrameBytes=640 lastTimestamp=1913543 lastAccepted=false
+2026-12-15 11:59:28.580 I/GeminiEvent [OkHttp https://generativelanguage.googleapis.com/...] Engine event type=ResumptionHandle payloadChars=0 token=f8d0ad4b-fac0-4238-b54c-113cdff0c8d6
+2026-12-15 11:59:28.581 I/SubtitlePipeline [OkHttp https://generativelanguage.googleapis.com/...] Pairer result event=ResumptionHandle effects=
+2026-12-15 11:59:28.866 I/GeminiEvent [OkHttp https://generativelanguage.googleapis.com/...] Engine event type=InputTranscript payloadChars=13 token=f8d0ad4b-fac0-4238-b54c-113cdff0c8d6
+2026-12-15 11:59:28.869 I/SubtitlePipeline [OkHttp https://generativelanguage.googleapis.com/...] Pairer result event=InputTranscript effects=
+2026-12-15 11:59:29.051 I/MediaSession [main] Active controller count=0; controllers=none
+2026-12-15 11:59:29.080 I/GeminiEvent [OkHttp https://generativelanguage.googleapis.com/...] Engine event type=OutputTranscript payloadChars=7 token=f8d0ad4b-fac0-4238-b54c-113cdff0c8d6
+2026-12-15 11:59:29.081 I/SubtitlePipeline [OkHttp https://generativelanguage.googleapis.com/...] Pairer result event=OutputTranscript effects=Render
+2026-12-15 11:59:29.082 I/SubtitlePipeline [OkHttp https://generativelanguage.googleapis.com/...] Render snapshot active=true liveSegments=1 committedSegments=10
+2026-12-15 11:59:29.484 I/GeminiEvent [OkHttp https://generativelanguage.googleapis.com/...] Engine event type=ResumptionHandle payloadChars=0 token=f8d0ad4b-fac0-4238-b54c-113cdff0c8d6
+2026-12-15 11:59:29.485 I/SubtitlePipeline [OkHttp https://generativelanguage.googleapis.com/...] Pairer result event=ResumptionHandle effects=
+2026-12-15 11:59:30.387 I/GeminiEvent [OkHttp https://generativelanguage.googleapis.com/...] Engine event type=ResumptionHandle payloadChars=0 token=f8d0ad4b-fac0-4238-b54c-113cdff0c8d6
+2026-12-15 11:59:30.388 I/SubtitlePipeline [OkHttp https://generativelanguage.googleapis.com/...] Pairer result event=ResumptionHandle effects=
+2026-12-15 11:59:31.262 I/GeminiEvent [OkHttp https://generativelanguage.googleapis.com/...] Engine event type=ResumptionHandle payloadChars=0 token=f8d0ad4b-fac0-4238-b54c-113cdff0c8d6
+2026-12-15 11:59:31.262 I/SubtitlePipeline [OkHttp https://generativelanguage.googleapis.com/...] Pairer result event=ResumptionHandle effects=
+2026-12-15 11:59:32.902 I/GeminiEvent [OkHttp https://generativelanguage.googleapis.com/...] Engine event type=InputTranscript payloadChars=6 token=f8d0ad4b-fac0-4238-b54c-113cdff0c8d6
+2026-12-15 11:59:32.904 I/SubtitlePipeline [OkHttp https://generativelanguage.googleapis.com/...] Pairer result event=InputTranscript effects=
+2026-12-15 11:59:33.348 I/GeminiEvent [OkHttp https://generativelanguage.googleapis.com/...] Engine event type=OutputTranscript payloadChars=3 token=f8d0ad4b-fac0-4238-b54c-113cdff0c8d6
+2026-12-15 11:59:33.356 I/SubtitlePipeline [OkHttp https://generativelanguage.googleapis.com/...] Pairer result event=OutputTranscript effects=Render,Render,Render
+2026-12-15 11:59:33.358 I/SubtitlePipeline [OkHttp https://generativelanguage.googleapis.com/...] Render snapshot active=true liveSegments=1 committedSegments=10
+2026-12-15 11:59:33.359 I/SubtitlePipeline [OkHttp https://generativelanguage.googleapis.com/...] Render snapshot active=true liveSegments=0 committedSegments=11
+2026-12-15 11:59:33.361 I/SubtitlePipeline [OkHttp https://generativelanguage.googleapis.com/...] Render snapshot active=true liveSegments=1 committedSegments=11
+2026-12-15 11:59:33.689 I/GeminiEvent [OkHttp https://generativelanguage.googleapis.com/...] Engine event type=ResumptionHandle payloadChars=0 token=f8d0ad4b-fac0-4238-b54c-113cdff0c8d6
+2026-12-15 11:59:33.702 I/SubtitlePipeline [OkHttp https://generativelanguage.googleapis.com/...] Pairer result event=ResumptionHandle effects=
+2026-12-15 11:59:34.432 I/GeminiEvent [OkHttp https://generativelanguage.googleapis.com/...] Engine event type=ResumptionHandle payloadChars=0 token=f8d0ad4b-fac0-4238-b54c-113cdff0c8d6
+2026-12-15 11:59:34.433 I/SubtitlePipeline [OkHttp https://generativelanguage.googleapis.com/...] Pairer result event=ResumptionHandle effects=
+2026-12-15 11:59:35.514 I/GeminiEvent [OkHttp https://generativelanguage.googleapis.com/...] Engine event type=ResumptionHandle payloadChars=0 token=f8d0ad4b-fac0-4238-b54c-113cdff0c8d6
+2026-12-15 11:59:35.516 I/SubtitlePipeline [OkHttp https://generativelanguage.googleapis.com/...] Pairer result event=ResumptionHandle effects=
+2026-12-15 11:59:36.247 I/PlaybackPCM [livetrans-playback-capture] Playback capture readCount=600 bytes=3200 rms=154 peak=385 accepting=true timestampMs=1921218
+2026-12-15 11:59:36.524 I/AudioHealth [main] Heartbeat runtime=true sessionActive=true media=hook:com.zhiliaoapp.musically:room-288 hookMediaActive=true playbackTimestamp=1921418 hookTimestamp=1862702 hookFrameAgeMs=132 selectedSource=ANDROID_PLAYBACK
+2026-12-15 11:59:38.560 I/HookPCM [LiveTrans-HookPcmClient] TikTok PCM progress frames=3000 acceptedFrames=0 lastFrameBytes=640 lastTimestamp=1923591 lastAccepted=false
+2026-12-15 11:59:38.812 I/GeminiEvent [OkHttp https://generativelanguage.googleapis.com/...] Engine event type=InputTranscript payloadChars=4 token=f8d0ad4b-fac0-4238-b54c-113cdff0c8d6
+2026-12-15 11:59:38.812 I/SubtitlePipeline [OkHttp https://generativelanguage.googleapis.com/...] Pairer result event=InputTranscript effects=
+2026-12-15 11:59:39.568 I/MediaSession [main] Active controller count=0; controllers=none
+2026-12-15 11:59:39.647 I/GeminiEvent [OkHttp https://generativelanguage.googleapis.com/...] Engine event type=ResumptionHandle payloadChars=0 token=f8d0ad4b-fac0-4238-b54c-113cdff0c8d6
+2026-12-15 11:59:39.648 I/SubtitlePipeline [OkHttp https://generativelanguage.googleapis.com/...] Pairer result event=ResumptionHandle effects=
+2026-12-15 11:59:39.732 I/GeminiEvent [OkHttp https://generativelanguage.googleapis.com/...] Engine event type=InputTranscript payloadChars=7 token=f8d0ad4b-fac0-4238-b54c-113cdff0c8d6
+2026-12-15 11:59:39.732 I/SubtitlePipeline [OkHttp https://generativelanguage.googleapis.com/...] Pairer result event=InputTranscript effects=
+2026-12-15 11:59:40.031 I/TikTokRoomEvent [main] Ignored lifecycle event owner=com.bytedance.android.livesdk.chatroom.ui.LivePlayFragment method=onPause active=false instance=182196391 reason=stale-hidden-instance currentInstance=84232417 room=room-288
+2026-12-15 11:59:40.051 I/TikTokRoomEvent [main] Ignored lifecycle event owner=com.bytedance.android.livesdk.chatroom.ui.LivePlayFragment method=onPause active=false instance=93695236 reason=stale-hidden-instance currentInstance=84232417 room=room-288
+2026-12-15 11:59:40.068 I/TikTokRoomEvent [main] type=LIVE_FRAGMENT_HIDDEN owner=com.bytedance.android.livesdk.chatroom.ui.LivePlayFragment method=onPause active=false decision=active-fragment-hidden roomChanged=false room=room-288 instance=84232417 activeInstance=0
+2026-12-15 11:59:40.079 I/GeminiEvent [OkHttp https://generativelanguage.googleapis.com/...] Engine event type=OutputTranscript payloadChars=3 token=f8d0ad4b-fac0-4238-b54c-113cdff0c8d6
+2026-12-15 11:59:40.080 I/SubtitlePipeline [OkHttp https://generativelanguage.googleapis.com/...] Pairer result event=OutputTranscript effects=Render,Render,Render
+2026-12-15 11:59:40.081 I/SubtitlePipeline [OkHttp https://generativelanguage.googleapis.com/...] Render snapshot active=true liveSegments=1 committedSegments=11
+2026-12-15 11:59:40.081 I/SubtitlePipeline [OkHttp https://generativelanguage.googleapis.com/...] Render snapshot active=true liveSegments=0 committedSegments=12
+2026-12-15 11:59:40.082 I/SubtitlePipeline [OkHttp https://generativelanguage.googleapis.com/...] Render snapshot active=true liveSegments=1 committedSegments=12
+2026-12-15 11:59:40.122 I/SubtitleOverlay [main] Cleared overlay after TikTok LIVE leave event room=room-288
+2026-12-15 11:59:40.124 I/PlaybackPCM [main] Playback capture forwarding gate=false running=true recordingState=3
+2026-12-15 11:59:40.126 I/HookPCM [main] Hook PCM receiver acceptingAudio=false connectedClients=1
+2026-12-15 11:59:40.132 I/SubtitlePipeline [main] Render snapshot active=false liveSegments=0 committedSegments=0
+2026-12-15 11:59:40.133 I/SubtitleOverlay [main] Cleared floating subtitle overlay after session stop media=hook:com.zhiliaoapp.musically:room-288
+2026-12-15 11:59:40.140 E/AudioCapture [LiveTrans-HookPcmClient] Hook PCM client disconnected | IOException: socket closed
+2026-12-15 11:59:40.141 I/HookPCM [LiveTrans-HookPcmClient] TikTok PCM client disconnected activeClients=0
+2026-12-15 11:59:40.150 I/TikTokRoomEvent [main] Ignored lifecycle event owner=com.bytedance.android.livesdk.LiveRoomFragment method=onPause active=false instance=123123320 reason=non-authoritative-source currentInstance=0 room=room-288
+2026-12-15 11:59:40.174 I/TikTokRoomEvent [main] Ignored lifecycle event owner=com.ss.android.ugc.aweme.live.LivePlayActivity method=activityPause active=false instance=0 reason=non-authoritative-source currentInstance=0 room=room-288
+2026-12-15 11:59:40.266 I/OverlayPermission [main] Overlay check package=io.github.livetrans.app uid=10239 sdk=33 settingsCanDrawOverlays=true appOp=not_queried result=true
+2026-12-15 11:59:40.447 I/HookPCM [LiveTrans-HookPcm] Authenticated TikTok PCM client uid=10246 activeClients=1
+2026-12-15 11:59:40.776 I/MediaSession [main] Resolved identity changed old=none new=com.zhiliaoapp.musically:Microsoft Developer
+2026-12-15 11:59:40.777 I/PlaybackPCM [main] Playback capture forwarding gate=false running=true recordingState=3
+2026-12-15 11:59:40.778 I/HookPCM [main] Hook PCM receiver acceptingAudio=false connectedClients=1
+2026-12-15 11:59:40.779 I/SubtitleOverlay [main] Cleared overlay at media epoch boundary old=hook:com.zhiliaoapp.musically:room-288 new=com.zhiliaoapp.musically:Microsoft Developer
+2026-12-15 11:59:40.781 I/SubtitlePipeline [main] Render snapshot active=true liveSegments=0 committedSegments=0
+2026-12-15 11:59:40.785 I/PlaybackPCM [main] Playback capture forwarding gate=false running=true recordingState=3
+2026-12-15 11:59:40.786 I/HookPCM [main] Hook PCM receiver acceptingAudio=true connectedClients=1
+2026-12-15 11:59:40.787 I/MediaIdentity [main] TikTok MediaSession detected with fresh Hook PCM; keeping LSPOSED_HOOK source and binding media identity key=com.zhiliaoapp.musically:Microsoft Developer token=SessionToken(sessionId=SessionId(value=a4bbcc17-351b-452d-855c-209c46cebe7d), epoch=11, mediaKey=MediaKey(value=com.zhiliaoapp.musically:Microsoft Developer))
+2026-12-15 11:59:40.873 E/AudioCapture [LiveTrans-HookPcmClient] Hook PCM client disconnected | IOException: socket closed
+2026-12-15 11:59:40.876 I/HookPCM [LiveTrans-HookPcmClient] TikTok PCM client disconnected activeClients=0
+2026-12-15 11:59:41.159 I/Service [main] Stop action received
+2026-12-15 11:59:41.160 I/Service [main] Runtime stopping
+2026-12-15 11:59:41.166 I/MediaSession [main] Monitor stopped
+2026-12-15 11:59:41.167 I/PlaybackPCM [main] Playback capture forwarding gate=false running=true recordingState=3
+2026-12-15 11:59:41.168 I/HookPCM [main] Hook PCM receiver acceptingAudio=false connectedClients=0
+2026-12-15 11:59:41.169 I/SubtitlePipeline [main] Render snapshot active=false liveSegments=0 committedSegments=0
+2026-12-15 11:59:41.170 I/SubtitleOverlay [main] Cleared floating subtitle overlay after session stop media=com.zhiliaoapp.musically:Microsoft Developer
+2026-12-15 11:59:41.171 I/PlaybackPCM [main] Playback capture forwarding gate=false running=true recordingState=3
+2026-12-15 11:59:41.172 I/HookPCM [main] Hook PCM receiver acceptingAudio=false connectedClients=0
+2026-12-15 11:59:41.172 I/PlaybackPCM [main] Playback capture forwarding gate=false running=true recordingState=3
+2026-12-15 11:59:41.173 I/HookPCM [main] Hook PCM receiver acceptingAudio=false connectedClients=0
+2026-12-15 11:59:41.174 I/HookPCM [LiveTrans-HookPcm] Authenticated TikTok PCM client uid=10246 activeClients=1
+2026-12-15 11:59:41.177 E/AudioCapture [LiveTrans-HookPcmClient] Hook PCM client disconnected | IOException: socket not created
+2026-12-15 11:59:41.177 I/HookPCM [LiveTrans-HookPcmClient] TikTok PCM client disconnected activeClients=0
+2026-12-15 11:59:41.490 I/HookPCM [main] Hook PCM socket closed name=livetrans_hook_pcm_v1 wasRunning=true
+2026-12-15 11:59:41.530 I/Service [main] Runtime stopped
