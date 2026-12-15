@@ -157,16 +157,26 @@ class SubtitleForegroundService : Service() {
             }
         }
         listener = createSessionListener()
-        runCatching { activeBridge.startCapture() }
-            .onSuccess {
-                Log.i(TAG, "Audio capture sources started; waiting for media identity")
-                DiagnosticLogger.info(this, "AudioCapture", "Capture sources started; waiting for media identity")
-            }
-            .onFailure {
-                Log.e(TAG, "Unable to start audio capture sources", it)
-                DiagnosticLogger.error(this, "AudioCapture", "Unable to start audio capture sources", it)
-                throw it
-            }
+        val captureStartResult = runCatching { activeBridge.startCapture() }
+        if (captureStartResult.isSuccess) {
+            Log.i(TAG, "Audio capture sources started; waiting for media identity")
+            DiagnosticLogger.info(this, "AudioCapture", "Capture sources started; waiting for media identity")
+        } else {
+            val error = captureStartResult.exceptionOrNull()
+                ?: IllegalStateException("Audio capture startup failed without a cause")
+            Log.e(TAG, "Unable to start audio capture sources; cleaning up service runtime", error)
+            DiagnosticLogger.error(this, "AudioCapture", "Unable to start audio capture sources; runtime cleanup requested", error)
+            // Do not leave the foreground service, MediaProjection, AudioRecord, or local socket
+            // partially alive after a source fails to bind during startup.
+            runCatching { stopRuntime() }
+                .onFailure { cleanupError ->
+                    error.addSuppressed(cleanupError)
+                    DiagnosticLogger.error(this, "AudioCapture", "Runtime cleanup after capture startup failure also failed", cleanupError)
+                }
+            stopForeground(STOP_FOREGROUND_REMOVE)
+            stopSelf()
+            return
+        }
         monitor = MediaSessionIdentityMonitor(this) { mediaKey ->
             Log.i(TAG, "Media identity changed media=${mediaKey?.value ?: "none"} hookActive=$hookMediaActive hookLastFrameAt=$lastHookAudioFrameAt playbackTimestamp=${compositeSource?.let { (it as? CompositePcmAudioSource)?.latestCaptureTimestampMs() }}")
             // A non-TikTok MediaSession proves playback has moved away from the LIVE app.
