@@ -104,6 +104,20 @@ class GeminiTranscriptPairerTest {
         assertEquals("下一句", state.liveSegments.single().translatedText)
     }
 
+    @Test fun emitsDetailedTraceForCandidateAndCommittedPair() {
+        val coordinator = SubtitleCoordinator()
+        val trace = mutableListOf<String>()
+        val pairer = GeminiTranscriptPairer(coordinator, onDiagnostic = trace::add) { 1300L }
+        val active = token()
+        pairer.activate(active)
+
+        pairer.accept(GeminiLiveEvent.InputTranscript("Hello. Next sentence", active))
+        pairer.accept(GeminiLiveEvent.OutputTranscript("你好。下一句", active))
+
+        assertTrue(trace.any { it.contains("pair=candidate") && it.contains("source=\\"Hello.\\"") && it.contains("translation=\\"你好。\\"") })
+        assertTrue(trace.any { it.contains("commit segmentId=segment-0") && it.contains("seq=0") })
+    }
+
     @Test fun translationCanContinueUpdatingWhileSourceTranscriptIsStable() {
         val coordinator = SubtitleCoordinator()
         val pairer = GeminiTranscriptPairer(coordinator) { 650L }
