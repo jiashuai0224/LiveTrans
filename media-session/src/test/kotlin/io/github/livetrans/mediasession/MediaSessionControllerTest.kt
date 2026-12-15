@@ -130,9 +130,13 @@ class MediaSessionControllerTest {
 
     @Test fun reconnectBufferSurvivesASecondFailureBeforeSetupCompletes() {
         val engines = mutableListOf<FakeEngine>()
-        val controller = MediaSessionController(LiveTranslationEngineFactory {
-            FakeEngine().also { engines += it }
-        })
+        // Keep the logical queue clock deterministic: real scheduler backoff must not
+        // accidentally make this test's buffered audio exceed the 1.5s freshness limit.
+        var nowNanos = 0L
+        val controller = MediaSessionController(
+            LiveTranslationEngineFactory { FakeEngine().also { engines += it } },
+            nanoTime = { nowNanos },
+        )
         val events = Events()
         val token = controller.start(MediaKey("unstable-room"), GeminiLiveConfig("test-key"), events)
 
