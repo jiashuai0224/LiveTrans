@@ -61,7 +61,11 @@ class PlaybackTranslationBridge(
         windowFrames.incrementAndGet()
         windowBytes.addAndGet(frame.pcm16kMono.size.toLong())
         if (captureAgeMs >= 0L) updateMax(windowMaxCaptureAgeMs, captureAgeMs)
-        if (count == 1L) Log.i(TAG, "First PCM frame reached translation bridge sequence=$count bytes=${frame.pcm16kMono.size} captureAgeMs=$captureAgeMs")
+        if (count == 1L) {
+            val firstFrameMessage = "First PCM frame reached translation bridge sequence=$count bytes=${frame.pcm16kMono.size} captureAgeMs=$captureAgeMs"
+            Log.i(TAG, firstFrameMessage)
+            runCatching { onDiagnostic(firstFrameMessage) }
+        }
         else if (count % 500L == 0L) Log.d(TAG, "PCM frames delivered to bridge=$count")
         // Forward the original captured PCM directly to Gemini without local audio analysis.
         val accepted = sessions.sendAudioFrame(frame)
