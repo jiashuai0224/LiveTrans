@@ -18,3 +18,30 @@ LiveTrans 的诊断日志用于定位音频采集、Gemini 实时连接、字幕
 5. **悬浮窗**：检查 presenter 更新、当前媒体身份及视图生命周期。
 
 切换媒体时应先使旧会话令牌失效；旧令牌事件必须被拒绝。网络重连不得删除已提交历史，也不得把未完成草稿伪装成定稿。
+
+
+## 实时字幕延迟诊断字段
+
+新版本按单调时钟记录音频到字幕的分段耗时。所有延迟字段使用毫秒；日志保留时间戳、计数、长度和状态，不记录 PCM 内容、完整原文或译文。
+
+### 音频采集层
+
+- `PlaybackPCM`: `readCount`、`bytes`、`frameDurationMs`、`readDurationMs`、`readGapMs`、`captureAgeMs`、`rms`、`peak`、`accepting`、`timestampMs`。
+- `HookPCM`: `producerToReceiveAgeMs`、`socketReadMs`、帧数、字节数、时间戳和接收是否接受。
+- `AudioBridge`: 每秒窗口的帧数、字节数、拒绝数、最大采集帧年龄、最近采集时间戳，以及控制器待发送队列块数/字节数、丢弃帧数、引擎 Ready 状态和重连状态。
+
+### Gemini 与字幕处理层
+
+- `GeminiEvent`: 事件单调时间、同类事件间隔、payload 字符数、最近音频帧年龄、会话启动到事件的耗时、首个音频帧到事件的耗时、待发送队列状态。
+- `SubtitlePipeline`: Pairer 处理耗时、产生的 effect 数量和类型、effect 应用耗时。
+- `SubtitleUI`: UI 队列等待耗时、实际设置字幕文本时的字符数、提交段数、实时段数和是否跟随底部。
+
+### 如何判断延迟位置
+
+1. `PlaybackPCM readDurationMs/readGapMs` 明显异常：优先检查 Android Playback Capture 读取节奏。
+2. `HookPCM producerToReceiveAgeMs` 持续升高：检查 Hook 到本地 socket 的传输或生产端时间戳。
+3. `AudioBridge maxCaptureAgeMs` 或待发送队列持续升高、`droppedFrames` 增加：音频在本地桥接/重连队列积压。
+4. 音频年龄和队列正常，但 `sinceFirstAudioFrameMs` 到首个 OutputTranscript 很长，或 OutputTranscript 间隔明显拉长：延迟更可能位于 Gemini 服务端处理/输出节奏。
+5. OutputTranscript 到 Pairer 很快，但 `SubtitleUI queueDelayMs` 明显升高：检查主线程或悬浮窗渲染负载。
+
+注意：`latestAudioCaptureAgeMs` 表示 Gemini 事件到达时，最近一帧采集音频的年龄，是判断“字幕相对当前音频是否落后”的近似指标，不等同于单词级端到端延迟。只有设备音频源提供可靠的同一单调时钟时间戳时，才能进一步推导更精确的音频时间线。
