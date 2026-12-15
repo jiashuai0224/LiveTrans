@@ -78,7 +78,7 @@ internal sealed interface ParsedMessage {
         val outputTranscriptFinished: Boolean?,
         val turnComplete: Boolean,
     ) : ParsedMessage
-    data object GoAway : ParsedMessage
+    data class GoAway(val timeLeft: String?) : ParsedMessage
     data class Resumption(val handle: String?) : ParsedMessage
     data class Error(val code: String, val message: String) : ParsedMessage
     data object Ignored : ParsedMessage
