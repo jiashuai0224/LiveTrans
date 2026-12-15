@@ -6,6 +6,7 @@ import android.media.AudioFormat
 import android.media.AudioPlaybackCaptureConfiguration
 import android.media.AudioRecord
 import android.media.AudioTimestamp
+import android.os.SystemClock
 import android.util.Log
 import android.media.projection.MediaProjection
 import io.github.livetrans.domain.PcmAudioFrame
@@ -93,9 +94,15 @@ class PlaybackAudioCapture(
         val timestamp = AudioTimestamp()
         var framesRead = 0L
         var readCount = 0L
+        var lastReadCompletedAtMs = 0L
         try {
             while (running.get()) {
+                val readStartedAtMs = SystemClock.elapsedRealtime()
                 val count = audioRecord.read(buffer, 0, buffer.size, AudioRecord.READ_BLOCKING)
+                val readCompletedAtMs = SystemClock.elapsedRealtime()
+                val readDurationMs = readCompletedAtMs - readStartedAtMs
+                val readGapMs = if (lastReadCompletedAtMs > 0L) readStartedAtMs - lastReadCompletedAtMs else -1L
+                lastReadCompletedAtMs = readCompletedAtMs
                 if (!running.get()) break
                 if (count < 0) throw IllegalStateException("AudioRecord read failed: $count")
                 if (count == 0) continue
@@ -115,16 +122,18 @@ class PlaybackAudioCapture(
                 }
                 val rms = if (alignedCount > 0) kotlin.math.sqrt(sumSquares.toDouble() / (alignedCount / 2)).toInt() else 0
                 val capturedAtMs = (if (
-                    audioRecord.getTimestamp(timestamp, AudioTimestamp.TIMEBASE_MONOTONIC) == AudioRecord.SUCCESS
+                    audioRecord.getTimestamp(timestamp, AudioTimestamp.TIMEBASE_BOOTTIME) == AudioRecord.SUCCESS
                 ) {
                     (timestamp.nanoTime +
                         (framesRead - timestamp.framePosition) * NANOS_PER_SECOND / SAMPLE_RATE) / NANOS_PER_MILLI
                 } else {
-                    System.nanoTime() / NANOS_PER_MILLI
+                    SystemClock.elapsedRealtime()
                 }).coerceAtLeast(0L)
                 latestTimestampMs = capturedAtMs
                 if (readCount == 1L || readCount % 100L == 0L) {
-                    val levelMessage = "Playback capture readCount=$readCount bytes=$alignedCount rms=$rms peak=$peak accepting=${accepting.get()} timestampMs=$capturedAtMs"
+                    val frameDurationMs = alignedCount * 1_000L / (SAMPLE_RATE * BYTES_PER_SAMPLE)
+                    val captureAgeMs = readCompletedAtMs - capturedAtMs
+                    val levelMessage = "Playback capture readCount=$readCount bytes=$alignedCount frameDurationMs=$frameDurationMs readDurationMs=$readDurationMs readGapMs=$readGapMs captureAgeMs=$captureAgeMs rms=$rms peak=$peak accepting=${accepting.get()} timestampMs=$capturedAtMs"
                     Log.i(TAG, levelMessage)
                     runCatching { onDiagnostic(levelMessage) }
                 }
