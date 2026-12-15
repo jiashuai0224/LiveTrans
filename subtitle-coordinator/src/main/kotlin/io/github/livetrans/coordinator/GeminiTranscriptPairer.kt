@@ -81,7 +81,9 @@ class GeminiTranscriptPairer(
             is GeminiLiveEvent.Closed,
             is GeminiLiveEvent.Failed,
             is GeminiLiveEvent.Ready,
-            is GeminiLiveEvent.ResumptionHandle -> emptyList()
+            is GeminiLiveEvent.ResumptionHandle,
+            is GeminiLiveEvent.ProtocolTrace,
+            is GeminiLiveEvent.ModelTurnTrace -> emptyList()
         }
     }
 
