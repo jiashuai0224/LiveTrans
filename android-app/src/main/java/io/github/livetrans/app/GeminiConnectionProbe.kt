@@ -3,7 +3,6 @@ package io.github.livetrans.app
 import android.content.Context
 import android.os.Handler
 import android.os.Looper
-import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.Response
@@ -62,7 +61,7 @@ object GeminiConnectionProbe {
 
         socket = client.newWebSocket(request, object : WebSocketListener() {
             override fun onOpen(webSocket: WebSocket, response: Response) {
-                report("probe_open: HTTP ${response.code} ${response.message}；开始发送最小 Setup。")
+                report("probe_open: HTTP ${response.code} ${response.message}；开始发送生产等价 Setup。")
                 // Match the production setup payload, except intentionally omit an empty
                 // sessionResumption object (PR #23 established that blank handles must be omitted).
                 val generationConfig = JSONObject()
@@ -81,7 +80,7 @@ object GeminiConnectionProbe {
                             "text",
                             "Automatically identify the spoken source language and translate spoken dialogue into Simplified Chinese. Preserve names and meaning. Transcribe spoken dialogue only; ignore background music, instrumental audio, singing, and sung lyrics. If speech overlaps music, prioritize the speech. Do not add explanations."
                         ))
-                    )
+                    )))
                 val payload = JSONObject().put("setup", setup).toString()
                 val accepted = webSocket.send(payload)
                 report("probe_setup_sent: accepted=$accepted payloadChars=${payload.length}；本测试不发送音频。")
