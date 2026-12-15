@@ -2,6 +2,7 @@ package io.github.livetrans.engine.gemini
 
 import io.github.livetrans.domain.SessionToken
 import okhttp3.OkHttpClient
+import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.Request
 import okhttp3.Response
 import okhttp3.WebSocket
@@ -50,9 +51,14 @@ class Gemini4LiveTranslationEngine : LiveTranslationEngine {
             .pingInterval(20, TimeUnit.SECONDS)
             .build()
         client = http
+        // Gemini Developer API WebSocket authentication uses the API key query
+        // parameter. Keep the key out of diagnostics and never log the full URL.
+        val webSocketUrl = GeminiLiveProtocol.ENDPOINT.toHttpUrl()
+            .newBuilder()
+            .addQueryParameter("key", config.apiKey)
+            .build()
         val request = Request.Builder()
-            .url(GeminiLiveProtocol.ENDPOINT)
-            .header("x-goog-api-key", config.apiKey)
+            .url(webSocketUrl)
             .build()
         socket = http.newWebSocket(request, object : WebSocketListener() {
             override fun onOpen(webSocket: WebSocket, response: Response) {
