@@ -9,6 +9,7 @@ import okhttp3.WebSocketListener
 import okio.ByteString
 import java.util.ArrayDeque
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicLong
 
 /**
  * Raw WebSocket transport for Gemini 4 Live Translate.
@@ -25,6 +26,10 @@ class Gemini4LiveTranslationEngine : LiveTranslationEngine {
     @Volatile private var client: OkHttpClient? = null
     private val audioLock = Any()
     private val pendingAudio = ArrayDeque<ByteArray>()
+    private val audioChunksOffered = AtomicLong(0L)
+    private val audioChunksSent = AtomicLong(0L)
+    private val audioBytesSent = AtomicLong(0L)
+    @Volatile private var connectStartedAtMs = 0L
 
     @Synchronized
     override fun connect(token: SessionToken, config: GeminiLiveConfig, listener: GeminiLiveListener) {
@@ -33,6 +38,11 @@ class Gemini4LiveTranslationEngine : LiveTranslationEngine {
         activeConfig = config
         eventListener = listener
         state = State.CONNECTING
+        connectStartedAtMs = System.nanoTime() / 1_000_000L
+        audioChunksOffered.set(0L)
+        audioChunksSent.set(0L)
+        audioBytesSent.set(0L)
+        emitDiagnostic("connect_start", "model=${GeminiLiveProtocol.MODEL} endpoint=${GeminiLiveProtocol.ENDPOINT.substringBefore('?')} timeoutMs=${config.connectTimeoutMillis} resumptionHandlePresent=${!config.resumptionHandle.isNullOrBlank()}", token)
         val http = OkHttpClient.Builder()
             .connectTimeout(config.connectTimeoutMillis, TimeUnit.MILLISECONDS)
             .readTimeout(0, TimeUnit.MILLISECONDS)
@@ -51,7 +61,11 @@ class Gemini4LiveTranslationEngine : LiveTranslationEngine {
                     return
                 }
                 state = State.AWAITING_SETUP
-                if (!webSocket.send(GeminiLiveProtocol.setup(config))) {
+                emitDiagnostic("websocket_open", "httpCode=${response.code} protocol=${response.protocol} message=${response.message} handshakeHeaderNames=${response.headers.names().joinToString(",")} elapsedMs=${elapsedMs()}", token)
+                val setupPayload = GeminiLiveProtocol.setup(config)
+                val setupSent = webSocket.send(setupPayload)
+                emitDiagnostic("setup_send", "accepted=$setupSent payloadChars=${setupPayload.length} state=$state", token)
+                if (!setupSent) {
                     emit(GeminiLiveEvent.Failed("SEND_SETUP", "Unable to send Gemini setup message", token))
                     close()
                 }
@@ -59,20 +73,27 @@ class Gemini4LiveTranslationEngine : LiveTranslationEngine {
 
             override fun onMessage(webSocket: WebSocket, text: String) {
                 if (webSocket !== socket || activeToken != token) return
+                emitDiagnostic("websocket_message", "transport=text chars=${text.length} state=$state", token)
                 handleMessage(text, token)
             }
 
             override fun onMessage(webSocket: WebSocket, bytes: ByteString) {
                 if (webSocket !== socket || activeToken != token) return
+                emitDiagnostic("websocket_message", "transport=binary bytes=${bytes.size} state=$state", token)
                 handleMessage(bytes.utf8(), token)
             }
 
             override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
                 if (webSocket !== socket || activeToken != token) return
+                val previousState = state
                 state = State.CLOSED
+                val safeMessage = (t.message ?: "Gemini WebSocket failed").replace(config.apiKey, "[REDACTED]")
+                val responseBody = runCatching { response?.body?.string()?.take(1000) }.getOrNull()
+                    ?.replace(config.apiKey, "[REDACTED]")?.replace(Regex("[\\r\\n]+"), " ")
+                emitDiagnostic("websocket_failure", "exception=${t.javaClass.name} message=$safeMessage responseCode=${response?.code} responseMessage=${response?.message} protocol=${response?.protocol} responseHeaderNames=${response?.headers?.names()?.joinToString(",")} responseBody=${responseBody ?: "none"} previousState=$previousState elapsedMs=${elapsedMs()} pendingAudio=${pendingAudio.size} audioOffered=${audioChunksOffered.get()} audioSent=${audioChunksSent.get()} audioBytesSent=${audioBytesSent.get()}", token)
                 emit(GeminiLiveEvent.Failed(
                     response?.code?.let { "HTTP_${it}" } ?: "WEBSOCKET",
-                    (t.message ?: "Gemini WebSocket failed").replace(config.apiKey, "[REDACTED]"),
+                    "${t.javaClass.simpleName}: $safeMessage; responseCode=${response?.code}; previousState=$previousState; elapsedMs=${elapsedMs()}",
                     token
                 ))
                 releaseTransport()
@@ -80,8 +101,11 @@ class Gemini4LiveTranslationEngine : LiveTranslationEngine {
 
             override fun onClosed(webSocket: WebSocket, code: Int, reason: String) {
                 if (webSocket !== socket || activeToken != token) return
+                val previousState = state
                 state = State.CLOSED
-                emit(GeminiLiveEvent.Closed(code, reason.replace(config.apiKey, "[REDACTED]"), token))
+                val safeReason = reason.replace(config.apiKey, "[REDACTED]")
+                emitDiagnostic("websocket_closed", "code=$code reason=$safeReason previousState=$previousState elapsedMs=${elapsedMs()} pendingAudio=${pendingAudio.size} audioOffered=${audioChunksOffered.get()} audioSent=${audioChunksSent.get()} audioBytesSent=${audioBytesSent.get()}", token)
+                emit(GeminiLiveEvent.Closed(code, safeReason, token))
                 releaseTransport()
             }
         })
@@ -89,8 +113,9 @@ class Gemini4LiveTranslationEngine : LiveTranslationEngine {
 
     override fun sendPcm16kMono(pcm: ByteArray): Boolean {
         if (pcm.isEmpty()) return false
+        val offered = audioChunksOffered.incrementAndGet()
         synchronized(audioLock) {
-            return when (state) {
+            val accepted = when (state) {
                 State.READY -> sendNow(socket, pcm)
                 State.CONNECTING, State.AWAITING_SETUP -> {
                     if (pendingAudio.size >= MAX_PENDING_AUDIO_CHUNKS) false
@@ -101,20 +126,34 @@ class Gemini4LiveTranslationEngine : LiveTranslationEngine {
                 }
                 State.IDLE, State.CLOSED -> false
             }
+            if (offered == 1L || offered % 100L == 0L || !accepted) {
+                emitDiagnostic("audio_chunk", "offered=$offered accepted=$accepted bytes=${pcm.size} state=$state pendingAudio=${pendingAudio.size} sent=${audioChunksSent.get()} sentBytes=${audioBytesSent.get()}", activeToken ?: return accepted)
+            }
+            return accepted
         }
     }
 
     private fun sendNow(ws: WebSocket?, pcm: ByteArray): Boolean {
         if (ws == null) return false
         return try {
-            ws.send(GeminiLiveProtocol.audio(pcm))
-        } catch (_: IllegalArgumentException) {
+            val accepted = ws.send(GeminiLiveProtocol.audio(pcm))
+            if (accepted) {
+                audioChunksSent.incrementAndGet()
+                audioBytesSent.addAndGet(pcm.size.toLong())
+            } else {
+                activeToken?.let { emitDiagnostic("audio_send_rejected", "bytes=${pcm.size} state=$state", it) }
+            }
+            accepted
+        } catch (t: Throwable) {
+            activeToken?.let { emitDiagnostic("audio_send_exception", "exception=${t.javaClass.name} message=${t.message}", it) }
             false
         }
     }
 
     private fun flushPendingAudio(ws: WebSocket, token: SessionToken) {
         synchronized(audioLock) {
+            val bufferedAtStart = pendingAudio.size
+            emitDiagnostic("audio_flush_start", "bufferedChunks=$bufferedAtStart state=$state", token)
             while (pendingAudio.isNotEmpty()) {
                 if (!sendNow(ws, pendingAudio.first())) {
                     pendingAudio.clear()
@@ -125,6 +164,7 @@ class Gemini4LiveTranslationEngine : LiveTranslationEngine {
                 }
                 pendingAudio.removeFirst()
             }
+            emitDiagnostic("audio_flush_complete", "flushedChunks=$bufferedAtStart sent=${audioChunksSent.get()} sentBytes=${audioBytesSent.get()} state=$state", token)
         }
     }
 
@@ -132,11 +172,13 @@ class Gemini4LiveTranslationEngine : LiveTranslationEngine {
         val parsed = try {
             GeminiLiveProtocol.parse(text)
         } catch (t: Throwable) {
-            emit(GeminiLiveEvent.Failed("PROTOCOL_PARSE", t.message ?: "Invalid Gemini message", token))
+            emitDiagnostic("protocol_parse_failure", "exception=${t.javaClass.name} message=${t.message} messageChars=${text.length} prefix=${text.take(120).replace(Regex("[\\r\\n]+"), " ")}", token)
+            emit(GeminiLiveEvent.Failed("PROTOCOL_PARSE", "${t.javaClass.simpleName}: ${t.message ?: "Invalid Gemini message"}", token))
             return
         }
         when (parsed) {
             ParsedMessage.SetupComplete -> {
+                emitDiagnostic("setup_complete", "previousState=$state elapsedMs=${elapsedMs()} pendingAudio=${pendingAudio.size}", token)
                 state = State.READY
                 flushPendingAudio(socket ?: return, token)
                 if (state == State.READY) emit(GeminiLiveEvent.Ready(token))
@@ -149,12 +191,19 @@ class Gemini4LiveTranslationEngine : LiveTranslationEngine {
             is ParsedMessage.GoAway -> emit(GeminiLiveEvent.GoAway(parsed.timeLeft, token))
             is ParsedMessage.Resumption -> emit(GeminiLiveEvent.ResumptionHandle(parsed.handle, token))
             is ParsedMessage.Error -> {
+                emitDiagnostic("server_error", "code=${parsed.code} message=${parsed.message} previousState=$state elapsedMs=${elapsedMs()}", token)
                 state = State.CLOSED
                 emit(GeminiLiveEvent.Failed(parsed.code, parsed.message, token))
                 synchronized(audioLock) { pendingAudio.clear() }
             }
-            ParsedMessage.Ignored -> Unit
+            ParsedMessage.Ignored -> emitDiagnostic("unclassified_server_message", "messageChars=${text.length} topLevelKeys=${runCatching { org.json.JSONObject(text).keys().asSequence().toList().joinToString(",") }.getOrDefault("unavailable")}", token)
         }
+    }
+
+    private fun elapsedMs(): Long = if (connectStartedAtMs == 0L) -1L else (System.nanoTime() / 1_000_000L) - connectStartedAtMs
+
+    private fun emitDiagnostic(stage: String, details: String, token: SessionToken) {
+        emit(GeminiLiveEvent.TransportDiagnostic(stage, details.replace(activeConfig?.apiKey.orEmpty(), "[REDACTED]"), token))
     }
 
     private fun emit(event: GeminiLiveEvent) {
