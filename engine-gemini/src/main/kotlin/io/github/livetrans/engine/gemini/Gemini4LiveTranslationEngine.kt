@@ -9,6 +9,8 @@ import okhttp3.WebSocket
 import okhttp3.WebSocketListener
 import okio.ByteString
 import java.util.ArrayDeque
+import java.util.concurrent.Executors
+import java.util.concurrent.ScheduledFuture
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicLong
 
@@ -31,6 +33,10 @@ class Gemini4LiveTranslationEngine : LiveTranslationEngine {
     private val audioChunksSent = AtomicLong(0L)
     private val audioBytesSent = AtomicLong(0L)
     @Volatile private var connectStartedAtMs = 0L
+    private val setupWatchdogExecutor = Executors.newSingleThreadScheduledExecutor { runnable ->
+        Thread(runnable, "gemini-setup-watchdog").apply { isDaemon = true }
+    }
+    @Volatile private var setupWatchdog: ScheduledFuture<*>? = null
 
     @Synchronized
     override fun connect(token: SessionToken, config: GeminiLiveConfig, listener: GeminiLiveListener) {
@@ -48,7 +54,8 @@ class Gemini4LiveTranslationEngine : LiveTranslationEngine {
             .connectTimeout(config.connectTimeoutMillis, TimeUnit.MILLISECONDS)
             .readTimeout(0, TimeUnit.MILLISECONDS)
             .writeTimeout(15, TimeUnit.SECONDS)
-            .pingInterval(20, TimeUnit.SECONDS)
+            // Do not send client-initiated WebSocket pings during setup diagnostics.
+            // The prior logs showed a Ping timeout before Gemini ever acknowledged Setup.
             .build()
         client = http
         // Gemini Developer API WebSocket authentication uses the API key query
@@ -72,8 +79,35 @@ class Gemini4LiveTranslationEngine : LiveTranslationEngine {
                 state = State.AWAITING_SETUP
                 emitDiagnostic("websocket_open", "httpCode=${response.code} protocol=${response.protocol} message=${response.message} handshakeHeaderNames=${response.headers.names().joinToString(",")} elapsedMs=${elapsedMs()}", token)
                 val setupPayload = GeminiLiveProtocol.setup(config)
+                val setupJson = org.json.JSONObject(setupPayload).getJSONObject("setup")
+                val generationConfig = setupJson.optJSONObject("generationConfig") ?: org.json.JSONObject()
+                val translationConfig = generationConfig.optJSONObject("translationConfig") ?: org.json.JSONObject()
+                emitDiagnostic(
+                    "setup_payload",
+                    "model=${setupJson.optString("model")} targetLanguageCode=${translationConfig.optString("targetLanguageCode")} " +
+                        "responseModalities=${generationConfig.optJSONArray("responseModalities")?.toString() ?: "none"} " +
+                        "echoTargetLanguage=${translationConfig.optBoolean("echoTargetLanguage", false)} " +
+                        "inputAudioTranscription=${setupJson.has("inputAudioTranscription")} " +
+                        "outputAudioTranscription=${setupJson.has("outputAudioTranscription")} " +
+                        "systemInstructionChars=${setupJson.optJSONObject("systemInstruction")?.toString()?.length ?: 0} " +
+                        "resumptionHandlePresent=${!config.resumptionHandle.isNullOrBlank()}",
+                    token
+                )
                 val setupSent = webSocket.send(setupPayload)
                 emitDiagnostic("setup_send", "accepted=$setupSent payloadChars=${setupPayload.length} state=$state", token)
+                if (setupSent) {
+                    setupWatchdog?.cancel(false)
+                    setupWatchdog = setupWatchdogExecutor.schedule({
+                        if (activeToken == token && state == State.AWAITING_SETUP) {
+                            emitDiagnostic(
+                                "setup_timeout",
+                                "timeoutMs=$SETUP_ACK_TIMEOUT_MS state=$state elapsedMs=${elapsedMs()} " +
+                                    "pendingAudio=${pendingAudio.size}; no server message received before SetupComplete",
+                                token
+                            )
+                        }
+                    }, SETUP_ACK_TIMEOUT_MS, TimeUnit.MILLISECONDS)
+                }
                 if (!setupSent) {
                     emit(GeminiLiveEvent.Failed("SEND_SETUP", "Unable to send Gemini setup message", token))
                     close()
@@ -94,6 +128,8 @@ class Gemini4LiveTranslationEngine : LiveTranslationEngine {
 
             override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
                 if (webSocket !== socket || activeToken != token) return
+                setupWatchdog?.cancel(false)
+                setupWatchdog = null
                 val previousState = state
                 state = State.CLOSED
                 val safeMessage = (t.message ?: "Gemini WebSocket failed").replace(config.apiKey, "[REDACTED]")
@@ -110,6 +146,8 @@ class Gemini4LiveTranslationEngine : LiveTranslationEngine {
 
             override fun onClosed(webSocket: WebSocket, code: Int, reason: String) {
                 if (webSocket !== socket || activeToken != token) return
+                setupWatchdog?.cancel(false)
+                setupWatchdog = null
                 val previousState = state
                 state = State.CLOSED
                 val safeReason = reason.replace(config.apiKey, "[REDACTED]")
@@ -187,6 +225,8 @@ class Gemini4LiveTranslationEngine : LiveTranslationEngine {
         }
         when (parsed) {
             ParsedMessage.SetupComplete -> {
+                setupWatchdog?.cancel(false)
+                setupWatchdog = null
                 emitDiagnostic("setup_complete", "previousState=$state elapsedMs=${elapsedMs()} pendingAudio=${pendingAudio.size}", token)
                 state = State.READY
                 flushPendingAudio(socket ?: return, token)
@@ -225,6 +265,8 @@ class Gemini4LiveTranslationEngine : LiveTranslationEngine {
 
     @Synchronized
     override fun close() {
+        setupWatchdog?.cancel(false)
+        setupWatchdog = null
         state = State.CLOSED
         socket?.close(1000, "client close")
         socket = null
@@ -246,5 +288,6 @@ class Gemini4LiveTranslationEngine : LiveTranslationEngine {
 
     companion object {
         private const val MAX_PENDING_AUDIO_CHUNKS = 50
+        private const val SETUP_ACK_TIMEOUT_MS = 15_000L
     }
 }
