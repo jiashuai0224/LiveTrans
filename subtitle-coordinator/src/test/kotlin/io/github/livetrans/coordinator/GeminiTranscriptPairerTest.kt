@@ -120,6 +120,37 @@ class GeminiTranscriptPairerTest {
     }
 
 
+    @Test fun longClauseCommasDoNotTriggerPrematureCrossChannelCommit() {
+        val coordinator = SubtitleCoordinator()
+        val pairer = GeminiTranscriptPairer(coordinator) { 2400L }
+        val active = token()
+        pairer.activate(active)
+
+        val longSource = "Primero, seguimos hablando, después explicamos el producto, mostramos los detalles, " +
+            "comparamos los tamaños, respondemos preguntas, y continuamos con la demostración sin terminar"
+        val firstTranslation = "这是一整句完整的中文翻译。下一句"
+
+        pairer.accept(GeminiLiveEvent.InputTranscript(longSource, active))
+        pairer.accept(GeminiLiveEvent.OutputTranscript(firstTranslation, active))
+
+        // A comma in a long source buffer must not be paired with the first Chinese full stop.
+        assertTrue(coordinator.snapshot().committedSegments.isEmpty())
+        assertEquals(1, coordinator.snapshot().liveSegments.size)
+        assertEquals(longSource, coordinator.snapshot().liveSegments.single().sourceText)
+        assertEquals(firstTranslation, coordinator.snapshot().liveSegments.single().translatedText)
+
+        val completedSourceSentence = "$longSource y finalmente terminamos."
+        pairer.accept(GeminiLiveEvent.InputTranscript("$completedSourceSentence Después", active))
+
+        val state = coordinator.snapshot()
+        assertEquals(1, state.committedSegments.size)
+        assertEquals(completedSourceSentence, state.committedSegments.single().sourceText)
+        assertEquals("这是一整句完整的中文翻译。", state.committedSegments.single().translatedText)
+        assertEquals(1, state.liveSegments.size)
+        assertEquals("Después", state.liveSegments.single().sourceText)
+        assertEquals("下一句", state.liveSegments.single().translatedText)
+    }
+
     @Test fun stoppingSessionDiscardsDraftWithoutWritingHistory() {
         val coordinator = SubtitleCoordinator()
         val pairer = GeminiTranscriptPairer(coordinator) { 1400L }
