@@ -5,7 +5,9 @@ import android.content.Context
 import android.os.Build
 import android.os.Environment
 import android.provider.MediaStore
+import android.util.Log
 import java.io.File
+import java.io.FileOutputStream
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -16,6 +18,45 @@ object DiagnosticLogger {
     private const val MAX_BYTES = 2L * 1024L * 1024L
     private val lock = Any()
     private val formatter = SimpleDateFormat("yyyy-MM-dd HH:mm:ss.SSS", Locale.US)
+
+    /**
+     * Start every service runtime with a verified empty diagnostic file.
+     * A failed reset must never be silently reported as successful, otherwise
+     * logs from separate test runs can be mixed together.
+     */
+    fun resetForNewRun(context: Context): Boolean {
+        return try {
+            synchronized(lock) {
+                val dir = File(context.filesDir, "diagnostics")
+                if (!dir.exists() && !dir.mkdirs()) {
+                    throw IllegalStateException("Unable to create diagnostics directory: ${dir.absolutePath}")
+                }
+                if (!dir.isDirectory) {
+                    throw IllegalStateException("Diagnostics path is not a directory: ${dir.absolutePath}")
+                }
+
+                val rotated = File(dir, "$FILE_NAME.1")
+                if (rotated.exists() && !rotated.delete()) {
+                    throw IllegalStateException("Unable to delete rotated diagnostic log")
+                }
+
+                val active = File(dir, FILE_NAME)
+                // Truncate in place instead of delete()+createNewFile(): this avoids
+                // treating a failed delete as a successful reset.
+                FileOutputStream(active, false).use { stream ->
+                    stream.fd.sync()
+                }
+                if (!active.exists() || active.length() != 0L) {
+                    throw IllegalStateException("Diagnostic log is not empty after reset")
+                }
+            }
+            info(context, "Diagnostics", "Diagnostic log reset and verified for new runtime")
+            true
+        } catch (t: Throwable) {
+            Log.e("LiveTransDiagnostics", "Unable to reset diagnostic log; runtime startup aborted", t)
+            false
+        }
+    }
 
     fun record(context: Context, level: String, component: String, message: String, error: Throwable? = null) {
         synchronized(lock) {

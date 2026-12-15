@@ -100,7 +100,7 @@ class MainActivity : ComponentActivity() {
         root.addView(status, matchWidth())
         root.addView(Button(this).apply {
             text = "授权并开始翻译"
-            setOnClickListener { beginStartFlow() }
+            setOnClickListener { onStartButtonClicked() }
         }, matchWidth())
         root.addView(Button(this).apply {
             text = "停止翻译"
@@ -226,6 +226,33 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+
+    /**
+     * A deliberate tap starts a fresh diagnostic test, before any permission
+     * screens or asynchronous authorization callbacks are opened.
+     * Internal retries/resumes continue the same test without clearing logs again.
+     */
+    private fun onStartButtonClicked() {
+        if (SubtitleForegroundService.running) {
+            status.text = "LiveTrans 已经在运行，无需重复授权。"
+            return
+        }
+        val key = apiKeyInput.text?.toString()?.trim().orEmpty()
+        if (key.isBlank()) {
+            status.text = "请先填写 Gemini API Key"
+            return
+        }
+        val logReset = DiagnosticLogger.resetForNewRun(this)
+        if (!logReset) {
+            // A diagnostic reset failure must not block the user's translation session.
+            // Keep the warning visible, then continue through the normal permission flow.
+            status.text = "日志清空失败，仍将继续启动翻译。"
+            Toast.makeText(this, "日志清空失败，本次翻译仍会继续，日志可能包含上一次记录。", Toast.LENGTH_LONG).show()
+        } else {
+            status.text = "旧日志已清空，正在请求授权…"
+        }
+        beginStartFlow()
+    }
 
     private fun beginStartFlow() {
         if (SubtitleForegroundService.running) {
