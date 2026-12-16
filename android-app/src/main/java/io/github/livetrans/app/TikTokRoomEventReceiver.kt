@@ -120,9 +120,9 @@ class TikTokRoomEventReceiver : BroadcastReceiver() {
             else -> return
         }
 
-        if (active) {
+        if (active && owner == LIVE_PLAY_FRAGMENT && intent.getIntExtra("instance_id", 0) != 0) {
             cancelPendingPause(context, "new visible LIVE fragment event")
-        } else {
+        } else if (!active) {
             val delayMs = TikTokRoomIdentityReducer.hideEventDelayMs(method)
             if (delayMs > 0L && owner == LIVE_PLAY_FRAGMENT) {
                 deferPause(context, Intent(intent), delayMs)
