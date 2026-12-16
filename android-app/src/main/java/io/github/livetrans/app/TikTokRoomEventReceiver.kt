@@ -135,12 +135,14 @@ class TikTokRoomEventReceiver : BroadcastReceiver() {
     private fun deferPause(context: Context, intent: Intent, delayMs: Long) {
         pendingPause?.let(mainHandler::removeCallbacks)
         val appContext = context.applicationContext
-        val task = Runnable {
-            if (pendingPause !== this) return@Runnable
-            pendingPause = null
-            DiagnosticLogger.info(appContext, "TikTokRoomEvent",
-                "Lifecycle onPause debounce expired after ${delayMs}ms; confirming LIVE leave")
-            processValidatedEvent(appContext, intent)
+        val task = object : Runnable {
+            override fun run() {
+                if (pendingPause !== this) return
+                pendingPause = null
+                DiagnosticLogger.info(appContext, "TikTokRoomEvent",
+                    "Lifecycle onPause debounce expired after ${delayMs}ms; confirming LIVE leave")
+                processValidatedEvent(appContext, intent)
+            }
         }
         pendingPause = task
         mainHandler.postDelayed(task, delayMs)
