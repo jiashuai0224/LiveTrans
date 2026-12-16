@@ -18,11 +18,15 @@ class GeminiTranscriptPairer(
     /** Must return the latest monotonic audio-capture timestamp, not wall-clock time. */
     private val audioClockMs: () -> Long,
 ) {
+    private enum class OutputMode { UNKNOWN, CUMULATIVE, INCREMENTAL }
+
     private var activeToken: SessionToken? = null
     private var nextSequence = 0L
     private var revision = 0L
     private var outputFull = ""
     private var consumedOutput = 0
+    private var compactedPrefixTail = ""
+    private var outputMode = OutputMode.UNKNOWN
     private var lastDraft = ""
     private var firstAudioTimestampMs = 0L
     private var segmentId = SegmentId("segment-0")
@@ -90,6 +94,7 @@ class GeminiTranscriptPairer(
                 consumedOutput++
             }
         }
+        compactCommittedPrefixIfNeeded()
         return effects
     }
 
@@ -119,18 +124,18 @@ class GeminiTranscriptPairer(
         val token = activeToken ?: return emptyList()
         val now = audioClockMs().coerceAtLeast(0)
         if (firstAudioTimestampMs == 0L) firstAudioTimestampMs = now
-        revision += 1
         val timestamp = now.coerceAtLeast(firstAudioTimestampMs)
         val update = LiveTranslationEvent.PairUpdate(
             token = token,
             segmentId = segmentId,
             sequence = nextSequence,
-            revision = revision,
+            revision = revision + 1,
             sourceText = "",
             translatedText = translatedText,
             stable = true,
             audioTimestampMs = timestamp,
         )
+        revision += 1
         val effects = coordinator.accept(update).toMutableList()
         effects += coordinator.accept(
             LiveTranslationEvent.Commit(token, segmentId, nextSequence, revision, timestamp)
@@ -162,6 +167,8 @@ class GeminiTranscriptPairer(
     private fun resetTurnBuffers() {
         outputFull = ""
         consumedOutput = 0
+        compactedPrefixTail = ""
+        outputMode = OutputMode.UNKNOWN
     }
 
     private fun resetSegment() {
@@ -173,6 +180,105 @@ class GeminiTranscriptPairer(
 
     private fun pendingOutput(): String =
         outputFull.substring(consumedOutput.coerceIn(0, outputFull.length))
+
+    /**
+     * Once a cumulative stream has been recognized, later snapshots may shorten or rewrite its
+     * uncommitted tail. Already committed text remains immutable. Incremental streams continue
+     * to append only their non-overlapping suffix.
+     */
+    private fun merge(current: String, incoming: String): String {
+        val next = incoming.trim()
+        if (next.isEmpty() || current == next ||
+            (outputMode != OutputMode.CUMULATIVE && current.endsWith(next))) return current
+
+        val afterCompactedPrefix = suffixAfterCompactedPrefix(next)
+        if (afterCompactedPrefix != null) {
+            outputMode = OutputMode.CUMULATIVE
+            return reconcileCumulative(current, afterCompactedPrefix)
+        }
+
+        if (current.isEmpty()) return next
+        if (next.startsWith(current)) {
+            outputMode = OutputMode.CUMULATIVE
+            return next
+        }
+
+        if (outputMode == OutputMode.CUMULATIVE) {
+            return reconcileCumulative(current, next)
+        }
+
+        if (current.startsWith(next)) return current
+
+        val overlapLimit = minOf(current.length, next.length, MAX_INCREMENTAL_OVERLAP)
+        for (overlap in overlapLimit downTo 1) {
+            if (current.regionMatches(current.length - overlap, next, 0, overlap, ignoreCase = false)) {
+                outputMode = OutputMode.INCREMENTAL
+                return current + next.substring(overlap)
+            }
+        }
+
+        val commonPrefix = current.zip(next).takeWhile { it.first == it.second }.size
+        val commonSuffix = commonSuffixLength(current, next)
+        val minimumLength = minOf(current.length, next.length)
+        if (minimumLength >= MIN_REVISION_LENGTH &&
+            (commonPrefix >= minimumLength * REVISION_SIMILARITY ||
+                commonSuffix >= minimumLength * REVISION_SIMILARITY)) {
+            outputMode = OutputMode.CUMULATIVE
+            return reconcileCumulative(current, next)
+        }
+
+        outputMode = OutputMode.INCREMENTAL
+        val needsSpace = current.lastOrNull()?.isLetterOrDigit() == true &&
+            next.firstOrNull()?.isLetterOrDigit() == true &&
+            current.any { it in 'A'..'Z' || it in 'a'..'z' } &&
+            next.any { it in 'A'..'Z' || it in 'a'..'z' }
+        return current + (if (needsSpace) " " else "") + next
+    }
+
+    private fun reconcileCumulative(current: String, incomingSnapshot: String): String {
+        val committedLength = consumedOutput.coerceIn(0, current.length)
+        if (committedLength == 0) return incomingSnapshot
+
+        val committedPrefix = current.substring(0, committedLength)
+        if (incomingSnapshot.startsWith(committedPrefix)) return incomingSnapshot
+
+        // A later snapshot may revise committed wording. Keep committed subtitles immutable and
+        // recover only the tail after a sufficiently distinctive suffix of the committed prefix.
+        val anchor = committedPrefix.takeLast(COMPACTED_ANCHOR_CHARS)
+        if (anchor.length >= MIN_COMPACTED_ANCHOR_CHARS) {
+            val anchorIndex = incomingSnapshot.lastIndexOf(anchor)
+            if (anchorIndex >= 0) {
+                return committedPrefix + incomingSnapshot.substring(anchorIndex + anchor.length)
+            }
+        }
+        // We cannot safely align this snapshot without rewriting committed history.
+        return current
+    }
+
+    private fun suffixAfterCompactedPrefix(snapshot: String): String? {
+        val anchor = compactedPrefixTail
+        if (anchor.length < MIN_COMPACTED_ANCHOR_CHARS) return null
+        val anchorIndex = snapshot.lastIndexOf(anchor)
+        if (anchorIndex < 0) return null
+        return snapshot.substring(anchorIndex + anchor.length)
+    }
+
+    private fun compactCommittedPrefixIfNeeded() {
+        if (consumedOutput < COMPACT_AFTER_CHARS) return
+        val committedPrefix = outputFull.substring(0, consumedOutput.coerceIn(0, outputFull.length))
+        compactedPrefixTail = (compactedPrefixTail + committedPrefix).takeLast(COMPACTED_ANCHOR_CHARS)
+        outputFull = outputFull.substring(consumedOutput.coerceIn(0, outputFull.length))
+        consumedOutput = 0
+    }
+
+    private fun commonSuffixLength(left: String, right: String): Int {
+        var length = 0
+        val limit = minOf(left.length, right.length)
+        while (length < limit && left[left.length - 1 - length] == right[right.length - 1 - length]) {
+            length++
+        }
+        return length
+    }
 
     private fun stableBoundary(text: String): Int? {
         for (index in text.indices) {
@@ -188,26 +294,12 @@ class GeminiTranscriptPairer(
         return null
     }
 
-    /** Accepts cumulative snapshots or incremental chunks and suppresses repeated overlap. */
-    private fun merge(current: String, incoming: String): String {
-        val next = incoming.trim()
-        if (next.isEmpty() || current == next || current.endsWith(next)) return current
-        if (current.isEmpty() || next.startsWith(current)) return next
-        if (current.startsWith(next)) return current
-        val overlapLimit = minOf(current.length, next.length, 256)
-        for (overlap in overlapLimit downTo 1) {
-            if (current.regionMatches(current.length - overlap, next, 0, overlap, ignoreCase = false)) {
-                return current + next.substring(overlap)
-            }
-        }
-        val commonPrefix = current.zip(next).takeWhile { it.first == it.second }.size
-        if (current.length >= 8 && commonPrefix >= minOf(current.length, next.length) * 0.6) {
-            return next
-        }
-        val needsSpace = current.lastOrNull()?.isLetterOrDigit() == true &&
-            next.firstOrNull()?.isLetterOrDigit() == true &&
-            current.any { it in 'A'..'Z' || it in 'a'..'z' } &&
-            next.any { it in 'A'..'Z' || it in 'a'..'z' }
-        return current + (if (needsSpace) " " else "") + next
+    private companion object {
+        const val MAX_INCREMENTAL_OVERLAP = 256
+        const val MIN_REVISION_LENGTH = 8
+        const val REVISION_SIMILARITY = 0.6
+        const val COMPACT_AFTER_CHARS = 4096
+        const val COMPACTED_ANCHOR_CHARS = 96
+        const val MIN_COMPACTED_ANCHOR_CHARS = 32
     }
 }
