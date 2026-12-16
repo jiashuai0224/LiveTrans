@@ -43,6 +43,7 @@ internal object TikTokRoomIdentityReducer {
         instanceId: Int,
         forceNewRoom: Boolean,
         now: Long,
+        stableRoomIdentityChanged: Boolean = false,
     ): Decision {
         if (owner != LIVE_PLAY_FRAGMENT || instanceId == 0) {
             return Decision(state, false, false, "non-authoritative-source")
@@ -145,6 +146,7 @@ class TikTokRoomEventReceiver : BroadcastReceiver() {
             instanceId = instanceId,
             forceNewRoom = intent.getBooleanExtra("force_new_room", false),
             now = now,
+            stableRoomIdentityChanged = intent.getBooleanExtra("room_identity_changed", false),
         )
         if (!decision.accepted) {
             DiagnosticLogger.info(context, "TikTokRoomEvent",
