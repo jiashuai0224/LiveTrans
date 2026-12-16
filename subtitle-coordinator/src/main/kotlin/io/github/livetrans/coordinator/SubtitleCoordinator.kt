@@ -144,6 +144,6 @@ class SubtitleCoordinator {
     )
 
     private companion object {
-        const val MAX_COMMITTED_SEGMENTS = 200
+        const val MAX_COMMITTED_SEGMENTS = 10
     }
 }
