@@ -79,4 +79,11 @@ class TikTokRoomIdentityReducerTest {
         assertEquals(2L, duplicate.state.epoch)
         assertFalse(duplicate.roomChanged)
     }
+
+    
+    @Test fun transientPauseIsDebouncedButExplicitRoomEndIsImmediate() {
+        assertEquals(800L, TikTokRoomIdentityReducer.hideEventDelayMs("onPause"))
+        assertEquals(0L, TikTokRoomIdentityReducer.hideEventDelayMs("endRoom"))
+        assertEquals(0L, TikTokRoomIdentityReducer.hideEventDelayMs("onConceal"))
+    }
 }
