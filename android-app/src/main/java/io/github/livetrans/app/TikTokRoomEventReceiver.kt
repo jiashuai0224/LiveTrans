@@ -109,17 +109,48 @@ class TikTokRoomEventReceiver : BroadcastReceiver() {
         val method = intent.getStringExtra("method").orEmpty()
         val type = intent.getStringExtra("type").orEmpty()
 
-        // Diagnostic-only callback inventory and state snapshots. Never feed these into the
-        // room identity reducer: a player/page callback is evidence, not proof of a room switch.
+        // Callback inventory is diagnostic-only, but getRoomId is a verified stable identity
+        // source. Validate it against the app process's persisted active Fragment instance.
         if (type == "LIVE_FRAGMENT_DIAGNOSTIC") {
             if (owner !in ALLOWED_OWNERS) {
                 Log.w(TAG, "Ignored diagnostic hook from owner=$owner")
                 return
             }
+            val instanceId = intent.getIntExtra("instance_id", 0)
             val signal = intent.getStringExtra("room_signal").orEmpty().take(1800)
+            val getterRoomId = intent.getStringExtra("stable_room_id").orEmpty()
             DiagnosticLogger.info(context, "TikTokRoomProbe",
-                "owner=$owner method=$method instance=" +
-                    intent.getIntExtra("instance_id", 0) + " signal=$signal")
+                "owner=$owner method=$method instance=$instanceId signal=$signal")
+            if (owner == LIVE_PLAY_FRAGMENT && isStableRoomIdGetter(method) &&
+                instanceId != 0 && getterRoomId.isNotBlank()) {
+                val prefs = context.getSharedPreferences("media_identity", Context.MODE_PRIVATE)
+                val active = prefs.getBoolean(PREF_HOOK_ACTIVE, false)
+                val activeInstance = prefs.getInt(PREF_HOOK_ACTIVE_INSTANCE, 0)
+                if (!active || instanceId != activeInstance) {
+                    DiagnosticLogger.info(context, "TikTokRoomEvent",
+                        "Ignored roomId getter instance=$instanceId roomId=$getterRoomId " +
+                            "active=$active activeInstance=$activeInstance reason=inactive-fragment")
+                    return
+                }
+                val previousRoomId = prefs.getString(PREF_HOOK_STABLE_ROOM_ID, "").orEmpty()
+                if (previousRoomId.isBlank()) {
+                    prefs.edit().putString(PREF_HOOK_STABLE_ROOM_ID, getterRoomId).apply()
+                    DiagnosticLogger.info(context, "TikTokRoomEvent",
+                        "Initialized stable room identity=$getterRoomId instance=$instanceId")
+                    return
+                }
+                if (previousRoomId == getterRoomId) return
+
+                prefs.edit().putString(PREF_HOOK_STABLE_ROOM_ID, getterRoomId).apply()
+                DiagnosticLogger.info(context, "TikTokRoomEvent",
+                    "Confirmed stable room identity change $previousRoomId -> $getterRoomId " +
+                        "instance=$instanceId activeInstance=$activeInstance")
+                val roomChange = Intent(intent)
+                    .putExtra("type", "LIVE_FRAGMENT_VISIBLE")
+                    .putExtra("force_new_room", true)
+                    .putExtra("room_identity_changed", true)
+                processValidatedEvent(context, roomChange)
+            }
             return
         }
 
@@ -234,6 +265,7 @@ class TikTokRoomEventReceiver : BroadcastReceiver() {
         private const val PREF_HOOK_LAST_INSTANCE = "hookLastFragmentInstance"
         private const val PREF_HOOK_FORCE_TIME = "hookLastForceAt"
         private const val PREF_HOOK_EVENT_TIME = "hookLiveEventAt"
+        private const val PREF_HOOK_STABLE_ROOM_ID = "hookStableRoomIdentity"
         private val ALLOWED_OWNERS = setOf(
             "com.ss.android.ugc.aweme.live.LivePlayActivity",
             LIVE_PLAY_FRAGMENT,
