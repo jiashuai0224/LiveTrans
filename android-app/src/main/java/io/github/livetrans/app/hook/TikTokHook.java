@@ -134,11 +134,11 @@ public final class TikTokHook implements IXposedHookLoadPackage {
                 try {
                     Set<XC_MethodHook.Unhook> hooks = XposedBridge.hookAllMethods(type, method, new XC_MethodHook() {
                         @Override protected void afterHookedMethod(MethodHookParam p) {
-                            boolean force = isNewRoomMethod(method);
                             String event = isHiddenMethod(method) ? "LIVE_FRAGMENT_HIDDEN" : "LIVE_FRAGMENT_VISIBLE";
                             String stableId = extractStableRoomId(p);
                             boolean identityChanged = observeRoomIdentity(stableId);
-                            emit(event, className, method, force || identityChanged,
+                            boolean force = identityChanged || (stableId.isEmpty() && isNewRoomMethod(method));
+                            emit(event, className, method, force,
                                 describeRoomSignal(p) + ";stableRoomId=" + stableId,
                                 System.identityHashCode(p.thisObject));
                         }
