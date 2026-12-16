@@ -33,6 +33,7 @@ public final class TikTokHook implements IXposedHookLoadPackage {
     private static volatile boolean firstAudioWriteLogged = false;
     private static volatile String currentProcessName = "unknown";
     private static volatile String lastObservedRoomId = "";
+    private static volatile int activeLiveFragmentInstanceId = 0;
 
     @Override public void handleLoadPackage(XC_LoadPackage.LoadPackageParam lp) {
         if (!TIKTOK.equals(lp.packageName)) return;
@@ -137,6 +138,15 @@ public final class TikTokHook implements IXposedHookLoadPackage {
                 try {
                     Set<XC_MethodHook.Unhook> hooks = XposedBridge.hookAllMethods(type, method, new XC_MethodHook() {
                         @Override protected void afterHookedMethod(MethodHookParam p) {
+                            int instanceId = System.identityHashCode(p.thisObject);
+                            if (LIVE_FRAGMENT.equals(className)) {
+                                if ("onResume".equals(method)) {
+                                    activeLiveFragmentInstanceId = instanceId;
+                                } else if ("onPause".equals(method) &&
+                                           activeLiveFragmentInstanceId == instanceId) {
+                                    activeLiveFragmentInstanceId = 0;
+                                }
+                            }
                             String event = isHiddenMethod(method) ? "LIVE_FRAGMENT_HIDDEN" : "LIVE_FRAGMENT_VISIBLE";
                             String stableId = extractStableRoomId(p);
                             // A stale fragment's onPause may still expose its previous room model.
@@ -145,7 +155,7 @@ public final class TikTokHook implements IXposedHookLoadPackage {
                             boolean force = identityChanged || (stableId.isEmpty() && isNewRoomMethod(method));
                             emit(event, className, method, force,
                                 "stableRoomId=" + stableId + ";" + describeRoomSignal(p),
-                                System.identityHashCode(p.thisObject), identityChanged);
+                                instanceId, identityChanged);
                         }
                     });
                     if (hooks == null || hooks.isEmpty()) XposedBridge.log(TAG + "method unavailable: " + key);
@@ -250,6 +260,16 @@ public final class TikTokHook implements IXposedHookLoadPackage {
                             }
                             String signal = "candidateCallback=" + methodSignature +
                                 ";stableRoomId=" + stableId + returnSignal + ";" + describeRoomSignal(p);
+                            // getRoomId() is the first verified stable identity source. Only accept
+                            // it from the currently resumed LivePlayFragment, never a stale fragment.
+                            if (roomIdGetter && LIVE_FRAGMENT.equals(owner) &&
+                                instanceId == activeLiveFragmentInstanceId && !stableId.isEmpty()) {
+                                boolean identityChanged = observeRoomIdentity(stableId);
+                                if (identityChanged) {
+                                    emit("LIVE_FRAGMENT_VISIBLE", owner, name, true, signal,
+                                        instanceId, true);
+                                }
+                            }
                             String diagnosticKey = key + "#" + instanceId;
                             if (shouldEmitCandidateDiagnostic(diagnosticKey, signal)) {
                                 emit("LIVE_FRAGMENT_DIAGNOSTIC", owner, name, false,
