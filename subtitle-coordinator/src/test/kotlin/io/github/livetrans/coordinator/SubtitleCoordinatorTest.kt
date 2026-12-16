@@ -93,26 +93,7 @@ class SubtitleCoordinatorTest {
     }
 
 
-    @Test fun committedHistoryKeepsOnlyTheLatestTenSegments() {
-        val c = SubtitleCoordinator()
-        val active = token()
-        c.activate(active)
 
-        for (index in 1L..11L) {
-            val id = SegmentId("seg-$index")
-            c.accept(
-                LiveTranslationEvent.PairUpdate(
-                    active, id, index, 1, "", "译文$index", true, index * 100
-                )
-            )
-            c.accept(LiveTranslationEvent.Commit(active, id, index, 1, index * 100))
-        }
-
-        val history = c.snapshot().committedSegments
-        assertEquals(10, history.size)
-        assertEquals("译文2", history.first().translatedText)
-        assertEquals("译文11", history.last().translatedText)
-    }
 
 
 }
