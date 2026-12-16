@@ -43,6 +43,10 @@ class SubtitleForegroundService : Service() {
     @Volatile private var lastHookAudioFrameAt = 0L
     @Volatile private var lastHookAudioTrackId = 0
     private var hookAutoMediaEpoch = 0L
+    // Last non-empty TikTok MediaSession identity. A temporary null during LIVE transitions
+    // must not erase this baseline; a different non-empty identity is a room-switch fallback
+    // when TikTok's internal stable room ID is unavailable.
+    private var lastTikTokMediaSessionIdentity: String? = null
     private var pairer: GeminiTranscriptPairer? = null
     private var monitor: MediaSessionIdentityMonitor? = null
     private var overlay: SubtitleOverlayController? = null
@@ -121,6 +125,7 @@ class SubtitleForegroundService : Service() {
 
         // Subtitle state is entirely in-memory; a fresh runtime starts empty.
         lastMediaKey = null
+        lastTikTokMediaSessionIdentity = null
         mediaPrefs.edit().remove(PREF_LAST_MEDIA_KEY).apply()
         val hookReceiver = HookAudioCaptureAdapter()
         val hookSource: PcmAudioSource = runCatching {
@@ -179,6 +184,28 @@ class SubtitleForegroundService : Service() {
         }
         monitor = MediaSessionIdentityMonitor(this) { mediaKey ->
             Log.i(TAG, "Media identity changed media=${mediaKey?.value ?: "none"} hookActive=$hookMediaActive hookLastFrameAt=$lastHookAudioFrameAt playbackTimestamp=${compositeSource?.let { (it as? CompositePcmAudioSource)?.latestCaptureTimestampMs() }}")
+            val currentTikTokIdentity = mediaKey?.value?.takeIf { it.startsWith("$TIKTOK_PACKAGE:") }
+            val previousTikTokIdentity = lastTikTokMediaSessionIdentity
+            val tiktokRoomChanged = hookMediaActive && currentTikTokIdentity != null &&
+                previousTikTokIdentity != null && previousTikTokIdentity != currentTikTokIdentity
+            if (currentTikTokIdentity != null) {
+                lastTikTokMediaSessionIdentity = currentTikTokIdentity
+            } else if (mediaKey != null) {
+                // A different app's active media session proves we left TikTok. A null identity
+                // is only a transient controller gap and deliberately preserves the baseline.
+                lastTikTokMediaSessionIdentity = null
+            }
+            if (tiktokRoomChanged) {
+                val roomKey = MediaKey("hook:$TIKTOK_PACKAGE:media:${currentTikTokIdentity.hashCode()}")
+                compositeSource?.selectSource(AudioSourceKind.ANDROID_PLAYBACK)
+                overlay?.clear()
+                DiagnosticLogger.info(this@SubtitleForegroundService, "MediaIdentity",
+                    "TikTok LIVE room switch detected from MediaSession identity; previous=" +
+                        previousTikTokIdentity + " current=" + currentTikTokIdentity +
+                        " newRoomKey=" + roomKey.value + "; overlay cleared")
+                activeBridge.stopMedia(listener)
+                activeBridge.beginMedia(roomKey, GeminiLiveConfig(key), listener!!)
+            } else {
             // A non-TikTok MediaSession proves playback has moved away from the LIVE app.
             // Clear a missed/stale LIVE hook state instead of letting it mask the new media.
             if (hookMediaActive && mediaKey != null &&
@@ -188,7 +215,7 @@ class SubtitleForegroundService : Service() {
                 hookMediaActive = false
                 activeBridge.stopMedia(listener)
             }
-            if (!hookMediaActive) {
+            if (!tiktokRoomChanged && !hookMediaActive) {
                 val recentHookAudio = lastHookAudioFrameAt > 0L &&
                     SystemClock.elapsedRealtime() - lastHookAudioFrameAt <= AUTO_HOOK_IDLE_GAP_MS
                 val isTikTokMedia = mediaKey?.value?.startsWith("$TIKTOK_PACKAGE:") == true
@@ -232,6 +259,7 @@ class SubtitleForegroundService : Service() {
                         Log.i(TAG, "Android playback media session started token=$token")
                     }
                 }
+            }
             }
         }
         try {
@@ -466,6 +494,7 @@ class SubtitleForegroundService : Service() {
         monitor?.stop()
         monitor = null
         hookMediaActive = false
+        lastTikTokMediaSessionIdentity = null
         bridge?.stopMedia(listener)
         bridge?.close()
         bridge = null
