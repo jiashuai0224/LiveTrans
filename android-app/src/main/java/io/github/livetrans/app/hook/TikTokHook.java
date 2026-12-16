@@ -8,6 +8,9 @@ import android.content.Context;
 import android.content.Intent;
 import java.util.HashSet;
 import java.util.Set;
+import java.util.IdentityHashMap;
+import java.lang.reflect.Method;
+import java.lang.reflect.Modifier;
 import de.robv.android.xposed.IXposedHookLoadPackage;
 import de.robv.android.xposed.XC_MethodHook;
 import de.robv.android.xposed.XposedBridge;
@@ -26,6 +29,7 @@ public final class TikTokHook implements IXposedHookLoadPackage {
     private static final Set<String> INSTALLED = new HashSet<>();
     private static volatile boolean firstAudioWriteLogged = false;
     private static volatile String currentProcessName = "unknown";
+    private static volatile String lastObservedRoomId = "";
 
     @Override public void handleLoadPackage(XC_LoadPackage.LoadPackageParam lp) {
         if (!TIKTOK.equals(lp.packageName)) return;
@@ -132,14 +136,53 @@ public final class TikTokHook implements IXposedHookLoadPackage {
                         @Override protected void afterHookedMethod(MethodHookParam p) {
                             boolean force = isNewRoomMethod(method);
                             String event = isHiddenMethod(method) ? "LIVE_FRAGMENT_HIDDEN" : "LIVE_FRAGMENT_VISIBLE";
-                            emit(event, className, method, force, describeRoomSignal(p), System.identityHashCode(p.thisObject));
+                            String stableId = extractStableRoomId(p);
+                            boolean identityChanged = observeRoomIdentity(stableId);
+                            emit(event, className, method, force || identityChanged,
+                                describeRoomSignal(p) + ";stableRoomId=" + stableId,
+                                System.identityHashCode(p.thisObject));
                         }
                     });
                     if (hooks == null || hooks.isEmpty()) XposedBridge.log(TAG + "method unavailable: " + key);
                     else XposedBridge.log(TAG + "hooked " + key + " x" + hooks.size());
                 } catch (Throwable t) { XposedBridge.log(TAG + "hook failed " + key + ": " + t); }
             }
+            hookDiscoveredRoomCallbacks(type, className);
         } catch (Throwable t) { XposedBridge.log(TAG + "class unavailable " + className + ": " + t); }
+    }
+
+    private void hookDiscoveredRoomCallbacks(Class<?> root, String owner) {
+        Class<?> type = root;
+        int hierarchyDepth = 0;
+        while (type != null && type != Object.class && hierarchyDepth++ < 4) {
+            for (Method method : type.getDeclaredMethods()) {
+                String name = method.getName();
+                String lower = name.toLowerCase(java.util.Locale.ROOT);
+                if (!lower.contains("room")) continue;
+                if (!(lower.contains("enter") || lower.contains("start") ||
+                      lower.contains("change") || lower.contains("switch") ||
+                      lower.contains("replace") || lower.contains("join") ||
+                      lower.contains("create") || lower.contains("load"))) continue;
+                String key = owner + "#" + method.getDeclaringClass().getName() + "#" + name;
+                if (!INSTALLED.add(key)) continue;
+                try {
+                    XposedBridge.hookMethod(method, new XC_MethodHook() {
+                        @Override protected void afterHookedMethod(MethodHookParam p) {
+                            String stableId = extractStableRoomId(p);
+                            boolean changed = observeRoomIdentity(stableId);
+                            String signal = describeRoomSignal(p) + ";discoveredCallback=" + name
+                                + ";stableRoomId=" + stableId;
+                            emit("LIVE_FRAGMENT_VISIBLE", owner, name, changed, signal,
+                                System.identityHashCode(p.thisObject));
+                        }
+                    });
+                    XposedBridge.log(TAG + "discovered room callback " + key);
+                } catch (Throwable t) {
+                    XposedBridge.log(TAG + "discovered room hook failed " + key + ": " + t);
+                }
+            }
+            type = type.getSuperclass();
+        }
     }
 
     private static boolean isNewRoomMethod(String m) {
@@ -153,6 +196,7 @@ public final class TikTokHook implements IXposedHookLoadPackage {
     private static String describeRoomSignal(XC_MethodHook.MethodHookParam p) {
         StringBuilder out = new StringBuilder();
         out.append("instance=").append(System.identityHashCode(p.thisObject));
+        IdentityHashMap<Object, Boolean> seen = new IdentityHashMap<>();
         if (p.args != null) {
             for (int i = 0; i < Math.min(p.args.length, 8); i++) {
                 Object value = p.args[i];
@@ -161,30 +205,111 @@ public final class TikTokHook implements IXposedHookLoadPackage {
                 if (value instanceof String || value instanceof Number || value instanceof Boolean) {
                     out.append(";arg").append(i).append("=").append(String.valueOf(value));
                 }
-                appendRoomFields(out, value);
+                appendRoomFields(out, value, 0, false, seen);
             }
         }
-        appendRoomFields(out, p.thisObject);
+        appendRoomFields(out, p.thisObject, 0, false, seen);
         String result = out.toString();
         return result.length() > 1800 ? result.substring(0, 1800) : result;
     }
 
-    private static void appendRoomFields(StringBuilder out, Object target) {
-        if (target == null) return;
+    private static String extractStableRoomId(XC_MethodHook.MethodHookParam p) {
+        IdentityHashMap<Object, Boolean> seen = new IdentityHashMap<>();
+        if (p.args != null) {
+            for (int i = 0; i < Math.min(p.args.length, 8); i++) {
+                String value = findRoomId(p.args[i], 0, false, seen);
+                if (!value.isEmpty()) return value;
+            }
+        }
+        return findRoomId(p.thisObject, 0, false, seen);
+    }
+
+    private static boolean observeRoomIdentity(String roomId) {
+        if (roomId == null || roomId.isEmpty()) return false;
+        synchronized (TikTokHook.class) {
+            if (lastObservedRoomId.isEmpty()) {
+                lastObservedRoomId = roomId;
+                XposedBridge.log(TAG + "initial stable room identity=" + roomId);
+                return false;
+            }
+            if (lastObservedRoomId.equals(roomId)) return false;
+            String previous = lastObservedRoomId;
+            lastObservedRoomId = roomId;
+            XposedBridge.log(TAG + "stable room identity changed " + previous + " -> " + roomId);
+            return true;
+        }
+    }
+
+    private static String findRoomId(Object target, int depth, boolean insideRoomObject,
+                                     IdentityHashMap<Object, Boolean> seen) {
+        if (target == null || depth > 3 || seen.size() > 100 ||
+            target instanceof String || target instanceof Number || target instanceof Boolean ||
+            target.getClass().isPrimitive() || target.getClass().getName().startsWith("java.")) return "";
+        if (seen.put(target, Boolean.TRUE) != null) return "";
         Class<?> type = target.getClass();
-        int depth = 0;
-        while (type != null && type != Object.class && depth++ < 4) {
+        while (type != null && type != Object.class) {
             for (java.lang.reflect.Field field : type.getDeclaredFields()) {
+                if (Modifier.isStatic(field.getModifiers()) || field.isSynthetic()) continue;
                 String name = field.getName().toLowerCase(java.util.Locale.ROOT);
-                if (!(name.contains("room") || name.contains("live") || name.equals("id") || name.endsWith("id"))) continue;
+                boolean roomIdField = name.equals("roomid") || name.equals("mroomid") ||
+                    name.equals("live_room_id") || name.equals("liveroomid") ||
+                    name.equals("mliveroomid") || name.equals("room_id") ||
+                    name.equals("roomkey") || name.equals("mroomkey");
+                boolean nestedRoom = name.contains("room") || name.contains("live") ||
+                    name.contains("model") || name.contains("data") || name.contains("info") ||
+                    name.contains("state");
                 try {
                     field.setAccessible(true);
                     Object value = field.get(target);
-                    if (value instanceof String || value instanceof Number) {
-                        out.append(";field.").append(field.getName()).append("=").append(String.valueOf(value));
+                    if ((roomIdField || (insideRoomObject && (name.equals("id") || name.equals("mid")))) &&
+                        (value instanceof String || value instanceof Number)) {
+                        String candidate = String.valueOf(value).trim();
+                        if (!candidate.isEmpty() && !"0".equals(candidate) && !"null".equals(candidate)) return candidate;
+                    }
+                    if (value != null && !field.getType().isPrimitive() && nestedRoom) {
+                        String nested = findRoomId(value, depth + 1,
+                            name.contains("room") || name.contains("live") || insideRoomObject, seen);
+                        if (!nested.isEmpty()) return nested;
                     }
                 } catch (Throwable ignored) { }
-                if (out.length() > 1700) return;
+                if (seen.size() > 100) break;
+            }
+            type = type.getSuperclass();
+        }
+        return "";
+    }
+
+    private static void appendRoomFields(StringBuilder out, Object target, int depth,
+                                         boolean insideRoomObject, IdentityHashMap<Object, Boolean> seen) {
+        if (target == null || depth > 3 || seen.size() > 100 ||
+            target instanceof String || target instanceof Number || target instanceof Boolean ||
+            target.getClass().isPrimitive() || target.getClass().getName().startsWith("java.")) return;
+        if (seen.put(target, Boolean.TRUE) != null) return;
+        Class<?> type = target.getClass();
+        while (type != null && type != Object.class) {
+            for (java.lang.reflect.Field field : type.getDeclaredFields()) {
+                if (Modifier.isStatic(field.getModifiers()) || field.isSynthetic()) continue;
+                String name = field.getName().toLowerCase(java.util.Locale.ROOT);
+                boolean roomIdField = name.equals("roomid") || name.equals("mroomid") ||
+                    name.equals("live_room_id") || name.equals("liveroomid") ||
+                    name.equals("mliveroomid") || name.equals("room_id") ||
+                    name.equals("roomkey") || name.equals("mroomkey");
+                boolean nestedRoom = name.contains("room") || name.contains("live") ||
+                    name.contains("model") || name.contains("data") || name.contains("info") ||
+                    name.contains("state");
+                try {
+                    field.setAccessible(true);
+                    Object value = field.get(target);
+                    if ((roomIdField || (insideRoomObject && (name.equals("id") || name.equals("mid")))) &&
+                        (value instanceof String || value instanceof Number)) {
+                        out.append(";roomField.").append(field.getName()).append("=")
+                            .append(String.valueOf(value));
+                    } else if (value != null && !field.getType().isPrimitive() && nestedRoom) {
+                        appendRoomFields(out, value, depth + 1,
+                            name.contains("room") || name.contains("live") || insideRoomObject, seen);
+                    }
+                } catch (Throwable ignored) { }
+                if (out.length() > 1700 || seen.size() > 100) return;
             }
             type = type.getSuperclass();
         }
