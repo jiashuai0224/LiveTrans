@@ -3,6 +3,8 @@ package io.github.livetrans.app
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.os.Handler
+import android.os.Looper
 import android.util.Log
 
 /**
@@ -27,6 +29,9 @@ internal object TikTokRoomIdentityReducer {
         val roomChanged: Boolean,
         val reason: String,
     )
+
+    fun hideEventDelayMs(method: String): Long =
+        if (method == "onPause") LIFECYCLE_PAUSE_DEBOUNCE_MS else 0L
 
     fun reduce(
         state: State,
@@ -91,6 +96,7 @@ internal object TikTokRoomIdentityReducer {
     private const val LIVE_PLAY_FRAGMENT =
         "com.bytedance.android.livesdk.chatroom.ui.LivePlayFragment"
     private const val FORCE_EVENT_DEDUP_MS = 1_200L
+    private const val LIFECYCLE_PAUSE_DEBOUNCE_MS = 800L
 }
 
 /** Validates TikTok lifecycle hook events and forwards room identity to the session controller. */
@@ -113,6 +119,48 @@ class TikTokRoomEventReceiver : BroadcastReceiver() {
             "LIVE_FRAGMENT_HIDDEN" -> false
             else -> return
         }
+
+        if (active) {
+            cancelPendingPause(context, "new visible LIVE fragment event")
+        } else {
+            val delayMs = TikTokRoomIdentityReducer.hideEventDelayMs(method)
+            if (delayMs > 0L && owner == LIVE_PLAY_FRAGMENT) {
+                deferPause(context, Intent(intent), delayMs)
+                return
+            }
+        }
+        processValidatedEvent(context, intent)
+    }
+
+    private fun deferPause(context: Context, intent: Intent, delayMs: Long) {
+        pendingPause?.let(mainHandler::removeCallbacks)
+        val appContext = context.applicationContext
+        val task = Runnable {
+            if (pendingPause !== this) return@Runnable
+            pendingPause = null
+            DiagnosticLogger.info(appContext, "TikTokRoomEvent",
+                "Lifecycle onPause debounce expired after ${delayMs}ms; confirming LIVE leave")
+            processValidatedEvent(appContext, intent)
+        }
+        pendingPause = task
+        mainHandler.postDelayed(task, delayMs)
+        DiagnosticLogger.info(context, "TikTokRoomEvent",
+            "Deferred LIVE onPause for ${delayMs}ms to allow Fragment handoff; instance=${intent.getIntExtra("instance_id", 0)}")
+    }
+
+    private fun cancelPendingPause(context: Context, reason: String) {
+        val task = pendingPause ?: return
+        mainHandler.removeCallbacks(task)
+        pendingPause = null
+        DiagnosticLogger.info(context, "TikTokRoomEvent",
+            "Cancelled pending LIVE onPause because of $reason")
+    }
+
+    private fun processValidatedEvent(context: Context, intent: Intent) {
+        val owner = intent.getStringExtra("owner").orEmpty()
+        val method = intent.getStringExtra("method").orEmpty()
+        val type = intent.getStringExtra("type").orEmpty()
+        val active = type == "LIVE_FRAGMENT_VISIBLE"
 
         val prefs = context.getSharedPreferences("media_identity", Context.MODE_PRIVATE)
         val now = intent.getLongExtra("time", System.currentTimeMillis())
@@ -175,10 +223,12 @@ class TikTokRoomEventReceiver : BroadcastReceiver() {
     companion object {
         private const val TAG = "LiveTransRoomEvent"
         private const val ACTION = "io.github.livetrans.app.action.TIKTOK_ROOM_EVENT"
+        private const val LIVE_PLAY_FRAGMENT =
+            "com.bytedance.android.livesdk.chatroom.ui.LivePlayFragment"
+        private const val TIKTOK_PACKAGE = "com.zhiliaoapp.musically"
         const val EXTRA_PACKAGE_NAME = "hook_package_name"
         const val EXTRA_ROOM_ID = "hook_room_id"
         const val EXTRA_ACTIVE = "hook_media_active"
-        private const val TIKTOK_PACKAGE = "com.zhiliaoapp.musically"
         private const val PREF_HOOK_ACTIVE = "hookLiveActive"
         private const val PREF_HOOK_ROOM_ID = "hookRoomId"
         private const val PREF_HOOK_ROOM_EPOCH = "hookRoomEpoch"
@@ -188,12 +238,14 @@ class TikTokRoomEventReceiver : BroadcastReceiver() {
         private const val PREF_HOOK_EVENT_TIME = "hookLiveEventAt"
         private val ALLOWED_OWNERS = setOf(
             "com.ss.android.ugc.aweme.live.LivePlayActivity",
-            "com.bytedance.android.livesdk.chatroom.ui.LivePlayFragment",
+            LIVE_PLAY_FRAGMENT,
             "com.bytedance.android.livesdk.LiveRoomFragment",
         )
         private val ALLOWED_METHODS = setOf(
             "activityResume", "activityPause", "onResume", "onPause", "onReveal", "onConceal",
             "startRoom", "endRoom", "enterRoom", "onRoomEnter", "onRoomStart", "onRoomChanged",
         )
+        private val mainHandler = Handler(Looper.getMainLooper())
+        private var pendingPause: Runnable? = null
     }
 }
