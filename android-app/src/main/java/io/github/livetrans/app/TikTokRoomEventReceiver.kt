@@ -3,8 +3,6 @@ package io.github.livetrans.app
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
-import android.os.Handler
-import android.os.Looper
 import android.util.Log
 
 /**
@@ -30,8 +28,12 @@ internal object TikTokRoomIdentityReducer {
         val reason: String,
     )
 
-    fun hideEventDelayMs(method: String): Long =
-        if (method == "onPause") LIFECYCLE_PAUSE_DEBOUNCE_MS else 0L
+    /**
+     * Fragment identity and ordinary lifecycle visibility are not room identity.
+     * Only explicit room-entry signals create a new epoch; endRoom is the only
+     * lifecycle callback authoritative enough to end the current room.
+     */
+    fun hideEventDelayMs(method: String): Long = 0L
 
     fun reduce(
         state: State,
@@ -47,23 +49,16 @@ internal object TikTokRoomIdentityReducer {
         }
 
         if (active) {
-            val instanceChanged = state.active && state.activeInstanceId != instanceId
-            val resumedAfterLeave = !state.active && state.lastInstanceId != 0
-            val forceAccepted = forceNewRoom &&
-                (state.lastForceAt <= 0L || now - state.lastForceAt > FORCE_EVENT_DEDUP_MS) &&
-                !instanceChanged && !resumedAfterLeave
-
-            val changed = instanceChanged || resumedAfterLeave || forceAccepted
-            val nextEpoch = if (changed) state.epoch + 1L else state.epoch
-            val nextForceAt = when {
-                forceAccepted -> now
-                instanceChanged || resumedAfterLeave -> now
-                else -> state.lastForceAt
-            }
+            val forceAccepted = forceNewRoom && (
+                state.lastForceAt <= 0L ||
+                    now - state.lastForceAt > FORCE_EVENT_DEDUP_MS ||
+                    state.activeInstanceId != instanceId
+                )
+            val nextEpoch = if (forceAccepted) state.epoch + 1L else state.epoch
             val reason = when {
-                instanceChanged -> "fragment-instance-handoff"
-                resumedAfterLeave -> "fragment-resumed-after-leave"
                 forceAccepted -> "explicit-room-change"
+                state.active && state.activeInstanceId != instanceId -> "fragment-handoff-same-room"
+                !state.active && state.lastInstanceId != 0 -> "resume-after-lifecycle-hide"
                 state.active && state.activeInstanceId == instanceId -> "same-fragment"
                 else -> "first-live-fragment"
             }
@@ -73,15 +68,18 @@ internal object TikTokRoomIdentityReducer {
                     activeInstanceId = instanceId,
                     lastInstanceId = instanceId,
                     active = true,
-                    lastForceAt = nextForceAt,
+                    lastForceAt = if (forceAccepted) now else state.lastForceAt,
                 ),
                 true,
-                changed,
+                forceAccepted,
                 reason,
             )
         }
 
-        // A delayed onPause/onConceal from a previous page must never stop the new room.
+        // onPause/onConceal describe visibility, not a confirmed room exit.
+        if (method != "endRoom") {
+            return Decision(state, false, false, "ignored-nonterminal-hide")
+        }
         if (!state.active || state.activeInstanceId != instanceId) {
             return Decision(state, false, false, "stale-hidden-instance")
         }
@@ -89,14 +87,13 @@ internal object TikTokRoomIdentityReducer {
             state.copy(activeInstanceId = 0, lastInstanceId = instanceId, active = false),
             true,
             false,
-            "active-fragment-hidden",
+            "explicit-room-ended",
         )
     }
 
     private const val LIVE_PLAY_FRAGMENT =
         "com.bytedance.android.livesdk.chatroom.ui.LivePlayFragment"
     private const val FORCE_EVENT_DEDUP_MS = 1_200L
-    private const val LIFECYCLE_PAUSE_DEBOUNCE_MS = 800L
 }
 
 /** Validates TikTok lifecycle hook events and forwards room identity to the session controller. */
@@ -120,42 +117,7 @@ class TikTokRoomEventReceiver : BroadcastReceiver() {
             else -> return
         }
 
-        if (active && owner == LIVE_PLAY_FRAGMENT && intent.getIntExtra("instance_id", 0) != 0) {
-            cancelPendingPause(context, "new visible LIVE fragment event")
-        } else if (!active) {
-            val delayMs = TikTokRoomIdentityReducer.hideEventDelayMs(method)
-            if (delayMs > 0L && owner == LIVE_PLAY_FRAGMENT) {
-                deferPause(context, Intent(intent), delayMs)
-                return
-            }
-        }
         processValidatedEvent(context, intent)
-    }
-
-    private fun deferPause(context: Context, intent: Intent, delayMs: Long) {
-        pendingPause?.let(mainHandler::removeCallbacks)
-        val appContext = context.applicationContext
-        val task = object : Runnable {
-            override fun run() {
-                if (pendingPause !== this) return
-                pendingPause = null
-                DiagnosticLogger.info(appContext, "TikTokRoomEvent",
-                    "Lifecycle onPause debounce expired after ${delayMs}ms; confirming LIVE leave")
-                processValidatedEvent(appContext, intent)
-            }
-        }
-        pendingPause = task
-        mainHandler.postDelayed(task, delayMs)
-        DiagnosticLogger.info(context, "TikTokRoomEvent",
-            "Deferred LIVE onPause for ${delayMs}ms to allow Fragment handoff; instance=${intent.getIntExtra("instance_id", 0)}")
-    }
-
-    private fun cancelPendingPause(context: Context, reason: String) {
-        val task = pendingPause ?: return
-        mainHandler.removeCallbacks(task)
-        pendingPause = null
-        DiagnosticLogger.info(context, "TikTokRoomEvent",
-            "Cancelled pending LIVE onPause because of $reason")
     }
 
     private fun processValidatedEvent(context: Context, intent: Intent) {
@@ -203,10 +165,13 @@ class TikTokRoomEventReceiver : BroadcastReceiver() {
             .putLong(PREF_HOOK_EVENT_TIME, now)
             .apply()
 
+        val roomSignal = intent.getStringExtra("room_signal").orEmpty().take(300)
         DiagnosticLogger.info(context, "TikTokRoomEvent",
             "type=$type owner=$owner method=$method active=$active " +
+                "forceNewRoom=${intent.getBooleanExtra("force_new_room", false)} " +
                 "decision=${decision.reason} roomChanged=${decision.roomChanged} " +
-                "room=$roomId instance=$instanceId activeInstance=${next.activeInstanceId}")
+                "room=$roomId instance=$instanceId activeInstance=${next.activeInstanceId} " +
+                "roomSignal=$roomSignal")
         Log.i(TAG, "TikTok LIVE event owner=$owner method=$method decision=${decision.reason} room=$roomId")
 
         // Persist the identity even if LiveTrans is not running. The service reads it on startup.
@@ -247,7 +212,5 @@ class TikTokRoomEventReceiver : BroadcastReceiver() {
             "activityResume", "activityPause", "onResume", "onPause", "onReveal", "onConceal",
             "startRoom", "endRoom", "enterRoom", "onRoomEnter", "onRoomStart", "onRoomChanged",
         )
-        private val mainHandler = Handler(Looper.getMainLooper())
-        private var pendingPause: Runnable? = null
     }
 }

@@ -40,6 +40,7 @@ class SubtitleOverlayController(context: Context) : AutoCloseable {
     private var pinnedToBottom = true
     private var revealGeneration = 0
     private val renderGeneration = AtomicLong(0L)
+    private var lastLoggedRenderCounts = ""
 
     private val panelBackground = GradientDrawable().apply {
         setColor(0x00000000)
@@ -168,14 +169,23 @@ class SubtitleOverlayController(context: Context) : AutoCloseable {
         val scroller = scroll ?: return
         val generation = renderGeneration.incrementAndGet()
         val shouldFollow = pinnedToBottom
+        val visibleCommitted = snapshot.committedSegments.takeLast(MAX_HISTORY_SEGMENTS)
+        val visibleLive = snapshot.liveSegments
         val lines = buildList {
-            snapshot.committedSegments.takeLast(MAX_HISTORY_SEGMENTS).forEach {
+            visibleCommitted.forEach {
                 add(it.translatedText)
                 add("")
             }
-            snapshot.liveSegments.forEach {
+            visibleLive.forEach {
                 add(it.translatedText)
             }
+        }
+        val countSummary = "committedTotal=${snapshot.committedSegments.size} " +
+            "committedVisible=${visibleCommitted.size} liveVisible=${visibleLive.size} " +
+            "totalVisible=${visibleCommitted.size + visibleLive.size}"
+        if (countSummary != lastLoggedRenderCounts) {
+            lastLoggedRenderCounts = countSummary
+            DiagnosticLogger.info(appContext, "SubtitleOverlay", "Render counts $countSummary")
         }
         current.post {
             // A delayed render from an ended media epoch must never overwrite a newer blank state.

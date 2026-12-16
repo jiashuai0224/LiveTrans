@@ -142,4 +142,8 @@ class SubtitleCoordinator {
         liveSegments = live.values.toList(),
         committedSegments = committed.values.toList(),
     )
+
+    private companion object {
+        const val MAX_COMMITTED_SEGMENTS = 10
+    }
 }
