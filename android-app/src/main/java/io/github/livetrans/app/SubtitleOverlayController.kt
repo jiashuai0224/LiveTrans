@@ -241,7 +241,7 @@ class SubtitleOverlayController(context: Context) : AutoCloseable {
 
     companion object {
         private const val TAG = "LiveTransOverlay"
-        private const val MAX_HISTORY_SEGMENTS = 10
+        private const val MAX_HISTORY_SEGMENTS = 200
         private const val EMPTY_OVERLAY_TEXT = "LiveTrans 已就绪，等待媒体音频…"
         private const val REVEAL_DURATION_MS = 1_800L
     }
