@@ -124,7 +124,9 @@ class TikTokRoomEventReceiver : BroadcastReceiver() {
         }
 
         val dynamicRoomCallback = owner == LIVE_PLAY_FRAGMENT && isDynamicRoomCallback(method)
-        if (owner !in ALLOWED_OWNERS || (method !in ALLOWED_METHODS && !dynamicRoomCallback)) {
+        val stableRoomIdGetter = owner == LIVE_PLAY_FRAGMENT && isStableRoomIdGetter(method)
+        if (owner !in ALLOWED_OWNERS ||
+            (method !in ALLOWED_METHODS && !dynamicRoomCallback && !stableRoomIdGetter)) {
             Log.w(TAG, "Ignored lifecycle hook owner=$owner method=$method")
             return
         }
@@ -211,6 +213,10 @@ class TikTokRoomEventReceiver : BroadcastReceiver() {
             "enter", "start", "change", "switch", "replace", "join", "create", "load"
         ).any(name::contains)
     }
+
+    private fun isStableRoomIdGetter(method: String): Boolean =
+        method == "getRoomId" || method == "getLiveRoomId" ||
+            method == "get_room_id" || method == "getLive_room_id"
 
     companion object {
         private const val TAG = "LiveTransRoomEvent"
