@@ -50,11 +50,11 @@ internal object TikTokRoomIdentityReducer {
         }
 
         if (active) {
-            val forceAccepted = forceNewRoom && (
+            val forceAccepted = stableRoomIdentityChanged || (forceNewRoom && (
                 state.lastForceAt <= 0L ||
                     now - state.lastForceAt > FORCE_EVENT_DEDUP_MS ||
                     state.activeInstanceId != instanceId
-                )
+                ))
             val nextEpoch = if (forceAccepted) state.epoch + 1L else state.epoch
             val reason = when {
                 forceAccepted -> "explicit-room-change"
