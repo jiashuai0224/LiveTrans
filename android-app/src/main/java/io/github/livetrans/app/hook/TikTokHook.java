@@ -139,7 +139,7 @@ public final class TikTokHook implements IXposedHookLoadPackage {
                             boolean identityChanged = observeRoomIdentity(stableId);
                             boolean force = identityChanged || (stableId.isEmpty() && isNewRoomMethod(method));
                             emit(event, className, method, force,
-                                describeRoomSignal(p) + ";stableRoomId=" + stableId,
+                                "stableRoomId=" + stableId + ";" + describeRoomSignal(p),
                                 System.identityHashCode(p.thisObject));
                         }
                     });
@@ -170,8 +170,8 @@ public final class TikTokHook implements IXposedHookLoadPackage {
                         @Override protected void afterHookedMethod(MethodHookParam p) {
                             String stableId = extractStableRoomId(p);
                             boolean changed = observeRoomIdentity(stableId);
-                            String signal = describeRoomSignal(p) + ";discoveredCallback=" + name
-                                + ";stableRoomId=" + stableId;
+                            String signal = "stableRoomId=" + stableId + ";discoveredCallback=" + name
+                                + ";" + describeRoomSignal(p);
                             emit("LIVE_FRAGMENT_VISIBLE", owner, name, changed, signal,
                                 System.identityHashCode(p.thisObject));
                         }
