@@ -260,20 +260,12 @@ public final class TikTokHook implements IXposedHookLoadPackage {
                             }
                             String signal = "candidateCallback=" + methodSignature +
                                 ";stableRoomId=" + stableId + returnSignal + ";" + describeRoomSignal(p);
-                            // getRoomId() is the first verified stable identity source. Only accept
-                            // it from the currently resumed LivePlayFragment, never a stale fragment.
-                            if (roomIdGetter && LIVE_FRAGMENT.equals(owner) &&
-                                instanceId == activeLiveFragmentInstanceId && !stableId.isEmpty()) {
-                                boolean identityChanged = observeRoomIdentity(stableId);
-                                if (identityChanged) {
-                                    emit("LIVE_FRAGMENT_VISIBLE", owner, name, true, signal,
-                                        instanceId, true);
-                                }
-                            }
+                            // Keep getter observations diagnostic-only here. The app process
+                            // validates the instance against its persisted active Fragment state.
                             String diagnosticKey = key + "#" + instanceId;
                             if (shouldEmitCandidateDiagnostic(diagnosticKey, signal)) {
                                 emit("LIVE_FRAGMENT_DIAGNOSTIC", owner, name, false,
-                                    signal, instanceId, false);
+                                    signal, instanceId, false, roomIdGetter ? stableId : "");
                             }
                         }
                     });
@@ -446,6 +438,11 @@ public final class TikTokHook implements IXposedHookLoadPackage {
 
     private void emit(String type, String owner, String method, boolean forceNewRoom, String roomSignal,
                       int instanceId, boolean stableRoomIdentityChanged) {
+        emit(type, owner, method, forceNewRoom, roomSignal, instanceId, stableRoomIdentityChanged, "");
+    }
+
+    private void emit(String type, String owner, String method, boolean forceNewRoom, String roomSignal,
+                      int instanceId, boolean stableRoomIdentityChanged, String stableRoomId) {
         try {
             Class<?> thread = XposedHelpers.findClass("android.app.ActivityThread", null);
             Context context = (Context) XposedHelpers.callStaticMethod(thread, "currentApplication");
@@ -456,6 +453,7 @@ public final class TikTokHook implements IXposedHookLoadPackage {
             event.putExtra("method", method);
             event.putExtra("force_new_room", forceNewRoom);
             event.putExtra("room_identity_changed", stableRoomIdentityChanged);
+            event.putExtra("stable_room_id", stableRoomId);
             event.putExtra("room_signal", roomSignal);
             event.putExtra("instance_id", instanceId);
             event.putExtra("time", System.currentTimeMillis());
