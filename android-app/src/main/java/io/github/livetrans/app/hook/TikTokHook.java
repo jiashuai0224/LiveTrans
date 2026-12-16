@@ -203,8 +203,12 @@ public final class TikTokHook implements IXposedHookLoadPackage {
             for (Method method : type.getDeclaredMethods()) {
                 String name = method.getName();
                 String lower = name.toLowerCase(java.util.Locale.ROOT);
-                if (!isCandidateRoomCallback(lower) || Modifier.isStatic(method.getModifiers()) ||
-                    method.isSynthetic() || method.isBridge()) continue;
+                // Avoid instrumenting inherited AndroidX Fragment plumbing (which produces
+                // hundreds of irrelevant lifecycle callbacks). Keep TikTok-owned room getters
+                // and transition callbacks, plus directly declared methods on the root class.
+                boolean tikTokOwned = method.getDeclaringClass().getName().startsWith("com.bytedance.android.livesdk.");
+                if (!tikTokOwned || !isCandidateRoomCallback(lower) ||
+                    Modifier.isStatic(method.getModifiers()) || method.isSynthetic() || method.isBridge()) continue;
 
                 StringBuilder signature = new StringBuilder(method.getDeclaringClass().getName())
                     .append("#").append(name).append("(");
@@ -226,8 +230,26 @@ public final class TikTokHook implements IXposedHookLoadPackage {
                         @Override protected void afterHookedMethod(MethodHookParam p) {
                             int instanceId = p.thisObject == null ? 0 : System.identityHashCode(p.thisObject);
                             String stableId = extractStableRoomId(p);
+                            Object returned = p.getResult();
+                            boolean roomIdGetter = "getRoomId".equals(name) ||
+                                "getLiveRoomId".equals(name) || "get_room_id".equals(name) ||
+                                "getLive_room_id".equals(name);
+                            String returnSignal = "";
+                            if (roomIdGetter && returned instanceof Number) {
+                                long roomIdValue = ((Number) returned).longValue();
+                                if (roomIdValue > 0L) {
+                                    returnSignal = ";getterRoomId=" + roomIdValue;
+                                    stableId = String.valueOf(roomIdValue);
+                                }
+                            } else if (roomIdGetter && returned instanceof String) {
+                                String roomIdValue = ((String) returned).trim();
+                                if (!roomIdValue.isEmpty() && !"0".equals(roomIdValue)) {
+                                    returnSignal = ";getterRoomId=" + roomIdValue;
+                                    stableId = roomIdValue;
+                                }
+                            }
                             String signal = "candidateCallback=" + methodSignature +
-                                ";stableRoomId=" + stableId + ";" + describeRoomSignal(p);
+                                ";stableRoomId=" + stableId + returnSignal + ";" + describeRoomSignal(p);
                             String diagnosticKey = key + "#" + instanceId;
                             if (shouldEmitCandidateDiagnostic(diagnosticKey, signal)) {
                                 emit("LIVE_FRAGMENT_DIAGNOSTIC", owner, name, false,
