@@ -142,7 +142,7 @@ public final class TikTokHook implements IXposedHookLoadPackage {
                             boolean force = identityChanged || (stableId.isEmpty() && isNewRoomMethod(method));
                             emit(event, className, method, force,
                                 "stableRoomId=" + stableId + ";" + describeRoomSignal(p),
-                                System.identityHashCode(p.thisObject));
+                                System.identityHashCode(p.thisObject), identityChanged);
                         }
                     });
                     if (hooks == null || hooks.isEmpty()) XposedBridge.log(TAG + "method unavailable: " + key);
@@ -175,7 +175,7 @@ public final class TikTokHook implements IXposedHookLoadPackage {
                             String signal = "stableRoomId=" + stableId + ";discoveredCallback=" + name
                                 + ";" + describeRoomSignal(p);
                             emit("LIVE_FRAGMENT_VISIBLE", owner, name, changed, signal,
-                                System.identityHashCode(p.thisObject));
+                                System.identityHashCode(p.thisObject), changed);
                         }
                     });
                     XposedBridge.log(TAG + "discovered room callback " + key);
@@ -322,6 +322,11 @@ public final class TikTokHook implements IXposedHookLoadPackage {
     }
 
     private void emit(String type, String owner, String method, boolean forceNewRoom, String roomSignal, int instanceId) {
+        emit(type, owner, method, forceNewRoom, roomSignal, instanceId, false);
+    }
+
+    private void emit(String type, String owner, String method, boolean forceNewRoom, String roomSignal,
+                      int instanceId, boolean stableRoomIdentityChanged) {
         try {
             Class<?> thread = XposedHelpers.findClass("android.app.ActivityThread", null);
             Context context = (Context) XposedHelpers.callStaticMethod(thread, "currentApplication");
@@ -331,6 +336,7 @@ public final class TikTokHook implements IXposedHookLoadPackage {
             event.putExtra("owner", owner);
             event.putExtra("method", method);
             event.putExtra("force_new_room", forceNewRoom);
+            event.putExtra("room_identity_changed", stableRoomIdentityChanged);
             event.putExtra("room_signal", roomSignal);
             event.putExtra("instance_id", instanceId);
             event.putExtra("time", System.currentTimeMillis());
