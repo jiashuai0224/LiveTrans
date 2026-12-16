@@ -108,6 +108,21 @@ class TikTokRoomEventReceiver : BroadcastReceiver() {
         val owner = intent.getStringExtra("owner").orEmpty()
         val method = intent.getStringExtra("method").orEmpty()
         val type = intent.getStringExtra("type").orEmpty()
+
+        // Diagnostic-only callback inventory and state snapshots. Never feed these into the
+        // room identity reducer: a player/page callback is evidence, not proof of a room switch.
+        if (type == "LIVE_FRAGMENT_DIAGNOSTIC") {
+            if (owner !in ALLOWED_OWNERS) {
+                Log.w(TAG, "Ignored diagnostic hook from owner=$owner")
+                return
+            }
+            val signal = intent.getStringExtra("room_signal").orEmpty().take(1800)
+            DiagnosticLogger.info(context, "TikTokRoomProbe",
+                "owner=$owner method=$method instance=" +
+                    intent.getIntExtra("instance_id", 0) + " signal=$signal")
+            return
+        }
+
         val dynamicRoomCallback = owner == LIVE_PLAY_FRAGMENT && isDynamicRoomCallback(method)
         if (owner !in ALLOWED_OWNERS || (method !in ALLOWED_METHODS && !dynamicRoomCallback)) {
             Log.w(TAG, "Ignored lifecycle hook owner=$owner method=$method")
