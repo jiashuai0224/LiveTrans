@@ -8,6 +8,8 @@ import android.content.Context;
 import android.content.Intent;
 import java.util.HashSet;
 import java.util.Set;
+import java.util.HashMap;
+import java.util.Map;
 import java.util.IdentityHashMap;
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
@@ -27,6 +29,7 @@ public final class TikTokHook implements IXposedHookLoadPackage {
     private static final String LIVE_FRAGMENT = "com.bytedance.android.livesdk.chatroom.ui.LivePlayFragment";
     private static final String ROOM_FRAGMENT = "com.bytedance.android.livesdk.LiveRoomFragment";
     private static final Set<String> INSTALLED = new HashSet<>();
+    private static final Map<String, String> LAST_DIAGNOSTIC_SIGNATURE = new HashMap<>();
     private static volatile boolean firstAudioWriteLogged = false;
     private static volatile String currentProcessName = "unknown";
     private static volatile String lastObservedRoomId = "";
@@ -150,6 +153,7 @@ public final class TikTokHook implements IXposedHookLoadPackage {
                 } catch (Throwable t) { XposedBridge.log(TAG + "hook failed " + key + ": " + t); }
             }
             hookDiscoveredRoomCallbacks(type, className);
+            hookCandidateCallbacks(type, className);
         } catch (Throwable t) { XposedBridge.log(TAG + "class unavailable " + className + ": " + t); }
     }
 
@@ -184,6 +188,79 @@ public final class TikTokHook implements IXposedHookLoadPackage {
                 }
             }
             type = type.getSuperclass();
+        }
+    }
+
+    /**
+     * TikTok changes room state through version-specific player/page callbacks that do not
+     * necessarily contain the word "room". Observe a bounded set of candidate callbacks for
+     * diagnostics only; these events never create or clear a room epoch.
+     */
+    private void hookCandidateCallbacks(Class<?> root, String owner) {
+        Class<?> type = root;
+        int hierarchyDepth = 0;
+        while (type != null && type != Object.class && hierarchyDepth++ < 4) {
+            for (Method method : type.getDeclaredMethods()) {
+                String name = method.getName();
+                String lower = name.toLowerCase(java.util.Locale.ROOT);
+                if (!isCandidateRoomCallback(lower) || Modifier.isStatic(method.getModifiers()) ||
+                    method.isSynthetic() || method.isBridge()) continue;
+
+                StringBuilder signature = new StringBuilder(method.getDeclaringClass().getName())
+                    .append("#").append(name).append("(");
+                Class<?>[] parameters = method.getParameterTypes();
+                for (int i = 0; i < parameters.length; i++) {
+                    if (i > 0) signature.append(",");
+                    signature.append(parameters[i].getName());
+                }
+                signature.append("):").append(method.getReturnType().getName());
+                String methodSignature = signature.toString();
+                String key = "candidate:" + methodSignature;
+                if (!INSTALLED.add(key)) continue;
+
+                // Record the available callback inventory once per loaded TikTok class version.
+                emit("LIVE_FRAGMENT_DIAGNOSTIC", owner, name, false,
+                    "candidateMethodInventory=" + methodSignature, 0, false);
+                try {
+                    XposedBridge.hookMethod(method, new XC_MethodHook() {
+                        @Override protected void afterHookedMethod(MethodHookParam p) {
+                            int instanceId = p.thisObject == null ? 0 : System.identityHashCode(p.thisObject);
+                            String stableId = extractStableRoomId(p);
+                            String signal = "candidateCallback=" + methodSignature +
+                                ";stableRoomId=" + stableId + ";" + describeRoomSignal(p);
+                            String diagnosticKey = key + "#" + instanceId;
+                            if (shouldEmitCandidateDiagnostic(diagnosticKey, signal)) {
+                                emit("LIVE_FRAGMENT_DIAGNOSTIC", owner, name, false,
+                                    signal, instanceId, false);
+                            }
+                        }
+                    });
+                    XposedBridge.log(TAG + "hooked candidate callback " + methodSignature);
+                } catch (Throwable t) {
+                    XposedBridge.log(TAG + "candidate callback hook failed " + methodSignature + ": " + t);
+                }
+            }
+            type = type.getSuperclass();
+        }
+    }
+
+    private static boolean isCandidateRoomCallback(String name) {
+        String[] tokens = {
+            "room", "live", "enter", "switch", "change", "replace", "join",
+            "create", "load", "page", "fragment", "player", "stream", "prepare",
+            "start", "attach", "route"
+        };
+        for (String token : tokens) if (name.contains(token)) return true;
+        return false;
+    }
+
+    private static boolean shouldEmitCandidateDiagnostic(String key, String signature) {
+        synchronized (LAST_DIAGNOSTIC_SIGNATURE) {
+            String previous = LAST_DIAGNOSTIC_SIGNATURE.get(key);
+            if (signature.equals(previous)) return false;
+            if (LAST_DIAGNOSTIC_SIGNATURE.size() > 256) LAST_DIAGNOSTIC_SIGNATURE.clear();
+            LAST_DIAGNOSTIC_SIGNATURE.put(key, signature);
+            return true;
         }
     }
 
