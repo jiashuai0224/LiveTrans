@@ -102,6 +102,23 @@ class TikTokRoomIdentityReducerTest {
         assertFalse(duplicate.roomChanged)
     }
 
+    @Test fun stableRoomIdentityChangeBypassesDuplicateSignalWindow() {
+        val opened = TikTokRoomIdentityReducer.reduce(
+            TikTokRoomIdentityReducer.State(), owner, "onResume", true, 909, false, 1_000L
+        )
+        val firstRoomChange = TikTokRoomIdentityReducer.reduce(
+            opened.state, owner, "onRoomChanged", true, 909, true, 2_000L
+        )
+        val confirmedIdentityChange = TikTokRoomIdentityReducer.reduce(
+            firstRoomChange.state, owner, "onResume", true, 909, true, 2_500L,
+            stableRoomIdentityChanged = true,
+        )
+
+        assertEquals(2L, firstRoomChange.state.epoch)
+        assertTrue(confirmedIdentityChange.roomChanged)
+        assertEquals(3L, confirmedIdentityChange.state.epoch)
+    }
+
     @Test fun lifecycleHideSignalsAreNotTreatedAsRoomEnds() {
         assertEquals(0L, TikTokRoomIdentityReducer.hideEventDelayMs("onPause"))
         assertEquals(0L, TikTokRoomIdentityReducer.hideEventDelayMs("onConceal"))
