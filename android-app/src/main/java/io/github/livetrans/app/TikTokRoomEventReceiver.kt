@@ -107,7 +107,8 @@ class TikTokRoomEventReceiver : BroadcastReceiver() {
         val owner = intent.getStringExtra("owner").orEmpty()
         val method = intent.getStringExtra("method").orEmpty()
         val type = intent.getStringExtra("type").orEmpty()
-        if (owner !in ALLOWED_OWNERS || method !in ALLOWED_METHODS) {
+        val dynamicRoomCallback = owner == LIVE_PLAY_FRAGMENT && isDynamicRoomCallback(method)
+        if (owner !in ALLOWED_OWNERS || (method !in ALLOWED_METHODS && !dynamicRoomCallback)) {
             Log.w(TAG, "Ignored lifecycle hook owner=$owner method=$method")
             return
         }
@@ -165,7 +166,7 @@ class TikTokRoomEventReceiver : BroadcastReceiver() {
             .putLong(PREF_HOOK_EVENT_TIME, now)
             .apply()
 
-        val roomSignal = intent.getStringExtra("room_signal").orEmpty().take(300)
+        val roomSignal = intent.getStringExtra("room_signal").orEmpty().take(1800)
         DiagnosticLogger.info(context, "TikTokRoomEvent",
             "type=$type owner=$owner method=$method active=$active " +
                 "forceNewRoom=${intent.getBooleanExtra("force_new_room", false)} " +
@@ -185,6 +186,13 @@ class TikTokRoomEventReceiver : BroadcastReceiver() {
             .putExtra(EXTRA_ROOM_ID, roomId)
             .putExtra(EXTRA_ACTIVE, next.active)
         runCatching { context.startService(service) }
+    }
+
+    private fun isDynamicRoomCallback(method: String): Boolean {
+        val name = method.lowercase()
+        return name.contains("room") && listOf(
+            "enter", "start", "change", "switch", "replace", "join", "create", "load"
+        ).any(name::contains)
     }
 
     companion object {
