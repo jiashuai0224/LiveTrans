@@ -109,6 +109,24 @@ class TikTokRoomEventReceiver : BroadcastReceiver() {
         val method = intent.getStringExtra("method").orEmpty()
         val type = intent.getStringExtra("type").orEmpty()
 
+        if (type == "TIKTOK_PAGE_DIAGNOSTIC") {
+            val owner = intent.getStringExtra("owner").orEmpty()
+            val method = intent.getStringExtra("method").orEmpty()
+            val instanceId = intent.getIntExtra("instance_id", 0)
+            val signal = intent.getStringExtra("room_signal").orEmpty().take(1800)
+            val allowedPackage = owner.startsWith("com.ss.android.ugc.aweme.") ||
+                owner.startsWith("com.bytedance.android.")
+            val pageClass = owner.contains("Feed", ignoreCase = true) ||
+                owner.contains("Video", ignoreCase = true) ||
+                owner.contains("Player", ignoreCase = true) ||
+                owner.contains("Live", ignoreCase = true)
+            if (allowedPackage && pageClass) {
+                DiagnosticLogger.info(context, "TikTokPageProbe",
+                    "owner=$owner method=$method instance=$instanceId signal=$signal")
+            }
+            return
+        }
+
         // Callback inventory is diagnostic-only, but getRoomId is a verified stable identity
         // source. Validate it against the app process's persisted active Fragment instance.
         if (type == "LIVE_FRAGMENT_DIAGNOSTIC") {
