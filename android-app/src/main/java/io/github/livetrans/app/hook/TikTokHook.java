@@ -149,13 +149,16 @@ public final class TikTokHook implements IXposedHookLoadPackage {
                             }
                             String event = isHiddenMethod(method) ? "LIVE_FRAGMENT_HIDDEN" : "LIVE_FRAGMENT_VISIBLE";
                             String stableId = extractStableRoomId(p);
+                            if (stableId.isEmpty() && !isHiddenMethod(method)) {
+                                stableId = readStableRoomId(p.thisObject);
+                            }
                             // A stale fragment's onPause may still expose its previous room model.
                             // Never let hidden lifecycle callbacks roll the observed room identity back.
                             boolean identityChanged = !isHiddenMethod(method) && observeRoomIdentity(stableId);
                             boolean force = identityChanged || (stableId.isEmpty() && isNewRoomMethod(method));
                             emit(event, className, method, force,
                                 "stableRoomId=" + stableId + ";" + describeRoomSignal(p),
-                                instanceId, identityChanged);
+                                instanceId, identityChanged, stableId);
                         }
                     });
                     if (hooks == null || hooks.isEmpty()) XposedBridge.log(TAG + "method unavailable: " + key);
