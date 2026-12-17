@@ -103,11 +103,18 @@ class TikTokRoomEventReceiver : BroadcastReceiver() {
         if (intent?.action != ACTION) return
         if (!HookBroadcastSecurity.isTikTokSender(this)) {
             Log.w(TAG, "Rejected TikTok lifecycle broadcast: sender package mismatch")
+            DiagnosticLogger.info(context, "TikTokRoomEvent",
+                "Rejected Hook broadcast action=" + intent.action + " reason=sender-package-mismatch")
             return
         }
         val owner = intent.getStringExtra("owner").orEmpty()
         val method = intent.getStringExtra("method").orEmpty()
         val type = intent.getStringExtra("type").orEmpty()
+        DiagnosticLogger.info(context, "TikTokRoomEvent",
+            "Received Hook broadcast type=" + type + " owner=" + owner + " method=" + method +
+                " instance=" + intent.getIntExtra("instance_id", 0) +
+                " stableRoomId=" + intent.getStringExtra("stable_room_id").orEmpty() +
+                " forceNewRoom=" + intent.getBooleanExtra("force_new_room", false))
 
         if (type == "TIKTOK_PAGE_DIAGNOSTIC") {
             val owner = intent.getStringExtra("owner").orEmpty()
@@ -123,6 +130,9 @@ class TikTokRoomEventReceiver : BroadcastReceiver() {
             if (allowedPackage && pageClass) {
                 DiagnosticLogger.info(context, "TikTokPageProbe",
                     "owner=$owner method=$method instance=$instanceId signal=$signal")
+            } else {
+                DiagnosticLogger.info(context, "TikTokPageProbe",
+                    "Dropped page probe owner=$owner method=$method instance=$instanceId allowedPackage=$allowedPackage pageClass=$pageClass")
             }
             return
         }
