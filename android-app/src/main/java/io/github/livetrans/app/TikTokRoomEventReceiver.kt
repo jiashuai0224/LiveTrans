@@ -179,6 +179,24 @@ class TikTokRoomEventReceiver : BroadcastReceiver() {
         val prefs = context.getSharedPreferences("media_identity", Context.MODE_PRIVATE)
         val now = intent.getLongExtra("time", System.currentTimeMillis())
         val instanceId = intent.getIntExtra("instance_id", 0)
+        val stableRoomId = intent.getStringExtra("stable_room_id").orEmpty()
+        if (active && owner == LIVE_PLAY_FRAGMENT && stableRoomId.isNotBlank()) {
+            val knownRoomId = prefs.getString(PREF_HOOK_STABLE_ROOM_ID, "").orEmpty()
+            when {
+                knownRoomId.isBlank() -> {
+                    prefs.edit().putString(PREF_HOOK_STABLE_ROOM_ID, stableRoomId).apply()
+                    DiagnosticLogger.info(context, "TikTokRoomEvent",
+                        "Initialized stable room identity=$stableRoomId from $method instance=$instanceId")
+                }
+                knownRoomId != stableRoomId -> {
+                    intent.putExtra("force_new_room", true)
+                    intent.putExtra("room_identity_changed", true)
+                    DiagnosticLogger.info(context, "TikTokRoomEvent",
+                        "Detected stable room identity change from callback $method: " +
+                            "$knownRoomId -> $stableRoomId instance=$instanceId")
+                }
+            }
+        }
         val previous = TikTokRoomIdentityReducer.State(
             epoch = prefs.getLong(PREF_HOOK_ROOM_EPOCH, 1L).coerceAtLeast(1L),
             activeInstanceId = prefs.getInt(PREF_HOOK_ACTIVE_INSTANCE, 0),
@@ -213,6 +231,9 @@ class TikTokRoomEventReceiver : BroadcastReceiver() {
             .putLong(PREF_HOOK_FORCE_TIME, next.lastForceAt)
             .putBoolean(PREF_HOOK_ACTIVE, next.active)
             .putString(PREF_HOOK_ROOM_ID, roomId)
+            .apply { if (active && owner == LIVE_PLAY_FRAGMENT && stableRoomId.isNotBlank()) {
+                putString(PREF_HOOK_STABLE_ROOM_ID, stableRoomId)
+            } }
             .putLong(PREF_HOOK_EVENT_TIME, now)
             .apply()
 
