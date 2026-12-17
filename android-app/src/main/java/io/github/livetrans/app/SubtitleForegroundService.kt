@@ -53,6 +53,10 @@ class SubtitleForegroundService : Service() {
     private var monitor: MediaSessionIdentityMonitor? = null
     private var overlay: SubtitleOverlayController? = null
     private var listener: MediaSessionListener? = null
+    // Serialize media-epoch changes with Gemini callbacks. Otherwise an old event can
+    // capture a valid snapshot, lose the race to a room clear, then render that snapshot
+    // after the new room has already become active.
+    private val subtitleStateLock = Any()
     private var apiKey: String? = null
     private val mainHandler = Handler(Looper.getMainLooper())
     private val mediaPrefs by lazy { getSharedPreferences("media_identity", MODE_PRIVATE) }
@@ -496,45 +500,51 @@ class SubtitleForegroundService : Service() {
 
     private fun createSessionListener() = object : MediaSessionListener {
         override fun onMediaChanged(previous: SessionToken?, current: SessionToken) {
-            val oldKey = previous?.mediaKey ?: lastMediaKey
-            val changed = previous == null || previous.mediaKey != current.mediaKey
-            // Clear the visible overlay synchronously at the media-epoch boundary. The
-            // coordinator activation below invalidates the old token, so late old-media
-            // transcripts cannot repopulate this blank overlay.
-            if (changed) {
-                overlay?.clear()
-                DiagnosticLogger.info(this@SubtitleForegroundService, "SubtitleOverlay",
-                    "Cleared overlay at media epoch boundary old=${oldKey?.value ?: "none"} new=${current.mediaKey.value}")
+            synchronized(subtitleStateLock) {
+                val oldKey = previous?.mediaKey ?: lastMediaKey
+                val changed = previous == null || previous.mediaKey != current.mediaKey
+                // Serialize the clear and coordinator activation against every Gemini callback.
+                // This guarantees an old snapshot is either rendered before this clear or rejected
+                // after activation; it can never be applied after the new epoch's blank snapshot.
+                if (changed) {
+                    overlay?.clear()
+                    DiagnosticLogger.info(this@SubtitleForegroundService, "SubtitleOverlay",
+                        "Cleared overlay at media epoch boundary old=${oldKey?.value ?: "none"} new=${current.mediaKey.value}")
+                }
+                lastMediaKey = current.mediaKey
+                mediaPrefs.edit().putString(PREF_LAST_MEDIA_KEY, current.mediaKey.value).apply()
+                applyEffects(pairer?.activate(current).orEmpty())
             }
-            lastMediaKey = current.mediaKey
-            mediaPrefs.edit().putString(PREF_LAST_MEDIA_KEY, current.mediaKey.value).apply()
-            applyEffects(pairer?.activate(current).orEmpty())
         }
 
         override fun onEngineEvent(event: GeminiLiveEvent) {
-            val payloadChars = when (event) {
-                is GeminiLiveEvent.InputTranscript -> event.text.length
-                is GeminiLiveEvent.OutputTranscript -> event.text.length
-                else -> 0
+            synchronized(subtitleStateLock) {
+                val payloadChars = when (event) {
+                    is GeminiLiveEvent.InputTranscript -> event.text.length
+                    is GeminiLiveEvent.OutputTranscript -> event.text.length
+                    else -> 0
+                }
+                DiagnosticLogger.info(this@SubtitleForegroundService, "GeminiEvent",
+                    "Engine event type=" + event.javaClass.simpleName +
+                        " payloadChars=" + payloadChars +
+                        " token=" + event.token.sessionId.value)
+                val effects = pairer?.accept(event).orEmpty()
+                DiagnosticLogger.info(this@SubtitleForegroundService, "SubtitlePipeline",
+                    "Pairer result event=" + event.javaClass.simpleName +
+                        " effects=" + effects.joinToString(",") { it.javaClass.simpleName })
+                applyEffects(effects)
             }
-            DiagnosticLogger.info(this@SubtitleForegroundService, "GeminiEvent",
-                "Engine event type=" + event.javaClass.simpleName +
-                    " payloadChars=" + payloadChars +
-                    " token=" + event.token.sessionId.value)
-            val effects = pairer?.accept(event).orEmpty()
-            DiagnosticLogger.info(this@SubtitleForegroundService, "SubtitlePipeline",
-                "Pairer result event=" + event.javaClass.simpleName +
-                    " effects=" + effects.joinToString(",") { it.javaClass.simpleName })
-            applyEffects(effects)
         }
 
         override fun onSessionStopped(previous: SessionToken?) {
-            if (previous != null) {
-                applyEffects(pairer?.stopSession(previous).orEmpty())
-                // Explicitly invalidate queued overlay renders from the ended media epoch.
-                overlay?.clear()
-                DiagnosticLogger.info(this@SubtitleForegroundService, "SubtitleOverlay",
-                    "Cleared floating subtitle overlay after session stop media=${previous.mediaKey.value}")
+            synchronized(subtitleStateLock) {
+                if (previous != null) {
+                    applyEffects(pairer?.stopSession(previous).orEmpty())
+                    // Explicitly invalidate queued overlay renders from the ended media epoch.
+                    overlay?.clear()
+                    DiagnosticLogger.info(this@SubtitleForegroundService, "SubtitleOverlay",
+                        "Cleared floating subtitle overlay after session stop media=${previous.mediaKey.value}")
+                }
             }
         }
     }
