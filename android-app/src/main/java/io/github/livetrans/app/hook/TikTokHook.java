@@ -34,6 +34,8 @@ public final class TikTokHook implements IXposedHookLoadPackage {
     private static volatile String currentProcessName = "unknown";
     private static volatile String lastObservedRoomId = "";
     private static volatile int activeLiveFragmentInstanceId = 0;
+    private static volatile int discoveredVideoClassCount = 0;
+    private static volatile int hookedVideoMethodCount = 0;
 
     @Override public void handleLoadPackage(XC_LoadPackage.LoadPackageParam lp) {
         if (!TIKTOK.equals(lp.packageName)) return;
@@ -43,6 +45,7 @@ public final class TikTokHook implements IXposedHookLoadPackage {
         hookAudioTrackWrites();
         hookActivityLifecycle();
         hookTikTokFragmentPageDiagnostics(lp.classLoader);
+        hookFeedVideoClassDiscovery();
         hookLiveFragment(lp.classLoader, LIVE_FRAGMENT, new String[] {
             "onResume", "onPause", "onReveal", "onConceal", "startRoom", "endRoom",
             "enterRoom", "onRoomEnter", "onRoomStart", "onRoomChanged"
@@ -154,6 +157,182 @@ public final class TikTokHook implements IXposedHookLoadPackage {
             }
         } catch (Throwable t) {
             XposedBridge.log(TAG + "feed/video Fragment diagnostics unavailable: " + t);
+        }
+    }
+
+
+    /**
+     * Diagnostic-only discovery of TikTok feed/video model binding callbacks.
+     * No callback from this probe changes subtitle/session state.
+     */
+    private void hookFeedVideoClassDiscovery() {
+        try {
+            XposedBridge.hookAllMethods(ClassLoader.class, "loadClass", new XC_MethodHook() {
+                @Override protected void afterHookedMethod(MethodHookParam p) {
+                    try {
+                        Object result = p.getResult();
+                        if (!(result instanceof Class<?>)) return;
+                        Class<?> loaded = (Class<?>) result;
+                        String name = loaded.getName();
+                        if (!isCandidateFeedVideoClass(name)) return;
+                        hookFeedVideoClass(loaded);
+                    } catch (Throwable t) {
+                        XposedBridge.log(TAG + "feed/video class discovery skipped: " + t);
+                    }
+                }
+            });
+            XposedBridge.log(TAG + "installed TikTok feed/video class discovery hook");
+        } catch (Throwable t) {
+            XposedBridge.log(TAG + "feed/video class discovery unavailable: " + t);
+        }
+    }
+
+    private static boolean isCandidateFeedVideoClass(String name) {
+        if (name == null || !(name.startsWith("com.ss.android.ugc.aweme.") ||
+                name.startsWith("com.bytedance.android."))) return false;
+        String lower = name.toLowerCase(java.util.Locale.ROOT);
+        return lower.contains("feed") || lower.contains("video") ||
+            lower.contains("player") || lower.contains("aweme") ||
+            lower.contains("item") || lower.contains("adapter");
+    }
+
+    private void hookFeedVideoClass(Class<?> type) {
+        if (type == null || discoveredVideoClassCount >= 100) return;
+        String className = type.getName();
+        String classKey = "feed-video-class:" + className;
+        if (!INSTALLED.add(classKey)) return;
+        discoveredVideoClassCount++;
+        XposedBridge.log(TAG + "discovered feed/video class " + className +
+            " count=" + discoveredVideoClassCount);
+        int localHooks = 0;
+        for (Method method : type.getDeclaredMethods()) {
+            if (localHooks >= 20 || hookedVideoMethodCount >= 500) break;
+            String methodName = method.getName();
+            String lower = methodName.toLowerCase(java.util.Locale.ROOT);
+            if (Modifier.isAbstract(method.getModifiers()) || method.isSynthetic() || method.isBridge()) continue;
+            if (!isCandidateVideoCallback(lower)) continue;
+            StringBuilder signature = new StringBuilder(className).append("#").append(methodName).append("(");
+            Class<?>[] params = method.getParameterTypes();
+            for (int i = 0; i < params.length; i++) {
+                if (i > 0) signature.append(",");
+                signature.append(params[i].getName());
+            }
+            signature.append("):").append(method.getReturnType().getName());
+            String methodSignature = signature.toString();
+            String key = "feed-video-method:" + methodSignature;
+            if (!INSTALLED.add(key)) continue;
+            try {
+                XposedBridge.hookMethod(method, new XC_MethodHook() {
+                    @Override protected void afterHookedMethod(MethodHookParam p) {
+                        try {
+                            String signal = describeVideoSignal(p, methodSignature);
+                            if (signal.isEmpty()) return;
+                            int instanceId = p.thisObject == null ? 0 : System.identityHashCode(p.thisObject);
+                            String diagnosticKey = key + "#" + instanceId;
+                            if (shouldEmitCandidateDiagnostic(diagnosticKey, signal)) {
+                                emit("TIKTOK_VIDEO_DIAGNOSTIC", className, methodName, false,
+                                    signal, instanceId, false);
+                            }
+                        } catch (Throwable t) {
+                            XposedBridge.log(TAG + "video callback probe skipped " + methodSignature + ": " + t);
+                        }
+                    }
+                });
+                localHooks++;
+                hookedVideoMethodCount++;
+                emit("TIKTOK_VIDEO_DIAGNOSTIC", className, methodName, false,
+                    "callbackInventory=" + methodSignature, 0, false);
+            } catch (Throwable t) {
+                XposedBridge.log(TAG + "video callback hook failed " + methodSignature + ": " + t);
+            }
+        }
+        if (localHooks > 0) {
+            XposedBridge.log(TAG + "hooked feed/video callbacks class=" + className +
+                " methods=" + localHooks + " total=" + hookedVideoMethodCount);
+        }
+    }
+
+    private static boolean isCandidateVideoCallback(String name) {
+        String[] tokens = {"bind", "setdata", "onbind", "update", "play", "prepare",
+            "start", "switch", "select", "scroll", "page", "change", "attach", "load",
+            "submit", "display", "render", "holder"};
+        for (String token : tokens) if (name.contains(token)) return true;
+        return false;
+    }
+
+    private static String describeVideoSignal(XC_MethodHook.MethodHookParam p, String signature) {
+        StringBuilder out = new StringBuilder("callback=").append(signature)
+            .append(";thisClass=").append(p.thisObject == null ? "static" : p.thisObject.getClass().getName());
+        IdentityHashMap<Object, Boolean> seen = new IdentityHashMap<>();
+        boolean found = false;
+        if (p.args != null) {
+            for (int i = 0; i < Math.min(p.args.length, 8); i++) {
+                Object arg = p.args[i];
+                if (arg == null) continue;
+                out.append(";arg").append(i).append("Class=").append(arg.getClass().getName());
+                int before = out.length();
+                appendVideoIdentityFields(out, arg, 0, false, seen);
+                if (out.length() > before) found = true;
+            }
+        }
+        if (p.thisObject != null) {
+            int before = out.length();
+            appendVideoIdentityFields(out, p.thisObject, 0, false, seen);
+            if (out.length() > before) found = true;
+        }
+        Object result = p.getResult();
+        if (result != null) {
+            out.append(";returnClass=").append(result.getClass().getName());
+            int before = out.length();
+            appendVideoIdentityFields(out, result, 0, false, seen);
+            if (out.length() > before) found = true;
+        }
+        if (!found) return "";
+        String value = out.toString();
+        return value.length() > 1700 ? value.substring(0, 1700) : value;
+    }
+
+    private static void appendVideoIdentityFields(StringBuilder out, Object target, int depth,
+                                                   boolean insideVideoObject,
+                                                   IdentityHashMap<Object, Boolean> seen) {
+        if (target == null || depth > 4 || seen.size() > 80 ||
+            target instanceof String || target instanceof Number || target instanceof Boolean ||
+            target.getClass().isPrimitive() || target.getClass().getName().startsWith("java.")) return;
+        if (seen.put(target, Boolean.TRUE) != null) return;
+        Class<?> type = target.getClass();
+        String className = type.getName().toLowerCase(java.util.Locale.ROOT);
+        boolean videoContext = insideVideoObject || className.contains("aweme") ||
+            className.contains("video") || className.contains("item");
+        while (type != null && type != Object.class) {
+            for (java.lang.reflect.Field field : type.getDeclaredFields()) {
+                if (Modifier.isStatic(field.getModifiers()) || field.isSynthetic()) continue;
+                String rawName = field.getName();
+                String name = rawName.toLowerCase(java.util.Locale.ROOT).replace("_", "");
+                boolean directId = name.equals("awemeid") || name.equals("itemid") ||
+                    name.equals("groupid") || name.equals("videoid") ||
+                    (videoContext && (name.equals("id") || name.equals("mid")));
+                boolean nested = name.contains("aweme") || name.contains("item") ||
+                    name.contains("video") || name.contains("feed") || name.contains("model") ||
+                    name.contains("data") || name.contains("detail") || name.contains("player") ||
+                    name.contains("holder") || name.contains("current") || name.contains("selected") ||
+                    name.contains("content");
+                try {
+                    field.setAccessible(true);
+                    Object value = field.get(target);
+                    if (directId && (value instanceof String || value instanceof Number)) {
+                        String id = String.valueOf(value).trim();
+                        if (!id.isEmpty() && !"0".equals(id) && !"null".equals(id)) {
+                            out.append(";videoIdField.").append(rawName).append("=").append(id);
+                        }
+                    } else if (value != null && !field.getType().isPrimitive() && nested) {
+                        appendVideoIdentityFields(out, value, depth + 1,
+                            videoContext || name.contains("aweme") || name.contains("item") ||
+                                name.contains("video"), seen);
+                    }
+                } catch (Throwable ignored) { }
+                if (out.length() > 1600 || seen.size() > 80) return;
+            }
+            type = type.getSuperclass();
         }
     }
 
