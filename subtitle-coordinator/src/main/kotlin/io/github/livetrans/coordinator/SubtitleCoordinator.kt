@@ -97,7 +97,15 @@ class SubtitleCoordinator {
         )
         live.remove(key)
         committed[key] = finalSegment
+        trimCommittedHistory()
         return listOf(CoordinatorEffect.Render(snapshot()))
+    }
+
+    private fun trimCommittedHistory() {
+        while (committed.size > MAX_COMMITTED_SEGMENTS) {
+            val oldestKey = committed.keys.firstOrNull() ?: break
+            committed.remove(oldestKey)
+        }
     }
 
     @Synchronized
@@ -134,4 +142,8 @@ class SubtitleCoordinator {
         liveSegments = live.values.toList(),
         committedSegments = committed.values.toList(),
     )
+
+    private companion object {
+        const val MAX_COMMITTED_SEGMENTS = 10
+    }
 }

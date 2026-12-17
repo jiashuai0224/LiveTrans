@@ -8,45 +8,121 @@ import org.junit.Test
 class TikTokRoomIdentityReducerTest {
     private val owner = "com.bytedance.android.livesdk.chatroom.ui.LivePlayFragment"
 
-    @Test fun fragmentHandoffCreatesRoomAndLatePauseCannotStopIt() {
+    @Test fun fragmentInstanceHandoffDoesNotCreateANewRoom() {
         val first = TikTokRoomIdentityReducer.reduce(
             TikTokRoomIdentityReducer.State(), owner, "onResume", true, 101, false, 1_000L
         )
-        assertTrue(first.accepted)
-        assertEquals(1L, first.state.epoch)
-
         val second = TikTokRoomIdentityReducer.reduce(
-            first.state, owner, "onResume", true, 202, false, 2_000L
+            first.state, owner, "onResume", true, 202, false, 1_100L
         )
-        assertTrue(second.roomChanged)
-        assertEquals(2L, second.state.epoch)
+
+        assertTrue(first.accepted)
+        assertTrue(second.accepted)
+        assertFalse(second.roomChanged)
+        assertEquals(1L, second.state.epoch)
         assertEquals(202, second.state.activeInstanceId)
 
         val stalePause = TikTokRoomIdentityReducer.reduce(
-            second.state, owner, "onPause", false, 101, false, 2_100L
+            second.state, owner, "onPause", false, 101, false, 1_200L
         )
         assertFalse(stalePause.accepted)
-        assertEquals(2L, stalePause.state.epoch)
+        assertEquals(1L, stalePause.state.epoch)
         assertTrue(stalePause.state.active)
         assertEquals(202, stalePause.state.activeInstanceId)
     }
 
-    @Test fun activeFragmentPauseStopsOnlyItsOwnRoom() {
+    @Test fun pauseAndConcealDoNotEndRoomOrClearItsEpoch() {
         val opened = TikTokRoomIdentityReducer.reduce(
             TikTokRoomIdentityReducer.State(), owner, "onResume", true, 303, false, 1_000L
         )
-        val hidden = TikTokRoomIdentityReducer.reduce(
+        val paused = TikTokRoomIdentityReducer.reduce(
             opened.state, owner, "onPause", false, 303, false, 2_000L
         )
-        assertTrue(hidden.accepted)
-        assertFalse(hidden.state.active)
-
-        val reopened = TikTokRoomIdentityReducer.reduce(
-            hidden.state, owner, "onResume", true, 303, false, 3_000L
+        val concealed = TikTokRoomIdentityReducer.reduce(
+            paused.state, owner, "onConceal", false, 303, false, 2_100L
         )
-        assertTrue(reopened.roomChanged)
-        assertEquals(2L, reopened.state.epoch)
+        val reopened = TikTokRoomIdentityReducer.reduce(
+            concealed.state, owner, "onResume", true, 303, false, 8_000L
+        )
+
+        assertFalse(paused.accepted)
+        assertFalse(concealed.accepted)
+        assertEquals(opened.state, paused.state)
+        assertEquals(opened.state, concealed.state)
+        assertFalse(reopened.roomChanged)
+        assertEquals(1L, reopened.state.epoch)
         assertTrue(reopened.state.active)
+    }
+
+    @Test fun explicitEndRoomEndsOnlyItsOwnActiveFragment() {
+        val opened = TikTokRoomIdentityReducer.reduce(
+            TikTokRoomIdentityReducer.State(), owner, "onResume", true, 404, false, 1_000L
+        )
+        val ended = TikTokRoomIdentityReducer.reduce(
+            opened.state, owner, "endRoom", false, 404, false, 2_000L
+        )
+        val staleEnd = TikTokRoomIdentityReducer.reduce(
+            ended.state, owner, "endRoom", false, 303, false, 2_100L
+        )
+
+        assertTrue(ended.accepted)
+        assertFalse(ended.state.active)
+        assertFalse(staleEnd.accepted)
+        assertEquals(1L, staleEnd.state.epoch)
+    }
+
+    @Test fun explicitRoomEntryCreatesEpochEvenAfterFragmentHandoff() {
+        val first = TikTokRoomIdentityReducer.reduce(
+            TikTokRoomIdentityReducer.State(), owner, "onResume", true, 505, false, 1_000L
+        )
+        val handoff = TikTokRoomIdentityReducer.reduce(
+            first.state, owner, "onResume", true, 606, false, 1_100L
+        )
+        val roomEntry = TikTokRoomIdentityReducer.reduce(
+            handoff.state, owner, "startRoom", true, 606, true, 1_200L
+        )
+
+        assertEquals(1L, handoff.state.epoch)
+        assertTrue(roomEntry.roomChanged)
+        assertEquals(2L, roomEntry.state.epoch)
+    }
+
+    @Test fun repeatedExplicitRoomSignalsAreDebounced() {
+        val opened = TikTokRoomIdentityReducer.reduce(
+            TikTokRoomIdentityReducer.State(), owner, "onResume", true, 707, false, 1_000L
+        )
+        val firstChange = TikTokRoomIdentityReducer.reduce(
+            opened.state, owner, "onRoomChanged", true, 707, true, 2_000L
+        )
+        val duplicate = TikTokRoomIdentityReducer.reduce(
+            firstChange.state, owner, "startRoom", true, 707, true, 2_500L
+        )
+        assertEquals(2L, firstChange.state.epoch)
+        assertEquals(2L, duplicate.state.epoch)
+        assertFalse(duplicate.roomChanged)
+    }
+
+    @Test fun stableRoomIdentityChangeBypassesDuplicateSignalWindow() {
+        val opened = TikTokRoomIdentityReducer.reduce(
+            TikTokRoomIdentityReducer.State(), owner, "onResume", true, 909, false, 1_000L
+        )
+        val firstRoomChange = TikTokRoomIdentityReducer.reduce(
+            opened.state, owner, "onRoomChanged", true, 909, true, 2_000L
+        )
+        val confirmedIdentityChange = TikTokRoomIdentityReducer.reduce(
+            firstRoomChange.state, owner, "onResume", true, 909, true, 2_500L,
+            stableRoomIdentityChanged = true,
+        )
+
+        assertEquals(2L, firstRoomChange.state.epoch)
+        assertTrue(confirmedIdentityChange.roomChanged)
+        assertEquals(3L, confirmedIdentityChange.state.epoch)
+    }
+
+    @Test fun lifecycleHideSignalsAreNotTreatedAsRoomEnds() {
+        assertEquals(0L, TikTokRoomIdentityReducer.hideEventDelayMs("onPause"))
+        assertEquals(0L, TikTokRoomIdentityReducer.hideEventDelayMs("onConceal"))
+        assertEquals(0L, TikTokRoomIdentityReducer.hideEventDelayMs("endRoom"))
     }
 
     @Test fun containerAndActivityLifecycleEventsCannotOwnRoomState() {
@@ -57,26 +133,11 @@ class TikTokRoomIdentityReducerTest {
         )
         val container = TikTokRoomIdentityReducer.reduce(
             initial, "com.bytedance.android.livesdk.LiveRoomFragment",
-            "onResume", true, 404, false, 1_100L
+            "onResume", true, 808, false, 1_100L
         )
         assertFalse(activity.accepted)
         assertFalse(container.accepted)
         assertEquals(initial, activity.state)
         assertEquals(initial, container.state)
-    }
-
-    @Test fun repeatedExplicitRoomSignalsAreDebounced() {
-        val opened = TikTokRoomIdentityReducer.reduce(
-            TikTokRoomIdentityReducer.State(), owner, "onResume", true, 505, false, 1_000L
-        )
-        val firstChange = TikTokRoomIdentityReducer.reduce(
-            opened.state, owner, "onRoomChanged", true, 505, true, 2_000L
-        )
-        val duplicate = TikTokRoomIdentityReducer.reduce(
-            firstChange.state, owner, "startRoom", true, 505, true, 2_500L
-        )
-        assertEquals(2L, firstChange.state.epoch)
-        assertEquals(2L, duplicate.state.epoch)
-        assertFalse(duplicate.roomChanged)
     }
 }

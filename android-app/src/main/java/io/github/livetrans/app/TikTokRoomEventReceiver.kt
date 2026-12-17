@@ -28,6 +28,13 @@ internal object TikTokRoomIdentityReducer {
         val reason: String,
     )
 
+    /**
+     * Fragment identity and ordinary lifecycle visibility are not room identity.
+     * Only explicit room-entry signals create a new epoch; endRoom is the only
+     * lifecycle callback authoritative enough to end the current room.
+     */
+    fun hideEventDelayMs(method: String): Long = 0L
+
     fun reduce(
         state: State,
         owner: String,
@@ -36,29 +43,23 @@ internal object TikTokRoomIdentityReducer {
         instanceId: Int,
         forceNewRoom: Boolean,
         now: Long,
+        stableRoomIdentityChanged: Boolean = false,
     ): Decision {
         if (owner != LIVE_PLAY_FRAGMENT || instanceId == 0) {
             return Decision(state, false, false, "non-authoritative-source")
         }
 
         if (active) {
-            val instanceChanged = state.active && state.activeInstanceId != instanceId
-            val resumedAfterLeave = !state.active && state.lastInstanceId != 0
-            val forceAccepted = forceNewRoom &&
-                (state.lastForceAt <= 0L || now - state.lastForceAt > FORCE_EVENT_DEDUP_MS) &&
-                !instanceChanged && !resumedAfterLeave
-
-            val changed = instanceChanged || resumedAfterLeave || forceAccepted
-            val nextEpoch = if (changed) state.epoch + 1L else state.epoch
-            val nextForceAt = when {
-                forceAccepted -> now
-                instanceChanged || resumedAfterLeave -> now
-                else -> state.lastForceAt
-            }
+            val forceAccepted = stableRoomIdentityChanged || (forceNewRoom && (
+                state.lastForceAt <= 0L ||
+                    now - state.lastForceAt > FORCE_EVENT_DEDUP_MS ||
+                    state.activeInstanceId != instanceId
+                ))
+            val nextEpoch = if (forceAccepted) state.epoch + 1L else state.epoch
             val reason = when {
-                instanceChanged -> "fragment-instance-handoff"
-                resumedAfterLeave -> "fragment-resumed-after-leave"
                 forceAccepted -> "explicit-room-change"
+                state.active && state.activeInstanceId != instanceId -> "fragment-handoff-same-room"
+                !state.active && state.lastInstanceId != 0 -> "resume-after-lifecycle-hide"
                 state.active && state.activeInstanceId == instanceId -> "same-fragment"
                 else -> "first-live-fragment"
             }
@@ -68,15 +69,18 @@ internal object TikTokRoomIdentityReducer {
                     activeInstanceId = instanceId,
                     lastInstanceId = instanceId,
                     active = true,
-                    lastForceAt = nextForceAt,
+                    lastForceAt = if (forceAccepted) now else state.lastForceAt,
                 ),
                 true,
-                changed,
+                forceAccepted,
                 reason,
             )
         }
 
-        // A delayed onPause/onConceal from a previous page must never stop the new room.
+        // onPause/onConceal describe visibility, not a confirmed room exit.
+        if (method != "endRoom") {
+            return Decision(state, false, false, "ignored-nonterminal-hide")
+        }
         if (!state.active || state.activeInstanceId != instanceId) {
             return Decision(state, false, false, "stale-hidden-instance")
         }
@@ -84,7 +88,7 @@ internal object TikTokRoomIdentityReducer {
             state.copy(activeInstanceId = 0, lastInstanceId = instanceId, active = false),
             true,
             false,
-            "active-fragment-hidden",
+            "explicit-room-ended",
         )
     }
 
@@ -99,12 +103,89 @@ class TikTokRoomEventReceiver : BroadcastReceiver() {
         if (intent?.action != ACTION) return
         if (!HookBroadcastSecurity.isTikTokSender(this)) {
             Log.w(TAG, "Rejected TikTok lifecycle broadcast: sender package mismatch")
+            DiagnosticLogger.info(context, "TikTokRoomEvent",
+                "Rejected Hook broadcast action=" + intent.action + " reason=sender-package-mismatch")
             return
         }
         val owner = intent.getStringExtra("owner").orEmpty()
         val method = intent.getStringExtra("method").orEmpty()
         val type = intent.getStringExtra("type").orEmpty()
-        if (owner !in ALLOWED_OWNERS || method !in ALLOWED_METHODS) {
+        DiagnosticLogger.info(context, "TikTokRoomEvent",
+            "Received Hook broadcast type=" + type + " owner=" + owner + " method=" + method +
+                " instance=" + intent.getIntExtra("instance_id", 0) +
+                " stableRoomId=" + intent.getStringExtra("stable_room_id").orEmpty() +
+                " forceNewRoom=" + intent.getBooleanExtra("force_new_room", false))
+
+        if (type == "TIKTOK_PAGE_DIAGNOSTIC") {
+            val owner = intent.getStringExtra("owner").orEmpty()
+            val method = intent.getStringExtra("method").orEmpty()
+            val instanceId = intent.getIntExtra("instance_id", 0)
+            val signal = intent.getStringExtra("room_signal").orEmpty().take(1800)
+            val allowedPackage = owner.startsWith("com.ss.android.ugc.aweme.") ||
+                owner.startsWith("com.bytedance.android.")
+            val pageClass = owner.contains("Feed", ignoreCase = true) ||
+                owner.contains("Video", ignoreCase = true) ||
+                owner.contains("Player", ignoreCase = true) ||
+                owner.contains("Live", ignoreCase = true)
+            if (allowedPackage && pageClass) {
+                DiagnosticLogger.info(context, "TikTokPageProbe",
+                    "owner=$owner method=$method instance=$instanceId signal=$signal")
+            } else {
+                DiagnosticLogger.info(context, "TikTokPageProbe",
+                    "Dropped page probe owner=$owner method=$method instance=$instanceId allowedPackage=$allowedPackage pageClass=$pageClass")
+            }
+            return
+        }
+
+        // Callback inventory is diagnostic-only, but getRoomId is a verified stable identity
+        // source. Validate it against the app process's persisted active Fragment instance.
+        if (type == "LIVE_FRAGMENT_DIAGNOSTIC") {
+            if (owner !in ALLOWED_OWNERS) {
+                Log.w(TAG, "Ignored diagnostic hook from owner=$owner")
+                return
+            }
+            val instanceId = intent.getIntExtra("instance_id", 0)
+            val signal = intent.getStringExtra("room_signal").orEmpty().take(1800)
+            val getterRoomId = intent.getStringExtra("stable_room_id").orEmpty()
+            DiagnosticLogger.info(context, "TikTokRoomProbe",
+                "owner=$owner method=$method instance=$instanceId signal=$signal")
+            if (owner == LIVE_PLAY_FRAGMENT && isStableRoomIdGetter(method) &&
+                instanceId != 0 && getterRoomId.isNotBlank()) {
+                val prefs = context.getSharedPreferences("media_identity", Context.MODE_PRIVATE)
+                val active = prefs.getBoolean(PREF_HOOK_ACTIVE, false)
+                val activeInstance = prefs.getInt(PREF_HOOK_ACTIVE_INSTANCE, 0)
+                if (!active || instanceId != activeInstance) {
+                    DiagnosticLogger.info(context, "TikTokRoomEvent",
+                        "Ignored roomId getter instance=$instanceId roomId=$getterRoomId " +
+                            "active=$active activeInstance=$activeInstance reason=inactive-fragment")
+                    return
+                }
+                val previousRoomId = prefs.getString(PREF_HOOK_STABLE_ROOM_ID, "").orEmpty()
+                if (previousRoomId.isBlank()) {
+                    prefs.edit().putString(PREF_HOOK_STABLE_ROOM_ID, getterRoomId).apply()
+                    DiagnosticLogger.info(context, "TikTokRoomEvent",
+                        "Initialized stable room identity=$getterRoomId instance=$instanceId")
+                    return
+                }
+                if (previousRoomId == getterRoomId) return
+
+                prefs.edit().putString(PREF_HOOK_STABLE_ROOM_ID, getterRoomId).apply()
+                DiagnosticLogger.info(context, "TikTokRoomEvent",
+                    "Confirmed stable room identity change $previousRoomId -> $getterRoomId " +
+                        "instance=$instanceId activeInstance=$activeInstance")
+                val roomChange = Intent(intent)
+                    .putExtra("type", "LIVE_FRAGMENT_VISIBLE")
+                    .putExtra("force_new_room", true)
+                    .putExtra("room_identity_changed", true)
+                processValidatedEvent(context, roomChange)
+            }
+            return
+        }
+
+        val dynamicRoomCallback = owner == LIVE_PLAY_FRAGMENT && isDynamicRoomCallback(method)
+        val stableRoomIdGetter = owner == LIVE_PLAY_FRAGMENT && isStableRoomIdGetter(method)
+        if (owner !in ALLOWED_OWNERS ||
+            (method !in ALLOWED_METHODS && !dynamicRoomCallback && !stableRoomIdGetter)) {
             Log.w(TAG, "Ignored lifecycle hook owner=$owner method=$method")
             return
         }
@@ -114,9 +195,36 @@ class TikTokRoomEventReceiver : BroadcastReceiver() {
             else -> return
         }
 
+        processValidatedEvent(context, intent)
+    }
+
+    private fun processValidatedEvent(context: Context, intent: Intent) {
+        val owner = intent.getStringExtra("owner").orEmpty()
+        val method = intent.getStringExtra("method").orEmpty()
+        val type = intent.getStringExtra("type").orEmpty()
+        val active = type == "LIVE_FRAGMENT_VISIBLE"
+
         val prefs = context.getSharedPreferences("media_identity", Context.MODE_PRIVATE)
         val now = intent.getLongExtra("time", System.currentTimeMillis())
         val instanceId = intent.getIntExtra("instance_id", 0)
+        val stableRoomId = intent.getStringExtra("stable_room_id").orEmpty()
+        if (active && owner == LIVE_PLAY_FRAGMENT && stableRoomId.isNotBlank()) {
+            val knownRoomId = prefs.getString(PREF_HOOK_STABLE_ROOM_ID, "").orEmpty()
+            when {
+                knownRoomId.isBlank() -> {
+                    prefs.edit().putString(PREF_HOOK_STABLE_ROOM_ID, stableRoomId).apply()
+                    DiagnosticLogger.info(context, "TikTokRoomEvent",
+                        "Initialized stable room identity=$stableRoomId from $method instance=$instanceId")
+                }
+                knownRoomId != stableRoomId -> {
+                    intent.putExtra("force_new_room", true)
+                    intent.putExtra("room_identity_changed", true)
+                    DiagnosticLogger.info(context, "TikTokRoomEvent",
+                        "Detected stable room identity change from callback $method: " +
+                            "$knownRoomId -> $stableRoomId instance=$instanceId")
+                }
+            }
+        }
         val previous = TikTokRoomIdentityReducer.State(
             epoch = prefs.getLong(PREF_HOOK_ROOM_EPOCH, 1L).coerceAtLeast(1L),
             activeInstanceId = prefs.getInt(PREF_HOOK_ACTIVE_INSTANCE, 0),
@@ -132,6 +240,7 @@ class TikTokRoomEventReceiver : BroadcastReceiver() {
             instanceId = instanceId,
             forceNewRoom = intent.getBooleanExtra("force_new_room", false),
             now = now,
+            stableRoomIdentityChanged = intent.getBooleanExtra("room_identity_changed", false),
         )
         if (!decision.accepted) {
             DiagnosticLogger.info(context, "TikTokRoomEvent",
@@ -150,13 +259,19 @@ class TikTokRoomEventReceiver : BroadcastReceiver() {
             .putLong(PREF_HOOK_FORCE_TIME, next.lastForceAt)
             .putBoolean(PREF_HOOK_ACTIVE, next.active)
             .putString(PREF_HOOK_ROOM_ID, roomId)
+            .apply { if (active && owner == LIVE_PLAY_FRAGMENT && stableRoomId.isNotBlank()) {
+                putString(PREF_HOOK_STABLE_ROOM_ID, stableRoomId)
+            } }
             .putLong(PREF_HOOK_EVENT_TIME, now)
             .apply()
 
+        val roomSignal = intent.getStringExtra("room_signal").orEmpty().take(1800)
         DiagnosticLogger.info(context, "TikTokRoomEvent",
             "type=$type owner=$owner method=$method active=$active " +
+                "forceNewRoom=${intent.getBooleanExtra("force_new_room", false)} " +
                 "decision=${decision.reason} roomChanged=${decision.roomChanged} " +
-                "room=$roomId instance=$instanceId activeInstance=${next.activeInstanceId}")
+                "room=$roomId instance=$instanceId activeInstance=${next.activeInstanceId} " +
+                "roomSignal=$roomSignal")
         Log.i(TAG, "TikTok LIVE event owner=$owner method=$method decision=${decision.reason} room=$roomId")
 
         // Persist the identity even if LiveTrans is not running. The service reads it on startup.
@@ -172,13 +287,26 @@ class TikTokRoomEventReceiver : BroadcastReceiver() {
         runCatching { context.startService(service) }
     }
 
+    private fun isDynamicRoomCallback(method: String): Boolean {
+        val name = method.lowercase()
+        return name.contains("room") && listOf(
+            "enter", "start", "change", "switch", "replace", "join", "create", "load"
+        ).any(name::contains)
+    }
+
+    private fun isStableRoomIdGetter(method: String): Boolean =
+        method == "getRoomId" || method == "getLiveRoomId" ||
+            method == "get_room_id" || method == "getLive_room_id"
+
     companion object {
         private const val TAG = "LiveTransRoomEvent"
         private const val ACTION = "io.github.livetrans.app.action.TIKTOK_ROOM_EVENT"
+        private const val LIVE_PLAY_FRAGMENT =
+            "com.bytedance.android.livesdk.chatroom.ui.LivePlayFragment"
+        private const val TIKTOK_PACKAGE = "com.zhiliaoapp.musically"
         const val EXTRA_PACKAGE_NAME = "hook_package_name"
         const val EXTRA_ROOM_ID = "hook_room_id"
         const val EXTRA_ACTIVE = "hook_media_active"
-        private const val TIKTOK_PACKAGE = "com.zhiliaoapp.musically"
         private const val PREF_HOOK_ACTIVE = "hookLiveActive"
         private const val PREF_HOOK_ROOM_ID = "hookRoomId"
         private const val PREF_HOOK_ROOM_EPOCH = "hookRoomEpoch"
@@ -186,9 +314,10 @@ class TikTokRoomEventReceiver : BroadcastReceiver() {
         private const val PREF_HOOK_LAST_INSTANCE = "hookLastFragmentInstance"
         private const val PREF_HOOK_FORCE_TIME = "hookLastForceAt"
         private const val PREF_HOOK_EVENT_TIME = "hookLiveEventAt"
+        private const val PREF_HOOK_STABLE_ROOM_ID = "hookStableRoomIdentity"
         private val ALLOWED_OWNERS = setOf(
             "com.ss.android.ugc.aweme.live.LivePlayActivity",
-            "com.bytedance.android.livesdk.chatroom.ui.LivePlayFragment",
+            LIVE_PLAY_FRAGMENT,
             "com.bytedance.android.livesdk.LiveRoomFragment",
         )
         private val ALLOWED_METHODS = setOf(

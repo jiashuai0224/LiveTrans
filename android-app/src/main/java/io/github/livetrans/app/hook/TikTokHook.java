@@ -8,6 +8,11 @@ import android.content.Context;
 import android.content.Intent;
 import java.util.HashSet;
 import java.util.Set;
+import java.util.HashMap;
+import java.util.Map;
+import java.util.IdentityHashMap;
+import java.lang.reflect.Method;
+import java.lang.reflect.Modifier;
 import de.robv.android.xposed.IXposedHookLoadPackage;
 import de.robv.android.xposed.XC_MethodHook;
 import de.robv.android.xposed.XposedBridge;
@@ -24,8 +29,11 @@ public final class TikTokHook implements IXposedHookLoadPackage {
     private static final String LIVE_FRAGMENT = "com.bytedance.android.livesdk.chatroom.ui.LivePlayFragment";
     private static final String ROOM_FRAGMENT = "com.bytedance.android.livesdk.LiveRoomFragment";
     private static final Set<String> INSTALLED = new HashSet<>();
+    private static final Map<String, String> LAST_DIAGNOSTIC_SIGNATURE = new HashMap<>();
     private static volatile boolean firstAudioWriteLogged = false;
     private static volatile String currentProcessName = "unknown";
+    private static volatile String lastObservedRoomId = "";
+    private static volatile int activeLiveFragmentInstanceId = 0;
 
     @Override public void handleLoadPackage(XC_LoadPackage.LoadPackageParam lp) {
         if (!TIKTOK.equals(lp.packageName)) return;
@@ -34,6 +42,7 @@ public final class TikTokHook implements IXposedHookLoadPackage {
         HookPcmSocketClient.start();
         hookAudioTrackWrites();
         hookActivityLifecycle();
+        hookTikTokFragmentPageDiagnostics(lp.classLoader);
         hookLiveFragment(lp.classLoader, LIVE_FRAGMENT, new String[] {
             "onResume", "onPause", "onReveal", "onConceal", "startRoom", "endRoom",
             "enterRoom", "onRoomEnter", "onRoomStart", "onRoomChanged"
@@ -100,6 +109,54 @@ public final class TikTokHook implements IXposedHookLoadPackage {
         }
     }
 
+    /**
+     * Inventory TikTok's actual feed/video Fragment lifecycle transitions without changing
+     * subtitle state. This identifies a reliable non-LIVE page signal before we use it to
+     * clear captions; generic AudioTrack replacement is intentionally not treated as a boundary.
+     */
+    private void hookTikTokFragmentPageDiagnostics(ClassLoader loader) {
+        try {
+            Class<?> fragment = XposedHelpers.findClass("androidx.fragment.app.Fragment", loader);
+            // Fragment.onResume/onPause are commonly overridden by subclasses, so hooking
+            // those base methods does not reliably observe dispatch. Hook Fragment's internal
+            // perform* dispatch methods instead; they run for every concrete Fragment instance.
+            int hookedMethods = 0;
+            for (String lifecycleMethod : new String[] {"performResume", "performPause", "performStart", "performStop"}) {
+                Set<XC_MethodHook.Unhook> installed = XposedBridge.hookAllMethods(fragment, lifecycleMethod, new XC_MethodHook() {
+                    @Override protected void afterHookedMethod(MethodHookParam p) {
+                        try {
+                            Object instance = p.thisObject;
+                            if (instance == null) return;
+                            String owner = instance.getClass().getName();
+                            String lower = owner.toLowerCase(java.util.Locale.ROOT);
+                            boolean tiktokClass = lower.startsWith("com.ss.android.ugc.aweme.") ||
+                                lower.startsWith("com.bytedance.android.");
+                            boolean pageClass = lower.contains("feed") || lower.contains("video") ||
+                                lower.contains("player") || lower.contains("live");
+                            if (!tiktokClass || !pageClass) return;
+                            int instanceId = System.identityHashCode(instance);
+                            String key = "page-fragment:" + owner + "#" + lifecycleMethod + "#" + instanceId;
+                            String signature = owner + "#" + lifecycleMethod + ";instance=" + instanceId;
+                            if (shouldEmitCandidateDiagnostic(key, signature)) {
+                                emit("TIKTOK_PAGE_DIAGNOSTIC", owner, lifecycleMethod, false,
+                                    "fragmentLifecycle=" + signature, instanceId, false);
+                            }
+                        } catch (Throwable t) {
+                            XposedBridge.log(TAG + "page Fragment diagnostic skipped: " + t);
+                        }
+                    }
+                });
+                if (installed != null && !installed.isEmpty()) hookedMethods += installed.size();
+            }
+            XposedBridge.log(TAG + "hooked androidx Fragment perform* lifecycle diagnostics methods=" + hookedMethods);
+            if (hookedMethods == 0) {
+                XposedBridge.log(TAG + "WARNING: no androidx Fragment perform* methods hooked; feed page lifecycle probe unavailable");
+            }
+        } catch (Throwable t) {
+            XposedBridge.log(TAG + "feed/video Fragment diagnostics unavailable: " + t);
+        }
+    }
+
     private void hookActivityLifecycle() {
         try {
             XposedHelpers.findAndHookMethod(Instrumentation.class, "callActivityOnResume", Activity.class,
@@ -130,16 +187,207 @@ public final class TikTokHook implements IXposedHookLoadPackage {
                 try {
                     Set<XC_MethodHook.Unhook> hooks = XposedBridge.hookAllMethods(type, method, new XC_MethodHook() {
                         @Override protected void afterHookedMethod(MethodHookParam p) {
-                            boolean force = isNewRoomMethod(method);
+                            int instanceId = System.identityHashCode(p.thisObject);
+                            if (LIVE_FRAGMENT.equals(className)) {
+                                if ("onResume".equals(method)) {
+                                    activeLiveFragmentInstanceId = instanceId;
+                                } else if ("onPause".equals(method) &&
+                                           activeLiveFragmentInstanceId == instanceId) {
+                                    activeLiveFragmentInstanceId = 0;
+                                }
+                            }
                             String event = isHiddenMethod(method) ? "LIVE_FRAGMENT_HIDDEN" : "LIVE_FRAGMENT_VISIBLE";
-                            emit(event, className, method, force, describeRoomSignal(p), System.identityHashCode(p.thisObject));
+                            String stableId = extractStableRoomId(p);
+                            if (stableId.isEmpty() && !isHiddenMethod(method)) {
+                                stableId = readStableRoomId(p.thisObject);
+                            }
+                            // A stale fragment's onPause may still expose its previous room model.
+                            // Never let hidden lifecycle callbacks roll the observed room identity back.
+                            boolean identityChanged = !isHiddenMethod(method) && observeRoomIdentity(stableId);
+                            boolean force = identityChanged || (stableId.isEmpty() && isNewRoomMethod(method));
+                            emit(event, className, method, force,
+                                "stableRoomId=" + stableId + ";" + describeRoomSignal(p),
+                                instanceId, identityChanged, stableId);
                         }
                     });
                     if (hooks == null || hooks.isEmpty()) XposedBridge.log(TAG + "method unavailable: " + key);
                     else XposedBridge.log(TAG + "hooked " + key + " x" + hooks.size());
                 } catch (Throwable t) { XposedBridge.log(TAG + "hook failed " + key + ": " + t); }
             }
+            hookDiscoveredRoomCallbacks(type, className);
+            hookCandidateCallbacks(type, className);
         } catch (Throwable t) { XposedBridge.log(TAG + "class unavailable " + className + ": " + t); }
+    }
+
+    private void hookDiscoveredRoomCallbacks(Class<?> root, String owner) {
+        Class<?> type = root;
+        int hierarchyDepth = 0;
+        while (type != null && type != Object.class && hierarchyDepth++ < 4) {
+            for (Method method : type.getDeclaredMethods()) {
+                String name = method.getName();
+                String lower = name.toLowerCase(java.util.Locale.ROOT);
+                if (!lower.contains("room")) continue;
+                if (!(lower.contains("enter") || lower.contains("start") ||
+                      lower.contains("change") || lower.contains("switch") ||
+                      lower.contains("replace") || lower.contains("join") ||
+                      lower.contains("create") || lower.contains("load"))) continue;
+                String key = owner + "#" + method.getDeclaringClass().getName() + "#" + name;
+                if (!INSTALLED.add(key)) continue;
+                try {
+                    XposedBridge.hookMethod(method, new XC_MethodHook() {
+                        @Override protected void afterHookedMethod(MethodHookParam p) {
+                            String stableId = extractStableRoomId(p);
+                            boolean changed = observeRoomIdentity(stableId);
+                            String signal = "stableRoomId=" + stableId + ";discoveredCallback=" + name
+                                + ";" + describeRoomSignal(p);
+                            emit("LIVE_FRAGMENT_VISIBLE", owner, name, changed, signal,
+                                System.identityHashCode(p.thisObject), changed);
+                        }
+                    });
+                    XposedBridge.log(TAG + "discovered room callback " + key);
+                } catch (Throwable t) {
+                    XposedBridge.log(TAG + "discovered room hook failed " + key + ": " + t);
+                }
+            }
+            type = type.getSuperclass();
+        }
+    }
+
+    /**
+     * TikTok changes room state through version-specific player/page callbacks that do not
+     * necessarily contain the word "room". Observe a bounded set of candidate callbacks for
+     * diagnostics only; these events never create or clear a room epoch.
+     */
+    private void hookCandidateCallbacks(Class<?> root, String owner) {
+        Class<?> type = root;
+        int hierarchyDepth = 0;
+        while (type != null && type != Object.class && hierarchyDepth++ < 4) {
+            for (Method method : type.getDeclaredMethods()) {
+                String name = method.getName();
+                String lower = name.toLowerCase(java.util.Locale.ROOT);
+                // Avoid instrumenting inherited AndroidX Fragment plumbing (which produces
+                // hundreds of irrelevant lifecycle callbacks). Keep TikTok-owned room getters
+                // and transition callbacks, plus directly declared methods on the root class.
+                boolean tikTokOwned = method.getDeclaringClass().getName().startsWith("com.bytedance.android.livesdk.");
+                if (!tikTokOwned || !isCandidateRoomCallback(lower) ||
+                    Modifier.isStatic(method.getModifiers()) || method.isSynthetic() || method.isBridge()) continue;
+
+                StringBuilder signature = new StringBuilder(method.getDeclaringClass().getName())
+                    .append("#").append(name).append("(");
+                Class<?>[] parameters = method.getParameterTypes();
+                for (int i = 0; i < parameters.length; i++) {
+                    if (i > 0) signature.append(",");
+                    signature.append(parameters[i].getName());
+                }
+                signature.append("):").append(method.getReturnType().getName());
+                String methodSignature = signature.toString();
+                String key = "candidate:" + methodSignature;
+                if (!INSTALLED.add(key)) continue;
+
+                // Record the available callback inventory once per loaded TikTok class version.
+                emit("LIVE_FRAGMENT_DIAGNOSTIC", owner, name, false,
+                    "candidateMethodInventory=" + methodSignature, 0, false);
+                try {
+                    XposedBridge.hookMethod(method, new XC_MethodHook() {
+                        @Override protected void afterHookedMethod(MethodHookParam p) {
+                            int instanceId = p.thisObject == null ? 0 : System.identityHashCode(p.thisObject);
+                            String stableId = extractStableRoomId(p);
+                            Object returned = p.getResult();
+                            boolean roomIdGetter = "getRoomId".equals(name) ||
+                                "getLiveRoomId".equals(name) || "get_room_id".equals(name) ||
+                                "getLive_room_id".equals(name);
+                            String returnSignal = "";
+                            if (roomIdGetter) {
+                                String returnedRoomId = normalizeRoomId(returned);
+                                if (!returnedRoomId.isEmpty()) {
+                                    returnSignal = ";getterRoomId=" + returnedRoomId;
+                                    stableId = returnedRoomId;
+                                }
+                            } else if (stableId.isEmpty()) {
+                                // TikTok often updates the room model inside a player/page callback
+                                // without passing the room object as an argument. Read the current
+                                // Fragment's stable ID after that callback instead of waiting for
+                                // TikTok to happen to call getRoomId() elsewhere.
+                                stableId = readStableRoomId(p.thisObject);
+                                if (!stableId.isEmpty()) returnSignal = ";roomIdReadAfterCallback=true";
+                            }
+                            String signal = "candidateCallback=" + methodSignature +
+                                ";stableRoomId=" + stableId + returnSignal + ";" + describeRoomSignal(p);
+                            // Keep getter observations diagnostic-only here. The app process
+                            // validates the instance against its persisted active Fragment state.
+                            String diagnosticKey = key + "#" + instanceId;
+                            if (shouldEmitCandidateDiagnostic(diagnosticKey, signal)) {
+                                emit("LIVE_FRAGMENT_DIAGNOSTIC", owner, name, false,
+                                    signal, instanceId, false, roomIdGetter ? stableId : "");
+                            }
+                        }
+                    });
+                    XposedBridge.log(TAG + "hooked candidate callback " + methodSignature);
+                } catch (Throwable t) {
+                    XposedBridge.log(TAG + "candidate callback hook failed " + methodSignature + ": " + t);
+                }
+            }
+            type = type.getSuperclass();
+        }
+    }
+
+    private static String normalizeRoomId(Object value) {
+        if (value instanceof Number) {
+            long id = ((Number) value).longValue();
+            return id > 0L ? String.valueOf(id) : "";
+        }
+        if (value instanceof String) {
+            String id = ((String) value).trim();
+            return !id.isEmpty() && !"0".equals(id) && !"null".equals(id) ? id : "";
+        }
+        return "";
+    }
+
+    /**
+     * Read the current room identity from the same Fragment after a room/player transition
+     * callback. This closes the gap where TikTok updates its model but does not itself invoke
+     * getRoomId() during the callback we already observe.
+     */
+    private static String readStableRoomId(Object fragment) {
+        if (fragment == null) return "";
+        Class<?> type = fragment.getClass();
+        int depth = 0;
+        while (type != null && type != Object.class && depth++ < 5) {
+            for (Method method : type.getDeclaredMethods()) {
+                String name = method.getName();
+                if (!("getRoomId".equals(name) || "getLiveRoomId".equals(name) ||
+                      "get_room_id".equals(name) || "getLive_room_id".equals(name)) ||
+                    method.getParameterTypes().length != 0 ||
+                    Modifier.isStatic(method.getModifiers())) continue;
+                try {
+                    method.setAccessible(true);
+                    String id = normalizeRoomId(method.invoke(fragment));
+                    if (!id.isEmpty()) return id;
+                } catch (Throwable ignored) { }
+            }
+            type = type.getSuperclass();
+        }
+        return "";
+    }
+
+    private static boolean isCandidateRoomCallback(String name) {
+        String[] tokens = {
+            "room", "live", "enter", "switch", "change", "replace", "join",
+            "create", "load", "page", "fragment", "player", "stream", "prepare",
+            "start", "attach", "route"
+        };
+        for (String token : tokens) if (name.contains(token)) return true;
+        return false;
+    }
+
+    private static boolean shouldEmitCandidateDiagnostic(String key, String signature) {
+        synchronized (LAST_DIAGNOSTIC_SIGNATURE) {
+            String previous = LAST_DIAGNOSTIC_SIGNATURE.get(key);
+            if (signature.equals(previous)) return false;
+            if (LAST_DIAGNOSTIC_SIGNATURE.size() > 256) LAST_DIAGNOSTIC_SIGNATURE.clear();
+            LAST_DIAGNOSTIC_SIGNATURE.put(key, signature);
+            return true;
+        }
     }
 
     private static boolean isNewRoomMethod(String m) {
@@ -153,6 +401,7 @@ public final class TikTokHook implements IXposedHookLoadPackage {
     private static String describeRoomSignal(XC_MethodHook.MethodHookParam p) {
         StringBuilder out = new StringBuilder();
         out.append("instance=").append(System.identityHashCode(p.thisObject));
+        IdentityHashMap<Object, Boolean> seen = new IdentityHashMap<>();
         if (p.args != null) {
             for (int i = 0; i < Math.min(p.args.length, 8); i++) {
                 Object value = p.args[i];
@@ -161,30 +410,111 @@ public final class TikTokHook implements IXposedHookLoadPackage {
                 if (value instanceof String || value instanceof Number || value instanceof Boolean) {
                     out.append(";arg").append(i).append("=").append(String.valueOf(value));
                 }
-                appendRoomFields(out, value);
+                appendRoomFields(out, value, 0, false, seen);
             }
         }
-        appendRoomFields(out, p.thisObject);
+        appendRoomFields(out, p.thisObject, 0, false, seen);
         String result = out.toString();
         return result.length() > 1800 ? result.substring(0, 1800) : result;
     }
 
-    private static void appendRoomFields(StringBuilder out, Object target) {
-        if (target == null) return;
+    private static String extractStableRoomId(XC_MethodHook.MethodHookParam p) {
+        IdentityHashMap<Object, Boolean> seen = new IdentityHashMap<>();
+        if (p.args != null) {
+            for (int i = 0; i < Math.min(p.args.length, 8); i++) {
+                String value = findRoomId(p.args[i], 0, false, seen);
+                if (!value.isEmpty()) return value;
+            }
+        }
+        return findRoomId(p.thisObject, 0, false, seen);
+    }
+
+    private static boolean observeRoomIdentity(String roomId) {
+        if (roomId == null || roomId.isEmpty()) return false;
+        synchronized (TikTokHook.class) {
+            if (lastObservedRoomId.isEmpty()) {
+                lastObservedRoomId = roomId;
+                XposedBridge.log(TAG + "initial stable room identity=" + roomId);
+                return false;
+            }
+            if (lastObservedRoomId.equals(roomId)) return false;
+            String previous = lastObservedRoomId;
+            lastObservedRoomId = roomId;
+            XposedBridge.log(TAG + "stable room identity changed " + previous + " -> " + roomId);
+            return true;
+        }
+    }
+
+    private static String findRoomId(Object target, int depth, boolean insideRoomObject,
+                                     IdentityHashMap<Object, Boolean> seen) {
+        if (target == null || depth > 3 || seen.size() > 100 ||
+            target instanceof String || target instanceof Number || target instanceof Boolean ||
+            target.getClass().isPrimitive() || target.getClass().getName().startsWith("java.")) return "";
+        if (seen.put(target, Boolean.TRUE) != null) return "";
         Class<?> type = target.getClass();
-        int depth = 0;
-        while (type != null && type != Object.class && depth++ < 4) {
+        while (type != null && type != Object.class) {
             for (java.lang.reflect.Field field : type.getDeclaredFields()) {
+                if (Modifier.isStatic(field.getModifiers()) || field.isSynthetic()) continue;
                 String name = field.getName().toLowerCase(java.util.Locale.ROOT);
-                if (!(name.contains("room") || name.contains("live") || name.equals("id") || name.endsWith("id"))) continue;
+                boolean roomIdField = name.equals("roomid") || name.equals("mroomid") ||
+                    name.equals("live_room_id") || name.equals("liveroomid") ||
+                    name.equals("mliveroomid") || name.equals("room_id") ||
+                    name.equals("roomkey") || name.equals("mroomkey");
+                boolean nestedRoom = name.contains("room") || name.contains("live") ||
+                    name.contains("model") || name.contains("data") || name.contains("info") ||
+                    name.contains("state");
                 try {
                     field.setAccessible(true);
                     Object value = field.get(target);
-                    if (value instanceof String || value instanceof Number) {
-                        out.append(";field.").append(field.getName()).append("=").append(String.valueOf(value));
+                    if ((roomIdField || (insideRoomObject && (name.equals("id") || name.equals("mid")))) &&
+                        (value instanceof String || value instanceof Number)) {
+                        String candidate = String.valueOf(value).trim();
+                        if (!candidate.isEmpty() && !"0".equals(candidate) && !"null".equals(candidate)) return candidate;
+                    }
+                    if (value != null && !field.getType().isPrimitive() && nestedRoom) {
+                        String nested = findRoomId(value, depth + 1,
+                            name.contains("room") || name.contains("live") || insideRoomObject, seen);
+                        if (!nested.isEmpty()) return nested;
                     }
                 } catch (Throwable ignored) { }
-                if (out.length() > 1700) return;
+                if (seen.size() > 100) break;
+            }
+            type = type.getSuperclass();
+        }
+        return "";
+    }
+
+    private static void appendRoomFields(StringBuilder out, Object target, int depth,
+                                         boolean insideRoomObject, IdentityHashMap<Object, Boolean> seen) {
+        if (target == null || depth > 3 || seen.size() > 100 ||
+            target instanceof String || target instanceof Number || target instanceof Boolean ||
+            target.getClass().isPrimitive() || target.getClass().getName().startsWith("java.")) return;
+        if (seen.put(target, Boolean.TRUE) != null) return;
+        Class<?> type = target.getClass();
+        while (type != null && type != Object.class) {
+            for (java.lang.reflect.Field field : type.getDeclaredFields()) {
+                if (Modifier.isStatic(field.getModifiers()) || field.isSynthetic()) continue;
+                String name = field.getName().toLowerCase(java.util.Locale.ROOT);
+                boolean roomIdField = name.equals("roomid") || name.equals("mroomid") ||
+                    name.equals("live_room_id") || name.equals("liveroomid") ||
+                    name.equals("mliveroomid") || name.equals("room_id") ||
+                    name.equals("roomkey") || name.equals("mroomkey");
+                boolean nestedRoom = name.contains("room") || name.contains("live") ||
+                    name.contains("model") || name.contains("data") || name.contains("info") ||
+                    name.contains("state");
+                try {
+                    field.setAccessible(true);
+                    Object value = field.get(target);
+                    if ((roomIdField || (insideRoomObject && (name.equals("id") || name.equals("mid")))) &&
+                        (value instanceof String || value instanceof Number)) {
+                        out.append(";roomField.").append(field.getName()).append("=")
+                            .append(String.valueOf(value));
+                    } else if (value != null && !field.getType().isPrimitive() && nestedRoom) {
+                        appendRoomFields(out, value, depth + 1,
+                            name.contains("room") || name.contains("live") || insideRoomObject, seen);
+                    }
+                } catch (Throwable ignored) { }
+                if (out.length() > 1700 || seen.size() > 100) return;
             }
             type = type.getSuperclass();
         }
@@ -195,6 +525,16 @@ public final class TikTokHook implements IXposedHookLoadPackage {
     }
 
     private void emit(String type, String owner, String method, boolean forceNewRoom, String roomSignal, int instanceId) {
+        emit(type, owner, method, forceNewRoom, roomSignal, instanceId, false);
+    }
+
+    private void emit(String type, String owner, String method, boolean forceNewRoom, String roomSignal,
+                      int instanceId, boolean stableRoomIdentityChanged) {
+        emit(type, owner, method, forceNewRoom, roomSignal, instanceId, stableRoomIdentityChanged, "");
+    }
+
+    private void emit(String type, String owner, String method, boolean forceNewRoom, String roomSignal,
+                      int instanceId, boolean stableRoomIdentityChanged, String stableRoomId) {
         try {
             Class<?> thread = XposedHelpers.findClass("android.app.ActivityThread", null);
             Context context = (Context) XposedHelpers.callStaticMethod(thread, "currentApplication");
@@ -204,6 +544,8 @@ public final class TikTokHook implements IXposedHookLoadPackage {
             event.putExtra("owner", owner);
             event.putExtra("method", method);
             event.putExtra("force_new_room", forceNewRoom);
+            event.putExtra("room_identity_changed", stableRoomIdentityChanged);
+            event.putExtra("stable_room_id", stableRoomId);
             event.putExtra("room_signal", roomSignal);
             event.putExtra("instance_id", instanceId);
             event.putExtra("time", System.currentTimeMillis());

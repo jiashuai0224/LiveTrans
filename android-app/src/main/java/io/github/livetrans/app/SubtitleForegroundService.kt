@@ -42,7 +42,13 @@ class SubtitleForegroundService : Service() {
     private var hookMediaActive = false
     @Volatile private var lastHookAudioFrameAt = 0L
     @Volatile private var lastHookAudioTrackId = 0
+    @Volatile private var lastAutoHookVideoTrackId = 0
+    private var pendingHookTrackBoundary: Runnable? = null
     private var hookAutoMediaEpoch = 0L
+    // Last non-empty TikTok MediaSession identity. A temporary null during LIVE transitions
+    // must not erase this baseline; a different non-empty identity is a room-switch fallback
+    // when TikTok's internal stable room ID is unavailable.
+    private var lastTikTokMediaSessionIdentity: String? = null
     private var pairer: GeminiTranscriptPairer? = null
     private var monitor: MediaSessionIdentityMonitor? = null
     private var overlay: SubtitleOverlayController? = null
@@ -121,6 +127,7 @@ class SubtitleForegroundService : Service() {
 
         // Subtitle state is entirely in-memory; a fresh runtime starts empty.
         lastMediaKey = null
+        lastTikTokMediaSessionIdentity = null
         mediaPrefs.edit().remove(PREF_LAST_MEDIA_KEY).apply()
         val hookReceiver = HookAudioCaptureAdapter()
         val hookSource: PcmAudioSource = runCatching {
@@ -178,7 +185,37 @@ class SubtitleForegroundService : Service() {
             return
         }
         monitor = MediaSessionIdentityMonitor(this) { mediaKey ->
-            Log.i(TAG, "Media identity changed media=${mediaKey?.value ?: "none"} hookActive=$hookMediaActive hookLastFrameAt=$lastHookAudioFrameAt playbackTimestamp=${compositeSource?.let { (it as? CompositePcmAudioSource)?.latestCaptureTimestampMs() }}")
+            val monitorNow = SystemClock.elapsedRealtime()
+            val hookAgeAtIdentity = if (lastHookAudioFrameAt > 0L) monitorNow - lastHookAudioFrameAt else -1L
+            DiagnosticLogger.info(this@SubtitleForegroundService, "MediaIdentity",
+                "MediaSession callback media=" + (mediaKey?.value ?: "none") +
+                    " previousTikTokIdentity=" + (lastTikTokMediaSessionIdentity ?: "none") +
+                    " hookActive=" + hookMediaActive + " hookTrack=" + lastHookAudioTrackId +
+                    " hookFrameAgeMs=" + hookAgeAtIdentity +
+                    " playbackTimestamp=" + (compositeSource?.latestCaptureTimestampMs() ?: 0L) +
+                    " hookTimestamp=" + (hookAudioSource?.latestCaptureTimestampMs() ?: 0L))
+            val currentTikTokIdentity = mediaKey?.value?.takeIf { it.startsWith("$TIKTOK_PACKAGE:") }
+            val previousTikTokIdentity = lastTikTokMediaSessionIdentity
+            val tiktokRoomChanged = hookMediaActive && currentTikTokIdentity != null &&
+                previousTikTokIdentity != null && previousTikTokIdentity != currentTikTokIdentity
+            if (currentTikTokIdentity != null) {
+                lastTikTokMediaSessionIdentity = currentTikTokIdentity
+            } else if (mediaKey != null) {
+                // A different app's active media session proves we left TikTok. A null identity
+                // is only a transient controller gap and deliberately preserves the baseline.
+                lastTikTokMediaSessionIdentity = null
+            }
+            if (tiktokRoomChanged) {
+                val roomKey = MediaKey("hook:$TIKTOK_PACKAGE:media:${currentTikTokIdentity.hashCode()}")
+                compositeSource?.selectSource(AudioSourceKind.ANDROID_PLAYBACK)
+                overlay?.clear()
+                DiagnosticLogger.info(this@SubtitleForegroundService, "MediaIdentity",
+                    "TikTok LIVE room switch detected from MediaSession identity; previous=" +
+                        previousTikTokIdentity + " current=" + currentTikTokIdentity +
+                        " newRoomKey=" + roomKey.value + "; overlay cleared")
+                activeBridge.stopMedia(listener)
+                activeBridge.beginMedia(roomKey, GeminiLiveConfig(key), listener!!)
+            } else {
             // A non-TikTok MediaSession proves playback has moved away from the LIVE app.
             // Clear a missed/stale LIVE hook state instead of letting it mask the new media.
             if (hookMediaActive && mediaKey != null &&
@@ -188,7 +225,7 @@ class SubtitleForegroundService : Service() {
                 hookMediaActive = false
                 activeBridge.stopMedia(listener)
             }
-            if (!hookMediaActive) {
+            if (!tiktokRoomChanged && !hookMediaActive) {
                 val recentHookAudio = lastHookAudioFrameAt > 0L &&
                     SystemClock.elapsedRealtime() - lastHookAudioFrameAt <= AUTO_HOOK_IDLE_GAP_MS
                 val isTikTokMedia = mediaKey?.value?.startsWith("$TIKTOK_PACKAGE:") == true
@@ -232,6 +269,7 @@ class SubtitleForegroundService : Service() {
                         Log.i(TAG, "Android playback media session started token=$token")
                     }
                 }
+            }
             }
         }
         try {
@@ -287,26 +325,118 @@ class SubtitleForegroundService : Service() {
         lastHookAudioTrackId = trackId
         lastHookAudioFrameAt = now
         val trackChanged = previousTrackId != 0 && previousTrackId != trackId
+        val idleGap = previous == 0L || now - previous > AUTO_HOOK_IDLE_GAP_MS
+
+        if (idleGap) {
+            DiagnosticLogger.info(this, "HookPCM",
+                "TikTok Hook PCM first/idle-resume frame timestamp=" +
+                    (hookAudioSource?.latestCaptureTimestampMs() ?: 0L) +
+                    " runtimeStarted=" + runtimeStarted + " hookMediaActive=" + hookMediaActive +
+                    " trackId=" + trackId + " idleGapMs=" + (if (previous > 0L) now - previous else -1L))
+            mainHandler.post {
+                cancelPendingHookTrackBoundary()
+                beginAutoHookVideoSession(now, trackId, false)
+            }
+            return
+        }
+
         if (trackChanged) {
-            DiagnosticLogger.info(this, "MediaIdentity", "TikTok AudioTrack replaced oldTrack=" + previousTrackId + " newTrack=" + trackId + "; starting a fresh video epoch")
-        }
-        if (previous == 0L || now - previous > AUTO_HOOK_IDLE_GAP_MS || trackChanged) {
-            DiagnosticLogger.info(this, "HookPCM", "TikTok Hook PCM first/new-epoch frame received; timestamp=" + (hookAudioSource?.latestCaptureTimestampMs() ?: 0L) + " runtimeStarted=" + runtimeStarted + " hookMediaActive=" + hookMediaActive)
-        }
-        if (hookMediaActive) return
-        if (previous == 0L || now - previous > AUTO_HOOK_IDLE_GAP_MS || trackChanged) {
-            mainHandler.post { beginAutoHookVideoSession(now, trackId, trackChanged) }
+            DiagnosticLogger.info(this, "MediaIdentity",
+                "TikTok AudioTrack changed oldTrack=" + previousTrackId +
+                    " newTrack=" + trackId + "; candidate only, awaiting stable identity")
+            mainHandler.post { scheduleHookTrackBoundary(now, trackId, previousTrackId) }
         }
     }
 
+    /**
+     * AudioTrack objects can be replaced or alternate during one TikTok video. Treat a changed
+     * track as a weak candidate only; clear/start a new feed epoch only if the same ID remains
+     * current for the full debounce window. LIVE room identity remains authoritative.
+     */
+    private fun scheduleHookTrackBoundary(frameAt: Long, trackId: Int, previousTrackId: Int) {
+        if (!runtimeStarted || hookMediaActive) {
+            DiagnosticLogger.info(this, "MediaIdentity",
+                "AudioTrack boundary candidate rejected reason=" +
+                    (if (!runtimeStarted) "runtime-not-started" else "live-media-active") +
+                    " candidateTrack=" + trackId + " previousTrack=" + previousTrackId +
+                    " lastAutoTrack=" + lastAutoHookVideoTrackId)
+            cancelPendingHookTrackBoundary()
+            return
+        }
+        if (trackId == lastAutoHookVideoTrackId) {
+            DiagnosticLogger.info(this, "MediaIdentity",
+                "AudioTrack boundary ignored reason=same-as-current-auto-track candidateTrack=" + trackId)
+            cancelPendingHookTrackBoundary()
+            return
+        }
+        DiagnosticLogger.info(this, "MediaIdentity",
+            "Scheduling AudioTrack boundary candidate oldTrack=" + previousTrackId + " newTrack=" + trackId +
+                " frameAt=" + frameAt + " lastFrameAt=" + lastHookAudioFrameAt +
+                " lastAutoTrack=" + lastAutoHookVideoTrackId)
+        cancelPendingHookTrackBoundary()
+        val candidate = Runnable {
+            pendingHookTrackBoundary = null
+            if (!runtimeStarted || hookMediaActive ||
+                lastHookAudioTrackId != trackId ||
+                lastHookAudioFrameAt < frameAt ||
+                SystemClock.elapsedRealtime() - lastHookAudioFrameAt > AUTO_HOOK_IDLE_GAP_MS
+            ) {
+                val reason = when {
+                    !runtimeStarted -> "runtime-not-started"
+                    hookMediaActive -> "live-media-active"
+                    lastHookAudioTrackId != trackId -> "track-changed-again"
+                    lastHookAudioFrameAt < frameAt -> "frame-timestamp-regressed"
+                    SystemClock.elapsedRealtime() - lastHookAudioFrameAt > AUTO_HOOK_IDLE_GAP_MS -> "audio-became-idle"
+                    else -> "unknown"
+                }
+                DiagnosticLogger.info(this, "MediaIdentity",
+                    "Discarded AudioTrack boundary reason=" + reason + " candidateTrack=" + trackId +
+                        " currentTrack=" + lastHookAudioTrackId + " frameAt=" + frameAt +
+                        " lastFrameAt=" + lastHookAudioFrameAt + " hookMediaActive=" + hookMediaActive +
+                        " idleMs=" + (SystemClock.elapsedRealtime() - lastHookAudioFrameAt))
+                return@Runnable
+            }
+            if (trackId == lastAutoHookVideoTrackId) return@Runnable
+            DiagnosticLogger.info(this, "MediaIdentity",
+                "Confirmed stable AudioTrack boundary oldTrack=" + previousTrackId +
+                    " newTrack=" + trackId + " stableForMs=" + HOOK_TRACK_BOUNDARY_DEBOUNCE_MS)
+            beginAutoHookVideoSession(frameAt, trackId, true)
+        }
+        pendingHookTrackBoundary = candidate
+        mainHandler.postDelayed(candidate, HOOK_TRACK_BOUNDARY_DEBOUNCE_MS)
+    }
+
+    private fun cancelPendingHookTrackBoundary() {
+        pendingHookTrackBoundary?.let(mainHandler::removeCallbacks)
+        pendingHookTrackBoundary = null
+    }
+
     private fun beginAutoHookVideoSession(frameAt: Long, trackId: Int, forceBoundary: Boolean = false) {
-        if (!runtimeStarted || hookMediaActive) return
-        // Ignore delayed callbacks if another audio epoch has already superseded this one.
-        if (lastHookAudioFrameAt - frameAt > AUTO_HOOK_IDLE_GAP_MS || lastHookAudioTrackId != trackId) return
-        if (!forceBoundary && lastHookAudioFrameAt - frameAt > AUTO_HOOK_IDLE_GAP_MS) return
+        val rejectReason = when {
+            !runtimeStarted -> "runtime-not-started"
+            hookMediaActive -> "live-media-active"
+            lastHookAudioFrameAt - frameAt > AUTO_HOOK_IDLE_GAP_MS -> "stale-frame-callback"
+            lastHookAudioTrackId != trackId -> "track-superseded"
+            !forceBoundary && lastHookAudioFrameAt - frameAt > AUTO_HOOK_IDLE_GAP_MS -> "idle-frame"
+            bridge == null -> "bridge-null"
+            listener == null -> "listener-null"
+            apiKey.isNullOrBlank() -> "api-key-missing"
+            else -> null
+        }
+        if (rejectReason != null) {
+            DiagnosticLogger.info(this, "MediaIdentity",
+                "Auto video session NOT started reason=" + rejectReason + " frameAt=" + frameAt +
+                    " trackId=" + trackId + " currentTrack=" + lastHookAudioTrackId +
+                    " lastFrameAt=" + lastHookAudioFrameAt +
+                    " frameAgeMs=" + (SystemClock.elapsedRealtime() - frameAt) +
+                    " hookMediaActive=" + hookMediaActive + " runtimeStarted=" + runtimeStarted +
+                    " forceBoundary=" + forceBoundary)
+            return
+        }
         val activeBridge = bridge ?: return
         val activeListener = listener ?: return
         hookAutoMediaEpoch += 1L
+        lastAutoHookVideoTrackId = trackId
         val key = MediaKey("hook-video:$TIKTOK_PACKAGE:$hookAutoMediaEpoch")
         Log.i(TAG, "TikTok feed audio detected; starting automatic video session epoch=$hookAutoMediaEpoch hookTimestamp=${hookAudioSource?.latestCaptureTimestampMs()} playbackTimestamp=${compositeSource?.latestCaptureTimestampMs()}")
         compositeSource?.selectSource(AudioSourceKind.LSPOSED_HOOK)
@@ -318,13 +448,21 @@ class SubtitleForegroundService : Service() {
     }
 
     private fun handleHookMediaEvent(intent: Intent) {
-        if (!runtimeStarted) return
+        if (!runtimeStarted) {
+            DiagnosticLogger.info(this, "TikTokRoomEvent", "Ignored Hook media event because runtime is not started")
+            return
+        }
         val packageName = intent.getStringExtra(TikTokRoomEventReceiver.EXTRA_PACKAGE_NAME).orEmpty()
         val roomId = intent.getStringExtra(TikTokRoomEventReceiver.EXTRA_ROOM_ID).orEmpty()
         val active = intent.getBooleanExtra(TikTokRoomEventReceiver.EXTRA_ACTIVE, true)
+        DiagnosticLogger.info(this, "TikTokRoomEvent",
+            "Received Hook media event active=" + active + " package=" + packageName + " roomId=" + roomId +
+                " previousHookActive=" + hookMediaActive +
+                " previousSession=" + (bridge?.activeSession()?.mediaKey?.value ?: "none"))
         val activeBridge = bridge ?: return
         val activeListener = listener ?: return
         if (active && packageName.isNotBlank()) {
+            cancelPendingHookTrackBoundary()
             hookMediaActive = true
             // Keep Android Playback Capture as the primary source for LIVE as well. The
             // authenticated Hook socket remains available for diagnosis/future failover, but
@@ -466,6 +604,7 @@ class SubtitleForegroundService : Service() {
         monitor?.stop()
         monitor = null
         hookMediaActive = false
+        lastTikTokMediaSessionIdentity = null
         bridge?.stopMedia(listener)
         bridge?.close()
         bridge = null
@@ -503,6 +642,7 @@ class SubtitleForegroundService : Service() {
         private const val CHANNEL_ID = "livetrans_translation"
         private const val NOTIFICATION_ID = 4107
         private const val AUTO_HOOK_IDLE_GAP_MS = 7_000L
+        private const val HOOK_TRACK_BOUNDARY_DEBOUNCE_MS = 1_800L
         private const val HOOK_EVENT_MAX_AGE_MS = 15_000L
         private const val PREF_LAST_MEDIA_KEY = "last_media_key"
         private const val PREF_HOOK_ACTIVE = "hookLiveActive"
