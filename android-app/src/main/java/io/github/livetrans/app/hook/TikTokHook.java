@@ -245,18 +245,19 @@ public final class TikTokHook implements IXposedHookLoadPackage {
                                 "getLiveRoomId".equals(name) || "get_room_id".equals(name) ||
                                 "getLive_room_id".equals(name);
                             String returnSignal = "";
-                            if (roomIdGetter && returned instanceof Number) {
-                                long roomIdValue = ((Number) returned).longValue();
-                                if (roomIdValue > 0L) {
-                                    returnSignal = ";getterRoomId=" + roomIdValue;
-                                    stableId = String.valueOf(roomIdValue);
+                            if (roomIdGetter) {
+                                String returnedRoomId = normalizeRoomId(returned);
+                                if (!returnedRoomId.isEmpty()) {
+                                    returnSignal = ";getterRoomId=" + returnedRoomId;
+                                    stableId = returnedRoomId;
                                 }
-                            } else if (roomIdGetter && returned instanceof String) {
-                                String roomIdValue = ((String) returned).trim();
-                                if (!roomIdValue.isEmpty() && !"0".equals(roomIdValue)) {
-                                    returnSignal = ";getterRoomId=" + roomIdValue;
-                                    stableId = roomIdValue;
-                                }
+                            } else if (stableId.isEmpty()) {
+                                // TikTok often updates the room model inside a player/page callback
+                                // without passing the room object as an argument. Read the current
+                                // Fragment's stable ID after that callback instead of waiting for
+                                // TikTok to happen to call getRoomId() elsewhere.
+                                stableId = readStableRoomId(p.thisObject);
+                                if (!stableId.isEmpty()) returnSignal = ";roomIdReadAfterCallback=true";
                             }
                             String signal = "candidateCallback=" + methodSignature +
                                 ";stableRoomId=" + stableId + returnSignal + ";" + describeRoomSignal(p);
@@ -276,6 +277,45 @@ public final class TikTokHook implements IXposedHookLoadPackage {
             }
             type = type.getSuperclass();
         }
+    }
+
+    private static String normalizeRoomId(Object value) {
+        if (value instanceof Number) {
+            long id = ((Number) value).longValue();
+            return id > 0L ? String.valueOf(id) : "";
+        }
+        if (value instanceof String) {
+            String id = ((String) value).trim();
+            return !id.isEmpty() && !"0".equals(id) && !"null".equals(id) ? id : "";
+        }
+        return "";
+    }
+
+    /**
+     * Read the current room identity from the same Fragment after a room/player transition
+     * callback. This closes the gap where TikTok updates its model but does not itself invoke
+     * getRoomId() during the callback we already observe.
+     */
+    private static String readStableRoomId(Object fragment) {
+        if (fragment == null) return "";
+        Class<?> type = fragment.getClass();
+        int depth = 0;
+        while (type != null && type != Object.class && depth++ < 5) {
+            for (Method method : type.getDeclaredMethods()) {
+                String name = method.getName();
+                if (!("getRoomId".equals(name) || "getLiveRoomId".equals(name) ||
+                      "get_room_id".equals(name) || "getLive_room_id".equals(name)) ||
+                    method.getParameterTypes().length != 0 ||
+                    Modifier.isStatic(method.getModifiers())) continue;
+                try {
+                    method.setAccessible(true);
+                    String id = normalizeRoomId(method.invoke(fragment));
+                    if (!id.isEmpty()) return id;
+                } catch (Throwable ignored) { }
+            }
+            type = type.getSuperclass();
+        }
+        return "";
     }
 
     private static boolean isCandidateRoomCallback(String name) {
