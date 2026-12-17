@@ -315,7 +315,7 @@ public final class TikTokHook implements IXposedHookLoadPackage {
                     name.contains("video") || name.contains("feed") || name.contains("model") ||
                     name.contains("data") || name.contains("detail") || name.contains("player") ||
                     name.contains("holder") || name.contains("current") || name.contains("selected") ||
-                    name.contains("content");
+                    name.contains("content") || isVideoModelType(field.getType());
                 try {
                     field.setAccessible(true);
                     Object value = field.get(target);
@@ -332,8 +332,35 @@ public final class TikTokHook implements IXposedHookLoadPackage {
                 } catch (Throwable ignored) { }
                 if (out.length() > 1600 || seen.size() > 80) return;
             }
+            // Prefer explicit model getters when TikTok obfuscates backing field names.
+            for (Method getter : type.getDeclaredMethods()) {
+                if (getter.getParameterTypes().length != 0 || Modifier.isStatic(getter.getModifiers())) continue;
+                String getterName = getter.getName().toLowerCase(java.util.Locale.ROOT);
+                boolean identityGetter = getterName.equals("getawemeid") || getterName.equals("getaid") ||
+                    getterName.equals("getitemid") || getterName.equals("getgroupid") ||
+                    getterName.equals("getvideoid") || (videoContext && getterName.equals("getid"));
+                if (!identityGetter) continue;
+                try {
+                    getter.setAccessible(true);
+                    Object value = getter.invoke(target);
+                    if (value instanceof String || value instanceof Number) {
+                        String id = String.valueOf(value).trim();
+                        if (!id.isEmpty() && !"0".equals(id) && !"null".equals(id)) {
+                            out.append(";videoGetter.").append(getter.getName()).append("=").append(id);
+                        }
+                    }
+                } catch (Throwable ignored) { }
+                if (out.length() > 1600) return;
+            }
             type = type.getSuperclass();
         }
+    }
+
+    private static boolean isVideoModelType(Class<?> type) {
+        if (type == null) return false;
+        String name = type.getName().toLowerCase(java.util.Locale.ROOT);
+        return name.contains("aweme") || name.contains("video") || name.contains("item") ||
+            name.contains("feed") || name.contains("player") || name.contains("detail");
     }
 
     private void hookActivityLifecycle() {
