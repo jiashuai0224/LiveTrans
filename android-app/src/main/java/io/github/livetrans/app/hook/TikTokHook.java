@@ -117,8 +117,12 @@ public final class TikTokHook implements IXposedHookLoadPackage {
     private void hookTikTokFragmentPageDiagnostics(ClassLoader loader) {
         try {
             Class<?> fragment = XposedHelpers.findClass("androidx.fragment.app.Fragment", loader);
-            for (String lifecycleMethod : new String[] {"onResume", "onPause"}) {
-                XposedBridge.hookAllMethods(fragment, lifecycleMethod, new XC_MethodHook() {
+            // Fragment.onResume/onPause are commonly overridden by subclasses, so hooking
+            // those base methods does not reliably observe dispatch. Hook Fragment's internal
+            // perform* dispatch methods instead; they run for every concrete Fragment instance.
+            int hookedMethods = 0;
+            for (String lifecycleMethod : new String[] {"performResume", "performPause", "performStart", "performStop"}) {
+                Set<XC_MethodHook.Unhook> installed = XposedBridge.hookAllMethods(fragment, lifecycleMethod, new XC_MethodHook() {
                     @Override protected void afterHookedMethod(MethodHookParam p) {
                         try {
                             Object instance = p.thisObject;
@@ -142,8 +146,12 @@ public final class TikTokHook implements IXposedHookLoadPackage {
                         }
                     }
                 });
+                if (installed != null && !installed.isEmpty()) hookedMethods += installed.size();
             }
-            XposedBridge.log(TAG + "hooked TikTok feed/video Fragment lifecycle diagnostics");
+            XposedBridge.log(TAG + "hooked androidx Fragment perform* lifecycle diagnostics methods=" + hookedMethods);
+            if (hookedMethods == 0) {
+                XposedBridge.log(TAG + "WARNING: no androidx Fragment perform* methods hooked; feed page lifecycle probe unavailable");
+            }
         } catch (Throwable t) {
             XposedBridge.log(TAG + "feed/video Fragment diagnostics unavailable: " + t);
         }
