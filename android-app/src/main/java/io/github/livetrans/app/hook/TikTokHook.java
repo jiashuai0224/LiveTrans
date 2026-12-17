@@ -42,6 +42,7 @@ public final class TikTokHook implements IXposedHookLoadPackage {
         HookPcmSocketClient.start();
         hookAudioTrackWrites();
         hookActivityLifecycle();
+        hookTikTokFragmentPageDiagnostics(lp.classLoader);
         hookLiveFragment(lp.classLoader, LIVE_FRAGMENT, new String[] {
             "onResume", "onPause", "onReveal", "onConceal", "startRoom", "endRoom",
             "enterRoom", "onRoomEnter", "onRoomStart", "onRoomChanged"
@@ -105,6 +106,46 @@ public final class TikTokHook implements IXposedHookLoadPackage {
             XposedBridge.log(TAG + "hooked AudioTrack.write PCM16 overloads");
         } catch (Throwable t) {
             XposedBridge.log(TAG + "AudioTrack hook failed: " + t);
+        }
+    }
+
+    /**
+     * Inventory TikTok's actual feed/video Fragment lifecycle transitions without changing
+     * subtitle state. This identifies a reliable non-LIVE page signal before we use it to
+     * clear captions; generic AudioTrack replacement is intentionally not treated as a boundary.
+     */
+    private void hookTikTokFragmentPageDiagnostics(ClassLoader loader) {
+        try {
+            Class<?> fragment = XposedHelpers.findClass("androidx.fragment.app.Fragment", loader);
+            for (String lifecycleMethod : new String[] {"onResume", "onPause"}) {
+                XposedBridge.hookAllMethods(fragment, lifecycleMethod, new XC_MethodHook() {
+                    @Override protected void afterHookedMethod(MethodHookParam p) {
+                        try {
+                            Object instance = p.thisObject;
+                            if (instance == null) return;
+                            String owner = instance.getClass().getName();
+                            String lower = owner.toLowerCase(java.util.Locale.ROOT);
+                            boolean tiktokClass = lower.startsWith("com.ss.android.ugc.aweme.") ||
+                                lower.startsWith("com.bytedance.android.");
+                            boolean pageClass = lower.contains("feed") || lower.contains("video") ||
+                                lower.contains("player") || lower.contains("live");
+                            if (!tiktokClass || !pageClass) return;
+                            int instanceId = System.identityHashCode(instance);
+                            String key = "page-fragment:" + owner + "#" + lifecycleMethod + "#" + instanceId;
+                            String signature = owner + "#" + lifecycleMethod + ";instance=" + instanceId;
+                            if (shouldEmitCandidateDiagnostic(key, signature)) {
+                                emit("TIKTOK_PAGE_DIAGNOSTIC", owner, lifecycleMethod, false,
+                                    "fragmentLifecycle=" + signature, instanceId, false);
+                            }
+                        } catch (Throwable t) {
+                            XposedBridge.log(TAG + "page Fragment diagnostic skipped: " + t);
+                        }
+                    }
+                });
+            }
+            XposedBridge.log(TAG + "hooked TikTok feed/video Fragment lifecycle diagnostics");
+        } catch (Throwable t) {
+            XposedBridge.log(TAG + "feed/video Fragment diagnostics unavailable: " + t);
         }
     }
 
