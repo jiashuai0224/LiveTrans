@@ -420,9 +420,14 @@ class SubtitleForegroundService : Service() {
         if (active && packageName.isNotBlank()) {
             // Feed video identities use this media-change action too, but must not activate
             // the LIVE guard that suppresses MediaSession-based feed rebinding.
-            val isFeedVideo = roomId.startsWith("video-")
+            val isLivePreview = roomId.startsWith("preview-")
+            val isFeedVideo = roomId.startsWith("video-") || isLivePreview
             hookMediaActive = !isFeedVideo
-            val mediaKind = if (isFeedVideo) "ordinary feed video" else "LIVE room"
+            val mediaKind = when {
+                isLivePreview -> "inline LIVE preview"
+                isFeedVideo -> "ordinary feed video"
+                else -> "LIVE room"
+            }
             DiagnosticLogger.info(this, "MediaIdentity",
                 "Hook media classification kind=$mediaKind roomId=$roomId liveGuardActive=$hookMediaActive")
             // Keep Android Playback Capture as the primary source for both event types.
