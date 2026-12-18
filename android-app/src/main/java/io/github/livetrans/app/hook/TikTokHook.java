@@ -392,6 +392,51 @@ public final class TikTokHook implements IXposedHookLoadPackage {
                     }
                 });
             int count = hooks == null ? 0 : hooks.size();
+            final String resolverInstallKey = "feed-page-state-resolver:" + className + "@" +
+                System.identityHashCode(eventClass.getClassLoader());
+            if (INSTALLED.add(resolverInstallKey)) {
+                try {
+                    Set<XC_MethodHook.Unhook> resolverHooks = XposedBridge.hookAllMethods(
+                        eventClass, "LJFF", new XC_MethodHook() {
+                            @Override protected void afterHookedMethod(MethodHookParam p) {
+                                try {
+                                    String resolverSignal = describeVideoSignal(p,
+                                        className + "#LJFF");
+                                    if (resolverSignal.isEmpty()) {
+                                        resolverSignal = describePagerCallback(p,
+                                            className + "#LJFF") +
+                                            ";identity=not-found-in-feed-page-resolver";
+                                    } else {
+                                        resolverSignal = "probe=feed-page-state-resolver;" +
+                                            resolverSignal;
+                                    }
+                                    int resolverInstance = p.thisObject == null ? 0 :
+                                        System.identityHashCode(p.thisObject);
+                                    if (shouldEmitCandidateDiagnostic(
+                                            "feed-page-state-resolver:" + resolverInstance,
+                                            resolverSignal)) {
+                                        emit("TIKTOK_VIDEO_DIAGNOSTIC", className,
+                                            "feedPageStateResolve", false, resolverSignal,
+                                            resolverInstance, false);
+                                    }
+                                } catch (Throwable t) {
+                                    XposedBridge.log(TAG + "Feed page-state resolver probe skipped: " +
+                                        t.getClass().getSimpleName());
+                                }
+                            }
+                        });
+                    int resolverCount = resolverHooks == null ? 0 : resolverHooks.size();
+                    emit("TIKTOK_PROBE_STATUS", className, "LJFF", false,
+                        "stage=feed-page-state-resolver-hook-installed;count=" + resolverCount,
+                        0, false);
+                } catch (Throwable resolverError) {
+                    emit("TIKTOK_PROBE_STATUS", className, "LJFF", false,
+                        "stage=feed-page-state-resolver-hook-failed;error=" +
+                            resolverError.getClass().getSimpleName(), 0, false);
+                    XposedBridge.log(TAG + "Feed page-state resolver hook failed: " +
+                        resolverError);
+                }
+            }
             emit("TIKTOK_PROBE_STATUS", className, targetMethod, false,
                 "stage=feed-page-state-event-hook-installed;count=" + count,
                 0, false);
