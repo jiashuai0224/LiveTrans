@@ -152,6 +152,37 @@ class TikTokRoomEventReceiver : BroadcastReceiver() {
             return
         }
 
+        if (type == "TIKTOK_VIDEO_IDENTITY_CONFIRMED") {
+            val confirmedAid = intent.getStringExtra("stable_room_id").orEmpty()
+            val signal = intent.getStringExtra("room_signal").orEmpty().take(1200)
+            if (owner != "X.06Zs" || method != "feedVideoIdentityConfirmed" ||
+                !confirmedAid.matches(Regex("[0-9]{5,32}"))) {
+                DiagnosticLogger.info(context, "MediaIdentity",
+                    "Rejected confirmed feed identity owner=$owner method=$method aid=$confirmedAid")
+                return
+            }
+            val prefs = context.getSharedPreferences("media_identity", Context.MODE_PRIVATE)
+            if (prefs.getBoolean(PREF_HOOK_ACTIVE, false)) {
+                DiagnosticLogger.info(context, "MediaIdentity",
+                    "Ignored confirmed feed identity during active LIVE room aid=$confirmedAid")
+                return
+            }
+            DiagnosticLogger.info(context, "MediaIdentity",
+                "Accepted confirmed feed video identity aid=$confirmedAid signal=$signal")
+            if (SubtitleForegroundService.running) {
+                val service = Intent(context, SubtitleForegroundService::class.java)
+                    .setAction(SubtitleForegroundService.ACTION_HOOK_MEDIA_CHANGED)
+                    .putExtra(EXTRA_PACKAGE_NAME, TIKTOK_PACKAGE)
+                    .putExtra(EXTRA_ROOM_ID, "video-$confirmedAid")
+                    .putExtra(EXTRA_ACTIVE, true)
+                runCatching { context.startService(service) }
+                    .onFailure { DiagnosticLogger.error(context, "MediaIdentity",
+                        "Unable to dispatch confirmed feed identity aid=$confirmedAid error=" +
+                            it.javaClass.simpleName) }
+            }
+            return
+        }
+
         if (type == "TIKTOK_VIDEO_DIAGNOSTIC") {
             val instanceId = intent.getIntExtra("instance_id", 0)
             val signal = intent.getStringExtra("room_signal").orEmpty().take(1800)
