@@ -32,6 +32,7 @@ public final class TikTokHook implements IXposedHookLoadPackage {
     private static final String ROOM_FRAGMENT = "com.bytedance.android.livesdk.LiveRoomFragment";
     private static final Set<String> INSTALLED = new HashSet<>();
     private static final Set<String> AWEME_HOOKED_CLASSES = new HashSet<>();
+    private static final Set<String> AWEME_STACK_TRACED_IDS = new HashSet<>();
     private static final Map<String, String> LAST_DIAGNOSTIC_SIGNATURE = new HashMap<>();
     private static final Object EVENT_CONTEXT_LOCK = new Object();
     private static final ArrayDeque<Intent> PENDING_EVENTS = new ArrayDeque<>();
@@ -345,18 +346,26 @@ public final class TikTokHook implements IXposedHookLoadPackage {
                                 ";getter=" + method.getName() + ";value=" + id +
                                 ";instance=" + instanceId + ";sample=" + sample +
                                 ";classLoader=" + System.identityHashCode(awemeClass.getClassLoader());
-                            if (!sample.equals("none")) {
-                                StringBuilder stack = new StringBuilder(";stack=");
+                            // Trace the first bounded set of distinct IDs, not only the three
+                            // historical URL samples. This exposes TikTok's real getter callers
+                            // so we can identify the player/feed binding path without broad hooks.
+                            if (shouldTraceAwemeGetterStack(id)) {
+                                StringBuilder stack = new StringBuilder(";callerStack=");
                                 StackTraceElement[] frames = Thread.currentThread().getStackTrace();
                                 int added = 0;
                                 for (StackTraceElement frame : frames) {
                                     String owner = frame.getClassName();
-                                    if (owner.startsWith("java.lang.Thread") ||
-                                        owner.startsWith("io.github.livetrans")) continue;
+                                    boolean tiktokFrame =
+                                        owner.startsWith("com.ss.android.ugc.aweme.") ||
+                                        owner.startsWith("com.bytedance.android.") ||
+                                        owner.startsWith("com.bytedance.ies.");
+                                    if (!tiktokFrame) continue;
                                     stack.append(owner).append("#").append(frame.getMethodName()).append("|");
-                                    if (++added >= 5) break;
+                                    if (++added >= 8) break;
                                 }
+                                if (added == 0) stack.append("no-tiktok-frame");
                                 signal += stack.toString();
+                                signal += ";stackTraceSample=first-unique-aweme-ids";
                             }
                             if (shouldEmitCandidateDiagnostic(
                                     "aweme-getter:" + instanceId + "#" + method.getName(), signal)) {
@@ -389,6 +398,17 @@ public final class TikTokHook implements IXposedHookLoadPackage {
         if ("7720592994373487873".equals(id)) return "sample-2";
         if ("7719251089517727007".equals(id)) return "sample-3";
         return "none";
+    }
+
+    private static boolean shouldTraceAwemeGetterStack(String id) {
+        if (id == null || id.isEmpty()) return false;
+        synchronized (AWEME_STACK_TRACED_IDS) {
+            if (AWEME_STACK_TRACED_IDS.contains(id) || AWEME_STACK_TRACED_IDS.size() >= 32) {
+                return false;
+            }
+            AWEME_STACK_TRACED_IDS.add(id);
+            return true;
+        }
     }
 
     private static String describePagerCallback(XC_MethodHook.MethodHookParam p, String signature) {
