@@ -45,6 +45,7 @@ public final class TikTokHook implements IXposedHookLoadPackage {
         hookAudioTrackWrites();
         hookActivityLifecycle();
         hookTikTokFragmentPageDiagnostics(lp.classLoader);
+        hookHomepageViewPagerAbility(lp.classLoader);
         // Disabled: global ClassLoader + up-to-500 reflective callback hooks caused excessive
         // instrumentation overhead in TikTok. Re-enable only after a narrowly targeted
         // Feed/Aweme binding callback has been identified and performance-tested.
@@ -162,6 +163,71 @@ public final class TikTokHook implements IXposedHookLoadPackage {
         }
     }
 
+
+
+    /**
+     * Narrow diagnostic entry point discovered in the 2026-12-18 device log:
+     * MainActivity.homepageViewPagerAbilityWithKnitExp() returns TikTok's feed pager
+     * ability. Inventory only its returned class hierarchy; do not scan ClassLoader,
+     * traverse object graphs, or invoke candidate methods on TikTok's UI thread.
+     */
+    private void hookHomepageViewPagerAbility(ClassLoader loader) {
+        try {
+            Class<?> activity = XposedHelpers.findClass(
+                "com.ss.android.ugc.aweme.main.MainActivity", loader);
+            Set<XC_MethodHook.Unhook> installed = XposedBridge.hookAllMethods(
+                activity, "homepageViewPagerAbilityWithKnitExp", new XC_MethodHook() {
+                    @Override protected void afterHookedMethod(MethodHookParam p) {
+                        try {
+                            Object ability = p.getResult();
+                            if (ability == null) return;
+                            Class<?> type = ability.getClass();
+                            String className = type.getName();
+                            String classKey = "homepage-pager-ability:" + className;
+                            if (!INSTALLED.add(classKey)) return;
+
+                            int emitted = 0;
+                            int hierarchyDepth = 0;
+                            Class<?> current = type;
+                            while (current != null && current != Object.class &&
+                                   hierarchyDepth++ < 3 && emitted < 40) {
+                                for (Method method : current.getDeclaredMethods()) {
+                                    if (emitted >= 40 || method.isSynthetic() || method.isBridge()) break;
+                                    String name = method.getName();
+                                    String lower = name.toLowerCase(java.util.Locale.ROOT);
+                                    if (!(lower.contains("page") || lower.contains("select") ||
+                                          lower.contains("current") || lower.contains("scroll") ||
+                                          lower.contains("position") || lower.contains("feed") ||
+                                          lower.contains("video") || lower.contains("aweme") ||
+                                          lower.contains("adapter") || lower.contains("item"))) continue;
+                                    StringBuilder signature = new StringBuilder(
+                                        current.getName()).append("#").append(name).append("(");
+                                    Class<?>[] params = method.getParameterTypes();
+                                    for (int i = 0; i < params.length; i++) {
+                                        if (i > 0) signature.append(",");
+                                        signature.append(params[i].getName());
+                                    }
+                                    signature.append("):").append(method.getReturnType().getName());
+                                    emit("TIKTOK_VIDEO_DIAGNOSTIC", className, "abilityInventory",
+                                        false, "abilityClass=" + className +
+                                        ";candidateMethod=" + signature, System.identityHashCode(ability), false);
+                                    emitted++;
+                                }
+                                current = current.getSuperclass();
+                            }
+                            XposedBridge.log(TAG + "feed pager ability inventory class=" +
+                                className + " candidateMethods=" + emitted);
+                        } catch (Throwable t) {
+                            XposedBridge.log(TAG + "feed pager ability inventory skipped: " + t);
+                        }
+                    }
+                });
+            XposedBridge.log(TAG + "hooked narrow MainActivity homepage pager ability getter methods=" +
+                (installed == null ? 0 : installed.size()));
+        } catch (Throwable t) {
+            XposedBridge.log(TAG + "feed pager ability hook unavailable: " + t);
+        }
+    }
 
     /**
      * Diagnostic-only discovery of TikTok feed/video model binding callbacks.
