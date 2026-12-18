@@ -200,10 +200,21 @@ class SubtitleOverlayController(context: Context) : AutoCloseable {
     fun clear() {
         val generation = renderGeneration.incrementAndGet()
         val current = content ?: return
-        current.post {
-            if (renderGeneration.get() != generation || content !== current) return@post
-            current.text = EMPTY_OVERLAY_TEXT
-            scroll?.scrollTo(0, 0)
+        val clearVisibleText = {
+            // Media-change events are delivered on the service main thread. Clear immediately
+            // there instead of posting another UI task, so the old subtitle cannot remain visible
+            // while the next media epoch is already active.
+            if (renderGeneration.get() == generation && content === current) {
+                current.text = EMPTY_OVERLAY_TEXT
+                scroll?.scrollTo(0, 0)
+                DiagnosticLogger.info(appContext, "SubtitleOverlay",
+                    "Visible overlay text cleared synchronously generation=$generation")
+            }
+        }
+        if (Looper.myLooper() == Looper.getMainLooper()) {
+            clearVisibleText()
+        } else {
+            current.post { clearVisibleText() }
         }
     }
 
