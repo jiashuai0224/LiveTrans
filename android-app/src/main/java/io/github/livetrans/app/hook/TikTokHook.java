@@ -728,15 +728,6 @@ public final class TikTokHook implements IXposedHookLoadPackage {
                                 signal += stack.toString();
                                 signal += ";stackTraceSample=rate-limited-raw-stack";
                             }
-                            // The observed inline-preview handoff reads Aweme#getAid inside
-                            // VerticalViewPager's onPageSelected callback. Promote only a genuinely
-                            // new ID from that selected-page callback; generic preload getters remain
-                            // diagnostic-only. This also preserves the normal Feed identity path.
-                            if ("getAid".equals(method.getName()) &&
-                                id.matches("[0-9]{5,32}") && isNewSelectedFeedPageCandidate(id) &&
-                                isSelectedFeedPagerGetterCall()) {
-                                observeSelectedFeedPagerPage(id, instanceId);
-                            }
                             // Generic Aweme getter calls remain diagnostic-only; do not infer
                             // selected media identity from preloaded Feed objects.
                             if (shouldEmitCandidateDiagnostic(
@@ -763,55 +754,6 @@ public final class TikTokHook implements IXposedHookLoadPackage {
                 ";hookedGetters=" + hooked, 0, false);
         XposedBridge.log(TAG + "Aweme identity getters hooked class=" + className +
             " count=" + hooked);
-    }
-
-    private static boolean isNewSelectedFeedPageCandidate(String aid) {
-        synchronized (VIDEO_IDENTITY_LOCK) {
-            return !aid.equals(lastSelectedFeedPageAid) && !aid.equals(lastPlayerControllerAid);
-        }
-    }
-
-    /**
-     * The diagnostic log captured Aweme#getAid from this exact selected-page callback
-     * while entering the inline LIVE preview. Require both the real TikTok pager class
-     * and an onPageSelected frame; do not infer selection from preload/resolver calls.
-     */
-    private static boolean isSelectedFeedPagerGetterCall() {
-        StackTraceElement[] frames = Thread.currentThread().getStackTrace();
-        boolean verticalPager = false;
-        boolean pageSelected = false;
-        for (int i = 0; i < frames.length && i < 24; i++) {
-            StackTraceElement frame = frames[i];
-            if ("com.ss.android.ugc.aweme.common.widget.VerticalViewPager".equals(
-                    frame.getClassName())) {
-                verticalPager = true;
-            }
-            if ("onPageSelected".equals(frame.getMethodName())) {
-                pageSelected = true;
-            }
-            if (verticalPager && pageSelected) return true;
-        }
-        return false;
-    }
-
-    /**
-     * Confirm a new page only when the Aweme identity is read from TikTok's selected
-     * pager callback. The receiver already ignores this event while a real LIVE room
-     * is active, preserving the previously verified room-to-room transition path.
-     */
-    private void observeSelectedFeedPagerPage(String aid, int instanceId) {
-        if (aid == null || !aid.matches("[0-9]{5,32}")) return;
-        String previous;
-        synchronized (VIDEO_IDENTITY_LOCK) {
-            previous = lastSelectedFeedPageAid;
-            if (previous.isEmpty()) previous = lastPlayerControllerAid;
-            if (aid.equals(previous)) return;
-            lastSelectedFeedPageAid = aid;
-        }
-        emit("TIKTOK_VIDEO_IDENTITY_CONFIRMED", "X.06Zs", "feedVideoIdentityConfirmed",
-            false, "source=VerticalViewPager#onPageSelected;previousSelectedAid=" +
-                (previous.isEmpty() ? "unknown" : previous) + ";selectedAid=" + aid,
-            instanceId, false, aid);
     }
 
     private static String identifyKnownVideoSample(String id) {
