@@ -263,10 +263,13 @@ class TikTokRoomEventReceiver : BroadcastReceiver() {
                 val prefs = context.getSharedPreferences("media_identity", Context.MODE_PRIVATE)
                 val active = prefs.getBoolean(PREF_HOOK_ACTIVE, false)
                 val activeInstance = prefs.getInt(PREF_HOOK_ACTIVE_INSTANCE, 0)
-                if (!active || instanceId != activeInstance) {
+                val activeOwner = prefs.getString(PREF_HOOK_ACTIVE_OWNER, "").orEmpty()
+                val belongsToActiveRoom = active &&
+                    (instanceId == activeInstance || activeOwner == LIVE_ROOM_FRAGMENT)
+                if (!belongsToActiveRoom) {
                     DiagnosticLogger.info(context, "TikTokRoomEvent",
                         "Ignored roomId getter instance=$instanceId roomId=$getterRoomId " +
-                            "active=$active activeInstance=$activeInstance reason=inactive-fragment")
+                            "active=$active activeInstance=$activeInstance activeOwner=$activeOwner reason=inactive-fragment")
                     return
                 }
                 val previousRoomId = prefs.getString(PREF_HOOK_STABLE_ROOM_ID, "").orEmpty()
@@ -368,9 +371,16 @@ class TikTokRoomEventReceiver : BroadcastReceiver() {
             .putLong(PREF_HOOK_FORCE_TIME, next.lastForceAt)
             .putBoolean(PREF_HOOK_ACTIVE, next.active)
             .putString(PREF_HOOK_ROOM_ID, roomId)
-            .apply { if (active && owner == LIVE_PLAY_FRAGMENT && stableRoomId.isNotBlank()) {
-                putString(PREF_HOOK_STABLE_ROOM_ID, stableRoomId)
-            } }
+            .apply {
+                if (owner == LIVE_ROOM_FRAGMENT ||
+                    (owner == LIVE_PLAY_FRAGMENT && method == "onResume")) {
+                    putString(PREF_HOOK_ACTIVE_OWNER, if (active) owner else "")
+                }
+                if (active && owner in setOf(LIVE_PLAY_FRAGMENT, LIVE_ROOM_FRAGMENT) &&
+                    stableRoomId.isNotBlank()) {
+                    putString(PREF_HOOK_STABLE_ROOM_ID, stableRoomId)
+                }
+            }
             .putLong(PREF_HOOK_EVENT_TIME, now)
             .apply()
 
@@ -412,6 +422,8 @@ class TikTokRoomEventReceiver : BroadcastReceiver() {
         private const val ACTION = "io.github.livetrans.app.action.TIKTOK_ROOM_EVENT"
         private const val LIVE_PLAY_FRAGMENT =
             "com.bytedance.android.livesdk.chatroom.ui.LivePlayFragment"
+        private const val LIVE_ROOM_FRAGMENT = "com.bytedance.android.livesdk.LiveRoomFragment"
+        private const val PREF_HOOK_ACTIVE_OWNER = "hookActiveFragmentOwner"
         private const val TIKTOK_PACKAGE = "com.zhiliaoapp.musically"
         const val EXTRA_PACKAGE_NAME = "hook_package_name"
         const val EXTRA_ROOM_ID = "hook_room_id"
