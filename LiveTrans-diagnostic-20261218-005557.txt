@@ -1,0 +1,51 @@
+2026-12-18 00:54:30.099 I/Diagnostics [main] Diagnostic log reset and verified for new runtime
+2026-12-18 00:54:30.178 I/OverlayPermission [main] Overlay check package=io.github.livetrans.app uid=10239 sdk=33 settingsCanDrawOverlays=true appOp=not_queried result=true
+2026-12-18 00:54:30.181 I/Permissions [main] Start requested overlayAllowed=true notificationListenerAllowed=true audioPermission=true
+2026-12-18 00:54:31.384 I/OverlayPermission [main] Overlay check package=io.github.livetrans.app uid=10239 sdk=33 settingsCanDrawOverlays=true appOp=not_queried result=true
+2026-12-18 00:54:31.389 I/OverlayPermission [main] Overlay check package=io.github.livetrans.app uid=10239 sdk=33 settingsCanDrawOverlays=true appOp=not_queried result=true
+2026-12-18 00:54:31.389 I/Service [main] Runtime startup sdk=33 projectionDataPresent=true apiKeyPresent=true overlayAllowed=true
+2026-12-18 00:54:31.390 I/OverlayPermission [main] Overlay check package=io.github.livetrans.app uid=10239 sdk=33 settingsCanDrawOverlays=true appOp=not_queried result=true
+2026-12-18 00:54:31.420 I/OverlayPermission [main] Overlay check package=io.github.livetrans.app uid=10239 sdk=33 settingsCanDrawOverlays=true appOp=not_queried result=true
+2026-12-18 00:54:31.852 I/PlaybackPCM [main] Playback AudioRecord started state=1 recordingState=3 sampleRate=16000 minBuffer=1280 configuredBuffer=12800
+2026-12-18 00:54:31.854 I/HookPCM [main] Hook PCM socket bind starting name=livetrans_hook_pcm_v1
+2026-12-18 00:54:31.856 I/HookPCM [main] Hook PCM socket server listening name=livetrans_hook_pcm_v1 expectedTikTokUid=10246
+2026-12-18 00:54:31.858 I/PlaybackPCM [main] Playback capture forwarding gate=false running=true recordingState=3
+2026-12-18 00:54:31.859 I/HookPCM [main] Hook PCM receiver acceptingAudio=false connectedClients=0
+2026-12-18 00:54:31.860 I/AudioCapture [main] Capture sources started; waiting for media identity
+2026-12-18 00:54:31.862 I/MediaSession [main] Starting monitor; notificationListener=io.github.livetrans.app/.MediaSessionAccessService
+2026-12-18 00:54:31.868 I/MediaSession [main] Active controller count=0; controllers=none
+2026-12-18 00:54:31.870 I/Service [main] Runtime started; 15-second health heartbeat enabled
+2026-12-18 00:54:31.924 I/AudioHealth [main] Heartbeat runtime=true sessionActive=false media=none hookMediaActive=false playbackTimestamp=0 hookTimestamp=0 hookFrameAgeMs=-1 selectedSource=ANDROID_PLAYBACK
+2026-12-18 00:54:31.979 I/PlaybackPCM [livetrans-playback-capture] Playback capture readCount=1 bytes=3200 rms=0 peak=0 accepting=false timestampMs=3820527
+2026-12-18 00:54:41.868 I/PlaybackPCM [livetrans-playback-capture] Playback capture readCount=100 bytes=3200 rms=5706 peak=15951 accepting=false timestampMs=3830363
+2026-12-18 00:54:42.389 I/MediaSession [main] Active controller count=0; controllers=none
+2026-12-18 00:54:46.946 I/AudioHealth [main] Heartbeat runtime=true sessionActive=false media=none hookMediaActive=false playbackTimestamp=3835363 hookTimestamp=0 hookFrameAgeMs=-1 selectedSource=ANDROID_PLAYBACK
+2026-12-18 00:54:51.879 I/PlaybackPCM [livetrans-playback-capture] Playback capture readCount=200 bytes=3200 rms=4202 peak=19862 accepting=false timestampMs=3840363
+2026-12-18 00:54:52.922 I/MediaSession [main] Active controller count=0; controllers=none
+2026-12-18 00:55:01.868 I/PlaybackPCM [livetrans-playback-capture] Playback capture readCount=300 bytes=3200 rms=576 peak=2139 accepting=false timestampMs=3850363
+2026-12-18 00:55:01.956 I/AudioHealth [main] Heartbeat runtime=true sessionActive=false media=none hookMediaActive=false playbackTimestamp=3850363 hookTimestamp=0 hookFrameAgeMs=-1 selectedSource=ANDROID_PLAYBACK
+2026-12-18 00:55:03.439 I/MediaSession [main] Active controller count=0; controllers=none
+2026-12-18 00:55:11.853 I/PlaybackPCM [livetrans-playback-capture] Playback capture readCount=400 bytes=3200 rms=2378 peak=7519 accepting=false timestampMs=3860363
+2026-12-18 00:55:13.988 I/MediaSession [main] Active controller count=0; controllers=none
+2026-12-18 00:55:16.957 I/AudioHealth [main] Heartbeat runtime=true sessionActive=false media=none hookMediaActive=false playbackTimestamp=3865428 hookTimestamp=0 hookFrameAgeMs=-1 selectedSource=ANDROID_PLAYBACK
+2026-12-18 00:55:21.868 I/PlaybackPCM [livetrans-playback-capture] Playback capture readCount=500 bytes=3200 rms=0 peak=0 accepting=false timestampMs=3870428
+2026-12-18 00:55:24.535 I/MediaSession [main] Active controller count=0; controllers=none
+2026-12-18 00:55:31.852 I/PlaybackPCM [livetrans-playback-capture] Playback capture readCount=600 bytes=3200 rms=0 peak=0 accepting=false timestampMs=3880427
+2026-12-18 00:55:31.961 I/AudioHealth [main] Heartbeat runtime=true sessionActive=false media=none hookMediaActive=false playbackTimestamp=3880427 hookTimestamp=0 hookFrameAgeMs=-1 selectedSource=ANDROID_PLAYBACK
+2026-12-18 00:55:35.058 I/MediaSession [main] Active controller count=0; controllers=none
+2026-12-18 00:55:41.881 I/PlaybackPCM [livetrans-playback-capture] Playback capture readCount=700 bytes=3200 rms=0 peak=0 accepting=false timestampMs=3890428
+2026-12-18 00:55:45.582 I/MediaSession [main] Active controller count=0; controllers=none
+2026-12-18 00:55:46.967 I/AudioHealth [main] Heartbeat runtime=true sessionActive=false media=none hookMediaActive=false playbackTimestamp=3895464 hookTimestamp=0 hookFrameAgeMs=-1 selectedSource=ANDROID_PLAYBACK
+2026-12-18 00:55:51.853 I/PlaybackPCM [livetrans-playback-capture] Playback capture readCount=800 bytes=3200 rms=0 peak=0 accepting=false timestampMs=3900364
+2026-12-18 00:55:54.730 I/OverlayPermission [main] Overlay check package=io.github.livetrans.app uid=10239 sdk=33 settingsCanDrawOverlays=true appOp=not_queried result=true
+2026-12-18 00:55:55.797 I/Service [main] Stop action received
+2026-12-18 00:55:55.801 I/Service [main] Runtime stopping
+2026-12-18 00:55:55.803 I/MediaSession [main] Monitor stopped
+2026-12-18 00:55:55.804 I/PlaybackPCM [main] Playback capture forwarding gate=false running=true recordingState=3
+2026-12-18 00:55:55.805 I/HookPCM [main] Hook PCM receiver acceptingAudio=false connectedClients=0
+2026-12-18 00:55:55.805 I/PlaybackPCM [main] Playback capture forwarding gate=false running=true recordingState=3
+2026-12-18 00:55:55.806 I/HookPCM [main] Hook PCM receiver acceptingAudio=false connectedClients=0
+2026-12-18 00:55:55.806 I/PlaybackPCM [main] Playback capture forwarding gate=false running=true recordingState=3
+2026-12-18 00:55:55.807 I/HookPCM [main] Hook PCM receiver acceptingAudio=false connectedClients=0
+2026-12-18 00:55:55.919 I/HookPCM [main] Hook PCM socket closed name=livetrans_hook_pcm_v1 wasRunning=true
+2026-12-18 00:55:55.924 I/Service [main] Runtime stopped
