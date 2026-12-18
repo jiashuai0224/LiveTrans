@@ -45,7 +45,9 @@ public final class TikTokHook implements IXposedHookLoadPackage {
         hookAudioTrackWrites();
         hookActivityLifecycle();
         hookTikTokFragmentPageDiagnostics(lp.classLoader);
-        hookFeedVideoClassDiscovery();
+        // Disabled: global ClassLoader + up-to-500 reflective callback hooks caused excessive
+        // instrumentation overhead in TikTok. Re-enable only after a narrowly targeted
+        // Feed/Aweme binding callback has been identified and performance-tested.
         hookLiveFragment(lp.classLoader, LIVE_FRAGMENT, new String[] {
             "onResume", "onPause", "onReveal", "onConceal", "startRoom", "endRoom",
             "enterRoom", "onRoomEnter", "onRoomStart", "onRoomChanged"
