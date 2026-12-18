@@ -624,6 +624,10 @@ public final class TikTokHook implements IXposedHookLoadPackage {
                 entry -> now - entry.getValue() > FEED_VIDEO_CANDIDATE_TTL_MS);
             if (!previous.isEmpty() && !previous.equals(playerAid)) {
                 candidateAt = PENDING_FEED_VIDEO_IDS.remove(playerAid);
+                if (candidateAt != null) {
+                    lastLivePreviewAid = "";
+                    lastSelectedFeedPageAid = playerAid;
+                }
             }
         }
         if (previous.isEmpty()) {
@@ -755,7 +759,12 @@ public final class TikTokHook implements IXposedHookLoadPackage {
                                 boolean isNewPreview;
                                 synchronized (VIDEO_IDENTITY_LOCK) {
                                     isNewPreview = !id.equals(lastLivePreviewAid);
-                                    if (isNewPreview) lastLivePreviewAid = id;
+                                    if (isNewPreview) {
+                                        lastLivePreviewAid = id;
+                                        // Make the next ordinary feed item compare against this preview,
+                                        // even if TikTok later returns to the same prior video.
+                                        lastSelectedFeedPageAid = id;
+                                    }
                                 }
                                 if (isNewPreview) {
                                     emit("TIKTOK_LIVE_PREVIEW_IDENTITY_CONFIRMED",
