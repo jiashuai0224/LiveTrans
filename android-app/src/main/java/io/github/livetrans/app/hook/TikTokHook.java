@@ -51,7 +51,6 @@ public final class TikTokHook implements IXposedHookLoadPackage {
     private static volatile String lastSelectedFeedPageAid = "";
     // Deduplicate confirmed inline LIVE preview identities without treating generic preloaded
     // Aweme#getAid calls as active media transitions.
-    private static volatile String lastLivePreviewAid = "";
     private static final long FEED_VIDEO_CANDIDATE_TTL_MS = 12_000L;
 
     @Override public void handleLoadPackage(XC_LoadPackage.LoadPackageParam lp) {
@@ -584,8 +583,6 @@ public final class TikTokHook implements IXposedHookLoadPackage {
             }
             lastSelectedFeedPageAid = aid;
         }
-
-        synchronized (VIDEO_IDENTITY_LOCK) { lastLivePreviewAid = ""; }
         emit("TIKTOK_VIDEO_IDENTITY_CONFIRMED", "X.06Zs", "feedVideoIdentityConfirmed",
             false, "source=full-feed-page-state-LJFF;resolverResult=true" +
                 ";previousSelectedAid=" + (previous.isEmpty() ? "unknown" : previous) +
@@ -618,7 +615,6 @@ public final class TikTokHook implements IXposedHookLoadPackage {
         }
         if (!previous.equals(playerAid) && candidateAt != null) {
             long ageMs = Math.max(0L, now - candidateAt);
-            synchronized (VIDEO_IDENTITY_LOCK) { lastLivePreviewAid = ""; }
             emit("TIKTOK_VIDEO_IDENTITY_CONFIRMED", "X.06Zs", "feedVideoIdentityConfirmed",
                 false, "source=LJFF-direct-Aweme-getAid;previousPlayerAid=" + previous +
                     ";confirmedPlayerAid=" + playerAid + ";candidateAgeMs=" + ageMs,
