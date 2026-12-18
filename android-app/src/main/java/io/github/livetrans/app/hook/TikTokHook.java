@@ -55,6 +55,7 @@ public final class TikTokHook implements IXposedHookLoadPackage {
         hookTikTokFragmentPageDiagnostics(lp.classLoader);
         hookHomepageViewPagerAbility(lp.classLoader);
         hookAwemeIdentityMethods(lp.classLoader);
+        hookFeedPageStateEvent(lp.classLoader);
         hookPlayerControllerProgress(lp.classLoader);
         // Feed identity discovery is anchored to TikTok's actual pager-ability object.
         // Activity lifecycle callbacks are not treated as video identity sources.
@@ -317,6 +318,90 @@ public final class TikTokHook implements IXposedHookLoadPackage {
             XposedBridge.log(TAG + "Aweme identity probe install failed: " + t);
             emit("TIKTOK_PROBE_STATUS", expectedClass, "getAid/getId",
                 false, "stage=aweme-probe-install-failed;error=" + t.getClass().getSimpleName(), 0, false);
+        }
+    }
+
+
+    /**
+     * Observe the exact full-feed page-state EventBus subscriber found in Aweme.getAid()
+     * caller stacks. This probe is diagnostic-only: it does not infer a current video,
+     * emit media-change broadcasts, or clear subtitles. The obfuscated class is deliberately
+     * allow-listed by exact name and is hooked lazily when TikTok loads it.
+     */
+    private void hookFeedPageStateEvent(final ClassLoader appLoader) {
+        final String targetClass = "X.06Zs";
+        final String targetMethod = "onFullFeedFragmentPageStateChangeEvent";
+        try {
+            Class<?> loaded = XposedHelpers.findClassIfExists(targetClass, appLoader);
+            if (loaded != null) installFeedPageStateEventHook(loaded, targetMethod);
+            XposedBridge.hookAllMethods(ClassLoader.class, "loadClass", new XC_MethodHook() {
+                @Override protected void afterHookedMethod(MethodHookParam p) {
+                    try {
+                        Object result = p.getResult();
+                        if (!(result instanceof Class<?>)) return;
+                        Class<?> type = (Class<?>) result;
+                        if (targetClass.equals(type.getName())) {
+                            installFeedPageStateEventHook(type, targetMethod);
+                        }
+                    } catch (Throwable t) {
+                        XposedBridge.log(TAG + "Feed page-state class-load probe skipped: " +
+                            t.getClass().getSimpleName());
+                    }
+                }
+            });
+            emit("TIKTOK_PROBE_STATUS", targetClass, targetMethod, false,
+                "stage=feed-page-state-class-observer-installed", 0, false);
+        } catch (Throwable t) {
+            emit("TIKTOK_PROBE_STATUS", targetClass, targetMethod, false,
+                "stage=feed-page-state-probe-install-failed;error=" +
+                    t.getClass().getSimpleName(), 0, false);
+            XposedBridge.log(TAG + "Feed page-state probe install failed: " + t);
+        }
+    }
+
+    private void installFeedPageStateEventHook(Class<?> eventClass, String targetMethod) {
+        final String className = eventClass.getName();
+        final String installKey = "feed-page-state-event:" + className + "@" +
+            System.identityHashCode(eventClass.getClassLoader());
+        if (!INSTALLED.add(installKey)) return;
+        try {
+            Set<XC_MethodHook.Unhook> hooks = XposedBridge.hookAllMethods(
+                eventClass, targetMethod, new XC_MethodHook() {
+                    @Override protected void afterHookedMethod(MethodHookParam p) {
+                        try {
+                            String signature = className + "#" + targetMethod;
+                            String signal = describeVideoSignal(p, signature);
+                            if (signal.isEmpty()) {
+                                signal = describePagerCallback(p, signature) +
+                                    ";identity=not-found-in-page-state-event";
+                            } else {
+                                signal = "probe=feed-page-state-event;" + signal;
+                            }
+                            int instanceId = p.thisObject == null ? 0 :
+                                System.identityHashCode(p.thisObject);
+                            if (shouldEmitCandidateDiagnostic(
+                                    "feed-page-state-event:" + instanceId, signal)) {
+                                emit("TIKTOK_VIDEO_DIAGNOSTIC", className,
+                                    "fullFeedPageStateIdentity", false, signal,
+                                    instanceId, false);
+                            }
+                        } catch (Throwable t) {
+                            XposedBridge.log(TAG + "Feed page-state event probe skipped: " +
+                                t.getClass().getSimpleName());
+                        }
+                    }
+                });
+            int count = hooks == null ? 0 : hooks.size();
+            emit("TIKTOK_PROBE_STATUS", className, targetMethod, false,
+                "stage=feed-page-state-event-hook-installed;count=" + count,
+                0, false);
+            XposedBridge.log(TAG + "Feed page-state event hooks=" + count +
+                " classLoader=" + System.identityHashCode(eventClass.getClassLoader()));
+        } catch (Throwable t) {
+            emit("TIKTOK_PROBE_STATUS", className, targetMethod, false,
+                "stage=feed-page-state-event-hook-failed;error=" +
+                    t.getClass().getSimpleName(), 0, false);
+            XposedBridge.log(TAG + "Feed page-state event hook failed: " + t);
         }
     }
 
