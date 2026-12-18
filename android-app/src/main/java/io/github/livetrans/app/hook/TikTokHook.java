@@ -553,6 +553,28 @@ public final class TikTokHook implements IXposedHookLoadPackage {
      * full-feed page-state subscriber. Do not promote generic resolver calls, because
      * TikTok also invokes LJFF for preload and background work.
      */
+    /**
+     * True only for the observed inline LIVE-preview binding path. Requiring both
+     * concrete frames avoids treating ordinary Aweme reads or preload resolver calls
+     * as a selected preview transition.
+     */
+    private static boolean isLivePreviewPlayerGetterCall() {
+        boolean previewVm = false;
+        boolean previewWidget = false;
+        StackTraceElement[] frames = Thread.currentThread().getStackTrace();
+        for (int i = 0; i < frames.length && i < 24; i++) {
+            StackTraceElement frame = frames[i];
+            String owner = frame.getClassName();
+            String method = frame.getMethodName();
+            if ("com.ss.android.ugc.aweme.feed.adapter.widget.player.LivePreviewPlayerVM".equals(owner)
+                    && "Vb3".equals(method)) previewVm = true;
+            if ("com.ss.android.ugc.aweme.feed.adapter.widget.player.LivePreviewPlayerWidget".equals(owner)
+                    && "h2".equals(method)) previewWidget = true;
+            if (previewVm && previewWidget) return true;
+        }
+        return false;
+    }
+
     private void observeSelectedFeedPage(String aid, Object result, int resolverInstance) {
         if (!(result instanceof Boolean) || !((Boolean) result) ||
             aid == null || !aid.matches("[0-9]{5,32}")) return;
@@ -576,6 +598,8 @@ public final class TikTokHook implements IXposedHookLoadPackage {
                 return;
             }
             lastSelectedFeedPageAid = aid;
+            // A confirmed ordinary feed page supersedes any prior inline LIVE preview.
+            lastLivePreviewAid = "";
         }
 
         emit("TIKTOK_VIDEO_IDENTITY_CONFIRMED", "X.06Zs", "feedVideoIdentityConfirmed",
@@ -719,6 +743,23 @@ public final class TikTokHook implements IXposedHookLoadPackage {
                                 }
                                 signal += stack.toString();
                                 signal += ";stackTraceSample=rate-limited-raw-stack";
+                            }
+                            // TikTok's inline LIVE preview binds its Aweme through this exact
+                            // VM -> Widget path. Treat that selected preview identity as a Feed
+                            // media boundary, not as a real LIVE room lifecycle event.
+                            if ("getAid".equals(method.getName()) &&
+                                id.matches("[0-9]{5,32}") && isLivePreviewPlayerGetterCall()) {
+                                boolean isNewPreview;
+                                synchronized (VIDEO_IDENTITY_LOCK) {
+                                    isNewPreview = !id.equals(lastLivePreviewAid);
+                                    if (isNewPreview) lastLivePreviewAid = id;
+                                }
+                                if (isNewPreview) {
+                                    emit("TIKTOK_LIVE_PREVIEW_IDENTITY_CONFIRMED",
+                                        className, "livePreviewIdentityConfirmed", false,
+                                        "source=LivePreviewPlayerVM#Vb3->LivePreviewPlayerWidget#h2;selectedAid=" + id,
+                                        instanceId, false, id);
+                                }
                             }
                             if (shouldEmitCandidateDiagnostic(
                                     "aweme-getter:" + instanceId + "#" + method.getName(), signal)) {
