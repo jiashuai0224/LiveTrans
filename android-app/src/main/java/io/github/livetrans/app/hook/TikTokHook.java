@@ -732,23 +732,14 @@ public final class TikTokHook implements IXposedHookLoadPackage {
                                 signal += stack.toString();
                                 signal += ";stackTraceSample=rate-limited-raw-stack";
                             }
-                            // Confirm only the exact inline LIVE preview getter path observed in
-                            // TikTok: Aweme#getAid called through LivePreviewPlayerVM#Vb3 and
-                            // LivePreviewPlayerWidget#h2. Generic/preloaded Aweme getters remain diagnostic-only.
+                            // The observed inline-preview handoff reads Aweme#getAid inside
+                            // VerticalViewPager's onPageSelected callback. Promote only a genuinely
+                            // new ID from that selected-page callback; generic preload getters remain
+                            // diagnostic-only. This also preserves the normal Feed identity path.
                             if ("getAid".equals(method.getName()) &&
-                                id.matches("[0-9]{5,32}") && isLivePreviewPlayerGetterCall()) {
-                                boolean isNewPreview;
-                                synchronized (VIDEO_IDENTITY_LOCK) {
-                                    isNewPreview = !id.equals(lastLivePreviewAid);
-                                    if (isNewPreview) lastLivePreviewAid = id;
-                                }
-                                if (isNewPreview) {
-                                    emit("TIKTOK_LIVE_PREVIEW_IDENTITY_CONFIRMED",
-                                        "com.ss.android.ugc.aweme.feed.model.Aweme",
-                                        "livePreviewIdentityConfirmed", false,
-                                        "source=LivePreviewPlayerVM#Vb3->LivePreviewPlayerWidget#h2;aid=" + id,
-                                        instanceId, false, id);
-                                }
+                                id.matches("[0-9]{5,32}") && isNewSelectedFeedPageCandidate(id) &&
+                                isSelectedFeedPagerGetterCall()) {
+                                observeSelectedFeedPagerPage(id, instanceId);
                             }
                             // Generic Aweme getter calls remain diagnostic-only; do not infer
                             // selected media identity from preloaded Feed objects.
@@ -778,27 +769,53 @@ public final class TikTokHook implements IXposedHookLoadPackage {
             " count=" + hooked);
     }
 
+    private static boolean isNewSelectedFeedPageCandidate(String aid) {
+        synchronized (VIDEO_IDENTITY_LOCK) {
+            return !aid.equals(lastSelectedFeedPageAid) && !aid.equals(lastPlayerControllerAid);
+        }
+    }
+
     /**
-     * This exact pair of caller frames was observed when TikTok bound the inline LIVE preview.
-     * Requiring both classes and methods avoids matching ordinary Feed preloads or generic
-     * Aweme getters, which previously caused false media-session churn.
+     * The diagnostic log captured Aweme#getAid from this exact selected-page callback
+     * while entering the inline LIVE preview. Require both the real TikTok pager class
+     * and an onPageSelected frame; do not infer selection from preload/resolver calls.
      */
-    private static boolean isLivePreviewPlayerGetterCall() {
+    private static boolean isSelectedFeedPagerGetterCall() {
         StackTraceElement[] frames = Thread.currentThread().getStackTrace();
-        boolean viewModelCall = false;
-        boolean widgetCall = false;
+        boolean verticalPager = false;
+        boolean pageSelected = false;
         for (int i = 0; i < frames.length && i < 24; i++) {
             StackTraceElement frame = frames[i];
-            if ("com.ss.android.ugc.aweme.feed.adapter.widget.player.LivePreviewPlayerVM".equals(
-                    frame.getClassName()) && "Vb3".equals(frame.getMethodName())) {
-                viewModelCall = true;
-            } else if ("com.ss.android.ugc.aweme.feed.adapter.widget.player.LivePreviewPlayerWidget".equals(
-                    frame.getClassName()) && "h2".equals(frame.getMethodName())) {
-                widgetCall = true;
+            if ("com.ss.android.ugc.aweme.common.widget.VerticalViewPager".equals(
+                    frame.getClassName())) {
+                verticalPager = true;
             }
-            if (viewModelCall && widgetCall) return true;
+            if ("onPageSelected".equals(frame.getMethodName())) {
+                pageSelected = true;
+            }
+            if (verticalPager && pageSelected) return true;
         }
         return false;
+    }
+
+    /**
+     * Confirm a new page only when the Aweme identity is read from TikTok's selected
+     * pager callback. The receiver already ignores this event while a real LIVE room
+     * is active, preserving the previously verified room-to-room transition path.
+     */
+    private void observeSelectedFeedPagerPage(String aid, int instanceId) {
+        if (aid == null || !aid.matches("[0-9]{5,32}")) return;
+        String previous;
+        synchronized (VIDEO_IDENTITY_LOCK) {
+            previous = lastSelectedFeedPageAid;
+            if (previous.isEmpty()) previous = lastPlayerControllerAid;
+            if (aid.equals(previous)) return;
+            lastSelectedFeedPageAid = aid;
+        }
+        emit("TIKTOK_VIDEO_IDENTITY_CONFIRMED", "X.06Zs", "feedVideoIdentityConfirmed",
+            false, "source=VerticalViewPager#onPageSelected;previousSelectedAid=" +
+                (previous.isEmpty() ? "unknown" : previous) + ";selectedAid=" + aid,
+            instanceId, false, aid);
     }
 
     private static String identifyKnownVideoSample(String id) {
