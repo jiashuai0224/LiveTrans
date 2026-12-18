@@ -197,11 +197,12 @@ public final class TikTokHook implements IXposedHookLoadPackage {
                             int hierarchyDepth = 0;
                             Class<?> current = type;
                             while (current != null && current != Object.class &&
-                                   hierarchyDepth++ < 3 && emitted < 40) {
+                                   hierarchyDepth++ < 3 && emitted < 24) {
                                 for (Method method : current.getDeclaredMethods()) {
                                     if (emitted >= 40) break;
                                     if (method.isSynthetic() || method.isBridge() ||
-                                        Modifier.isStatic(method.getModifiers())) continue;
+                                        Modifier.isStatic(method.getModifiers()) ||
+                                        method.getParameterTypes().length > 3) continue;
                                     String name = method.getName();
                                     String lower = name.toLowerCase(java.util.Locale.ROOT);
                                     if (!(lower.contains("page") || lower.contains("select") ||
@@ -230,10 +231,15 @@ public final class TikTokHook implements IXposedHookLoadPackage {
                                             XposedBridge.hookMethod(method, new XC_MethodHook() {
                                                 @Override protected void afterHookedMethod(MethodHookParam q) {
                                                     String signal = describePagerCallback(q, methodSignature);
-                                                    emit("TIKTOK_VIDEO_DIAGNOSTIC", className,
-                                                        "pagerCallback", false, signal,
-                                                        q.thisObject == null ? 0 :
-                                                            System.identityHashCode(q.thisObject), false);
+                                                    int callbackInstance = q.thisObject == null ? 0 :
+                                                        System.identityHashCode(q.thisObject);
+                                                    if (shouldEmitCandidateDiagnostic(
+                                                            "pager-callback:" + methodSignature + "#" + callbackInstance,
+                                                            signal)) {
+                                                        emit("TIKTOK_VIDEO_DIAGNOSTIC", className,
+                                                            "pagerCallback", false, signal,
+                                                            callbackInstance, false);
+                                                    }
                                                 }
                                             });
                                         } catch (Throwable hookError) {
