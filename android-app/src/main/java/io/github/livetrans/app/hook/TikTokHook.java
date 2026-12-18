@@ -370,7 +370,9 @@ public final class TikTokHook implements IXposedHookLoadPackage {
                     @Override protected void afterHookedMethod(MethodHookParam p) {
                         try {
                             String signature = className + "#" + targetMethod;
-                            String signal = describeVideoSignal(p, signature);
+                            String signal = describeVideoSignal(p, signature) +
+                                ";directAwemeArg0Aid=" + directAwemeAid(
+                                    p.args != null && p.args.length > 0 ? p.args[0] : null);
                             if (signal.isEmpty()) {
                                 signal = describePagerCallback(p, signature) +
                                     ";identity=not-found-in-page-state-event";
@@ -401,7 +403,9 @@ public final class TikTokHook implements IXposedHookLoadPackage {
                             @Override protected void afterHookedMethod(MethodHookParam p) {
                                 try {
                                     String resolverSignal = describeVideoSignal(p,
-                                        className + "#LJFF");
+                                        className + "#LJFF") +
+                                        ";directAwemeArg0Aid=" + directAwemeAid(
+                                            p.args != null && p.args.length > 0 ? p.args[0] : null);
                                     if (resolverSignal.isEmpty()) {
                                         resolverSignal = describePagerCallback(p,
                                             className + "#LJFF") +
@@ -456,6 +460,21 @@ public final class TikTokHook implements IXposedHookLoadPackage {
      * The callback's controller/arguments are inspected for an Aweme identity so
      * we can compare it with IDs read by unrelated preload/feed callbacks.
      */
+    private static String directAwemeAid(Object value) {
+        if (value == null) return "null";
+        if (!"com.ss.android.ugc.aweme.feed.model.Aweme".equals(value.getClass().getName()))
+            return "not-aweme:" + value.getClass().getName();
+        try {
+            Method getter = value.getClass().getDeclaredMethod("getAid");
+            getter.setAccessible(true);
+            Object aid = getter.invoke(value);
+            String id = aid == null ? "" : String.valueOf(aid).trim();
+            return id.isEmpty() ? "empty" : id;
+        } catch (Throwable t) {
+            return "error:" + t.getClass().getSimpleName();
+        }
+    }
+
     private void hookPlayerControllerProgress(ClassLoader appLoader) {
         final String className = "com.ss.android.ugc.aweme.feed.controller.PlayerController";
         try {
