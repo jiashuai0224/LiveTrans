@@ -183,6 +183,38 @@ class TikTokRoomEventReceiver : BroadcastReceiver() {
             return
         }
 
+        if (type == "TIKTOK_LIVE_PREVIEW_IDENTITY_CONFIRMED") {
+            val previewAid = intent.getStringExtra("stable_room_id").orEmpty()
+            val signal = intent.getStringExtra("room_signal").orEmpty().take(1200)
+            if (owner != "com.ss.android.ugc.aweme.feed.model.Aweme" ||
+                method != "livePreviewIdentityConfirmed" ||
+                !previewAid.matches(Regex("[0-9]{5,32}"))) {
+                DiagnosticLogger.info(context, "MediaIdentity",
+                    "Rejected inline LIVE preview identity owner=$owner method=$method aid=$previewAid")
+                return
+            }
+            val prefs = context.getSharedPreferences("media_identity", Context.MODE_PRIVATE)
+            if (prefs.getBoolean(PREF_HOOK_ACTIVE, false)) {
+                DiagnosticLogger.info(context, "MediaIdentity",
+                    "Ignored inline LIVE preview while actual LIVE room is active aid=$previewAid")
+                return
+            }
+            DiagnosticLogger.info(context, "MediaIdentity",
+                "Accepted inline LIVE preview identity aid=$previewAid signal=$signal")
+            if (SubtitleForegroundService.running) {
+                val service = Intent(context, SubtitleForegroundService::class.java)
+                    .setAction(SubtitleForegroundService.ACTION_HOOK_MEDIA_CHANGED)
+                    .putExtra(EXTRA_PACKAGE_NAME, TIKTOK_PACKAGE)
+                    .putExtra(EXTRA_ROOM_ID, "preview-$previewAid")
+                    .putExtra(EXTRA_ACTIVE, true)
+                runCatching { context.startService(service) }
+                    .onFailure { DiagnosticLogger.error(context, "MediaIdentity",
+                        "Unable to dispatch inline LIVE preview identity aid=$previewAid error=" +
+                            it.javaClass.simpleName) }
+            }
+            return
+        }
+
         if (type == "TIKTOK_VIDEO_DIAGNOSTIC") {
             val instanceId = intent.getIntExtra("instance_id", 0)
             val signal = intent.getStringExtra("room_signal").orEmpty().take(1800)
