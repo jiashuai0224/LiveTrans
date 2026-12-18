@@ -493,7 +493,7 @@ public final class TikTokHook implements IXposedHookLoadPackage {
         return value.matches("[0-9]{5,32}") ? value : "";
     }
 
-    private static void observeFeedVideoCandidate(String candidateAid, int resolverInstance) {
+    private void observeFeedVideoCandidate(String candidateAid, int resolverInstance) {
         if (candidateAid == null || !candidateAid.matches("[0-9]{5,32}")) return;
         long now = System.currentTimeMillis();
         String current;
@@ -524,7 +524,7 @@ public final class TikTokHook implements IXposedHookLoadPackage {
             resolverInstance, false);
     }
 
-    private static void observePlayerControllerVideoIdentity(String playerAid, int playerInstance) {
+    private void observePlayerControllerVideoIdentity(String playerAid, int playerInstance) {
         if (playerAid == null || !playerAid.matches("[0-9]{5,32}")) return;
         long now = System.currentTimeMillis();
         String previous;
