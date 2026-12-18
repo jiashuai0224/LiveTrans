@@ -8,9 +8,9 @@ import android.util.Log
 /**
  * Turns TikTok LivePlayFragment lifecycle callbacks into room epochs.
  *
- * Activity and LiveRoomFragment callbacks are deliberately ignored: they describe the
- * containing screen/container and can arrive late or overlap during ViewPager transitions.
- * Only the actual LivePlayFragment instance is allowed to own the active LIVE session.
+ * Activity callbacks are ignored. On this TikTok build, LiveRoomFragment#onResume is the
+ * observable entry signal for the visible room; its endRoom callback may close that session.
+ * LivePlayFragment remains authoritative for stable room identity changes.
  */
 internal object TikTokRoomIdentityReducer {
     data class State(
