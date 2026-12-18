@@ -70,9 +70,12 @@ class HookPcmSocketServer(
     }
 
     override fun setAcceptingAudio(active: Boolean) {
+        // A logical media/session boundary is not a transport boundary. Keep the authenticated
+        // TikTok sender connected and drain/drop frames while the receiver gate is closed;
+        // disconnecting here makes every subtitle reset trigger a sender reconnect storm.
         receiver.setAcceptingAudio(active)
-        onDiagnostic("Hook PCM receiver acceptingAudio=" + active + " connectedClients=" + clients.size)
-        if (!active) clients.toList().forEach { socket -> runCatching { socket.close() } }
+        onDiagnostic("Hook PCM receiver acceptingAudio=" + active +
+            " connectedClients=" + clients.size + " transportPreserved=true")
     }
 
     override fun latestCaptureTimestampMs(): Long = receiver.latestCaptureTimestampMs()
