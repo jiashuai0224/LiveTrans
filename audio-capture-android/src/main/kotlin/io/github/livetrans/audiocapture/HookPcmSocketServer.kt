@@ -153,8 +153,13 @@ class HookPcmSocketServer(
                 lastStreamId = streamId
             }
             val accepted = receiver.submitFrame(pcm, timestampMs.takeIf { it > 0L } ?: SystemClock.elapsedRealtime())
-            if (accepted) acceptedFrameCount += 1
-            runCatching { onAudioFrame(streamId) }
+            if (accepted) {
+                acceptedFrameCount += 1
+                // Report audio activity only when the selected source gate accepted the frame.
+                // Frames drained while another source is selected must not resurrect an
+                // automatic Hook media session or refresh its idle timer.
+                runCatching { onAudioFrame(streamId) }
+            }
             frameCount += 1
             if (!firstFrameLogged) {
                 firstFrameLogged = true
