@@ -374,9 +374,10 @@ public final class TikTokHook implements IXposedHookLoadPackage {
                     @Override protected void afterHookedMethod(MethodHookParam p) {
                         try {
                             String signature = className + "#" + targetMethod;
+                            Object pageStateArg = p.args != null && p.args.length > 0 ? p.args[0] : null;
                             String signal = describeVideoSignal(p, signature) +
-                                ";directAwemeArg0Aid=" + directAwemeAid(
-                                    p.args != null && p.args.length > 0 ? p.args[0] : null);
+                                ";directAwemeArg0Aid=" + directAwemeAid(pageStateArg) +
+                                ";pageStateFields=" + describePageStateFields(pageStateArg);
                             if (signal.isEmpty()) {
                                 signal = describePagerCallback(p, signature) +
                                     ";identity=not-found-in-page-state-event";
@@ -860,6 +861,70 @@ public final class TikTokHook implements IXposedHookLoadPackage {
         if (!found) return "";
         String value = out.toString();
         return value.length() > 1700 ? value.substring(0, 1700) : value;
+    }
+
+    /**
+     * Diagnostic-only extraction of the selected feed-page state carried by TikTok's
+     * obfuscated page-state event. Keep this deliberately narrow: never log arbitrary
+     * strings or traverse the whole object graph.
+     */
+    private static String describePageStateFields(Object root) {
+        if (root == null) return "null";
+        StringBuilder out = new StringBuilder();
+        IdentityHashMap<Object, Boolean> seen = new IdentityHashMap<>();
+        appendPageStateFields(out, root, 0, seen);
+        String value = out.length() == 0 ? "no-matching-fields" : out.toString();
+        return value.length() > 900 ? value.substring(0, 900) : value;
+    }
+
+    private static void appendPageStateFields(StringBuilder out, Object target, int depth,
+                                               IdentityHashMap<Object, Boolean> seen) {
+        if (target == null || depth > 3 || seen.size() > 24 ||
+            target instanceof String || target instanceof Number || target instanceof Boolean ||
+            target.getClass().getName().startsWith("java.")) return;
+        if (seen.put(target, Boolean.TRUE) != null) return;
+        Class<?> type = target.getClass();
+        while (type != null && type != Object.class) {
+            for (java.lang.reflect.Field field : type.getDeclaredFields()) {
+                if (Modifier.isStatic(field.getModifiers()) || field.isSynthetic()) continue;
+                String raw = field.getName();
+                String name = raw.toLowerCase(java.util.Locale.ROOT).replace("_", "");
+                boolean relevant = name.contains("page") || name.contains("state") ||
+                    name.contains("status") || name.contains("type") || name.contains("live") ||
+                    name.contains("room") || name.contains("position") || name.contains("index") ||
+                    name.contains("current") || name.contains("select") || name.contains("preview") ||
+                    name.contains("visible") || name.contains("feed") || name.contains("item");
+                if (!relevant) continue;
+                try {
+                    field.setAccessible(true);
+                    Object value = field.get(target);
+                    if (value == null) continue;
+                    if (value instanceof Boolean || value instanceof Enum<?>) {
+                        out.append(raw).append("=").append(value).append(",");
+                    } else if (value instanceof Number &&
+                        (name.contains("position") || name.contains("index") ||
+                         name.contains("state") || name.contains("type"))) {
+                        out.append(raw).append("=").append(value).append(",");
+                    } else if (value instanceof String) {
+                        String str = ((String) value).trim();
+                        if (str.length() > 0 && str.length() <= 64 &&
+                            !str.contains("http") && !str.contains("@")) {
+                            out.append(raw).append("=").append(str).append(",");
+                        }
+                    } else if (!field.getType().isPrimitive() &&
+                               (value.getClass().getName().startsWith("X.") ||
+                                name.contains("page") || name.contains("state") ||
+                                name.contains("item") || name.contains("feed") ||
+                                name.contains("current") || name.contains("select"))) {
+                        out.append(raw).append("{");
+                        appendPageStateFields(out, value, depth + 1, seen);
+                        out.append("},");
+                    }
+                    if (out.length() > 850 || seen.size() > 24) return;
+                } catch (Throwable ignored) { }
+            }
+            type = type.getSuperclass();
+        }
     }
 
     private static void appendVideoIdentityFields(StringBuilder out, Object target, int depth,
