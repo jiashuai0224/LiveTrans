@@ -375,15 +375,25 @@ public final class TikTokHook implements IXposedHookLoadPackage {
                         try {
                             String signature = className + "#" + targetMethod;
                             Object pageStateArg = p.args != null && p.args.length > 0 ? p.args[0] : null;
-                            String signal = describeVideoSignal(p, signature) +
-                                ";directAwemeArg0Aid=" + directAwemeAid(pageStateArg) +
-                                ";pageStateFields=" + describePageStateFields(pageStateArg);
-                            if (signal.isEmpty()) {
-                                signal = describePagerCallback(p, signature) +
-                                    ";identity=not-found-in-page-state-event";
-                            } else {
-                                signal = "probe=feed-page-state-event;" + signal;
+                            // Keep selected-page state fields at the front of the diagnostic signal.
+                            // The previous generic video-object dump was long enough to truncate these
+                            // fields before they reached the receiver, hiding page/preview transitions.
+                            String pageStateClass = pageStateArg == null ? "null" :
+                                pageStateArg.getClass().getName();
+                            String pageStateFields = describePageStateFields(pageStateArg);
+                            StringBuilder eventArgs = new StringBuilder();
+                            if (p.args != null) {
+                                for (int i = 0; i < p.args.length && i < 4; i++) {
+                                    if (i > 0) eventArgs.append(",");
+                                    Object arg = p.args[i];
+                                    eventArgs.append(i).append(":").append(
+                                        arg == null ? "null" : arg.getClass().getName());
+                                }
                             }
+                            String signal = "probe=feed-page-state-event;eventClass=" +
+                                pageStateClass + ";eventArgs=" + eventArgs +
+                                ";pageStateFields=" + pageStateFields +
+                                ";directAwemeArg0Aid=" + directAwemeAid(pageStateArg);
                             int instanceId = p.thisObject == null ? 0 :
                                 System.identityHashCode(p.thisObject);
                             if (shouldEmitCandidateDiagnostic(
