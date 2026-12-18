@@ -31,6 +31,7 @@ public final class TikTokHook implements IXposedHookLoadPackage {
     private static final String LIVE_FRAGMENT = "com.bytedance.android.livesdk.chatroom.ui.LivePlayFragment";
     private static final String ROOM_FRAGMENT = "com.bytedance.android.livesdk.LiveRoomFragment";
     private static final Set<String> INSTALLED = new HashSet<>();
+    private static final Set<String> AWEME_HOOKED_CLASSES = new HashSet<>();
     private static final Map<String, String> LAST_DIAGNOSTIC_SIGNATURE = new HashMap<>();
     private static final Object EVENT_CONTEXT_LOCK = new Object();
     private static final ArrayDeque<Intent> PENDING_EVENTS = new ArrayDeque<>();
@@ -52,6 +53,7 @@ public final class TikTokHook implements IXposedHookLoadPackage {
         hookActivityLifecycle();
         hookTikTokFragmentPageDiagnostics(lp.classLoader);
         hookHomepageViewPagerAbility(lp.classLoader);
+        hookAwemeIdentityMethods(lp.classLoader);
         // Feed identity discovery is anchored to TikTok's actual pager-ability object.
         // Activity lifecycle callbacks are not treated as video identity sources.
         // Disabled: global ClassLoader + up-to-500 reflective callback hooks caused excessive
@@ -281,6 +283,112 @@ public final class TikTokHook implements IXposedHookLoadPackage {
                 false, "stage=class-lookup-failed;error=" + t.getClass().getSimpleName(),
                 0, false);
         }
+    }
+
+    /**
+     * Observe the real Aweme identity getters without scanning the ClassLoader or
+     * changing playback/session state. This is diagnostic-only until device logs
+     * prove that returned IDs track the item currently bound to the player.
+     */
+    private void hookAwemeIdentityMethods(final ClassLoader appLoader) {
+        final String expectedClass = "com.ss.android.ugc.aweme.feed.model.Aweme";
+        try {
+            Class<?> loaded = XposedHelpers.findClassIfExists(expectedClass, appLoader);
+            if (loaded != null) installAwemeIdentityGetters(loaded);
+
+            // TikTok may load the model lazily or through a secondary class loader.
+            // Filter only the exact class name; do not enumerate or inspect all classes.
+            XposedBridge.hookAllMethods(ClassLoader.class, "loadClass", new XC_MethodHook() {
+                @Override protected void afterHookedMethod(MethodHookParam p) {
+                    try {
+                        Object result = p.getResult();
+                        if (!(result instanceof Class<?>)) return;
+                        Class<?> type = (Class<?>) result;
+                        if (expectedClass.equals(type.getName())) installAwemeIdentityGetters(type);
+                    } catch (Throwable t) {
+                        XposedBridge.log(TAG + "Aweme class-load probe skipped: " + t.getClass().getSimpleName());
+                    }
+                }
+            });
+            XposedBridge.log(TAG + "installed narrow Aweme class-load observer; target=" + expectedClass);
+        } catch (Throwable t) {
+            XposedBridge.log(TAG + "Aweme identity probe install failed: " + t);
+            emit("TIKTOK_PROBE_STATUS", expectedClass, "getAid/getId",
+                false, "stage=aweme-probe-install-failed;error=" + t.getClass().getSimpleName(), 0, false);
+        }
+    }
+
+    private void installAwemeIdentityGetters(final Class<?> awemeClass) {
+        final String className = awemeClass.getName();
+        synchronized (AWEME_HOOKED_CLASSES) {
+            if (!AWEME_HOOKED_CLASSES.add(className + "@" +
+                    System.identityHashCode(awemeClass.getClassLoader()))) return;
+        }
+        int hooked = 0;
+        for (String getter : new String[] {"getAid", "getId", "getAwemeId"}) {
+            try {
+                Method method = awemeClass.getDeclaredMethod(getter);
+                if (method.getParameterTypes().length != 0 ||
+                    method.getReturnType() == Void.TYPE) continue;
+                method.setAccessible(true);
+                XposedBridge.hookMethod(method, new XC_MethodHook() {
+                    @Override protected void afterHookedMethod(MethodHookParam p) {
+                        try {
+                            Object value = p.getResult();
+                            if (value == null) return;
+                            String id = String.valueOf(value).trim();
+                            if (id.isEmpty() || id.length() > 64) return;
+                            int instanceId = p.thisObject == null ? 0 :
+                                System.identityHashCode(p.thisObject);
+                            String sample = identifyKnownVideoSample(id);
+                            String signal = "probe=aweme-identity;class=" + className +
+                                ";getter=" + method.getName() + ";value=" + id +
+                                ";instance=" + instanceId + ";sample=" + sample +
+                                ";classLoader=" + System.identityHashCode(awemeClass.getClassLoader());
+                            if (!sample.equals("none")) {
+                                StringBuilder stack = new StringBuilder(";stack=");
+                                StackTraceElement[] frames = Thread.currentThread().getStackTrace();
+                                int added = 0;
+                                for (StackTraceElement frame : frames) {
+                                    String owner = frame.getClassName();
+                                    if (owner.startsWith("java.lang.Thread") ||
+                                        owner.startsWith("io.github.livetrans")) continue;
+                                    stack.append(owner).append("#").append(frame.getMethodName()).append("|");
+                                    if (++added >= 5) break;
+                                }
+                                signal += stack.toString();
+                            }
+                            if (shouldEmitCandidateDiagnostic(
+                                    "aweme-getter:" + instanceId + "#" + method.getName(), signal)) {
+                                emit("TIKTOK_VIDEO_DIAGNOSTIC", className,
+                                    "awemeIdentityGetter", false, signal, instanceId, false);
+                            }
+                        } catch (Throwable t) {
+                            XposedBridge.log(TAG + "Aweme getter diagnostic skipped: " +
+                                method.getName() + " " + t.getClass().getSimpleName());
+                        }
+                    }
+                });
+                hooked++;
+            } catch (NoSuchMethodException ignored) {
+                // This TikTok build may expose only one of the identity getters.
+            } catch (Throwable t) {
+                XposedBridge.log(TAG + "Aweme getter hook failed " + getter + ": " + t);
+            }
+        }
+        emit("TIKTOK_PROBE_STATUS", className, "AwemeIdentityGetters", false,
+            "stage=aweme-class-observed;classLoader=" +
+                System.identityHashCode(awemeClass.getClassLoader()) +
+                ";hookedGetters=" + hooked, 0, false);
+        XposedBridge.log(TAG + "Aweme identity getters hooked class=" + className +
+            " count=" + hooked);
+    }
+
+    private static String identifyKnownVideoSample(String id) {
+        if ("7710003739465157902".equals(id)) return "sample-1";
+        if ("7720592994373487873".equals(id)) return "sample-2";
+        if ("7719251089517727007".equals(id)) return "sample-3";
+        return "none";
     }
 
     private static String describePagerCallback(XC_MethodHook.MethodHookParam p, String signature) {
