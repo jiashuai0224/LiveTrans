@@ -125,19 +125,29 @@ class TikTokRoomIdentityReducerTest {
         assertEquals(0L, TikTokRoomIdentityReducer.hideEventDelayMs("endRoom"))
     }
 
-    @Test fun containerAndActivityLifecycleEventsCannotOwnRoomState() {
+    @Test fun roomContainerResumeAndEndRoomOwnTheVisibleLiveSession() {
         val initial = TikTokRoomIdentityReducer.State()
         val activity = TikTokRoomIdentityReducer.reduce(
             initial, "com.ss.android.ugc.aweme.live.LivePlayActivity",
             "activityResume", true, 0, false, 1_000L
         )
+        val containerOwner = "com.bytedance.android.livesdk.LiveRoomFragment"
         val container = TikTokRoomIdentityReducer.reduce(
-            initial, "com.bytedance.android.livesdk.LiveRoomFragment",
-            "onResume", true, 808, false, 1_100L
+            initial, containerOwner, "onResume", true, 808, false, 1_100L
+        )
+        val containerPause = TikTokRoomIdentityReducer.reduce(
+            container.state, containerOwner, "onPause", false, 808, false, 1_200L
+        )
+        val containerEnd = TikTokRoomIdentityReducer.reduce(
+            containerPause.state, containerOwner, "endRoom", false, 808, false, 1_300L
         )
         assertFalse(activity.accepted)
-        assertFalse(container.accepted)
+        assertTrue(container.accepted)
+        assertFalse(containerPause.accepted)
+        assertTrue(containerEnd.accepted)
+        assertTrue(container.state.active)
+        assertFalse(containerEnd.state.active)
         assertEquals(initial, activity.state)
-        assertEquals(initial, container.state)
+        assertEquals(1L, containerEnd.state.epoch)
     }
 }
