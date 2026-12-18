@@ -60,17 +60,13 @@ public final class TikTokHook implements IXposedHookLoadPackage {
         hookApplicationContextCapture();
         HookPcmSocketClient.start();
         hookAudioTrackWrites();
-        hookActivityLifecycle();
-        hookTikTokFragmentPageDiagnostics(lp.classLoader);
-        hookHomepageViewPagerAbility(lp.classLoader);
-        hookAwemeIdentityMethods(lp.classLoader);
+        // Keep only narrowly targeted identity/lifecycle hooks. Generic pager-method discovery,
+        // global Fragment lifecycle probes, Activity instrumentation, and Aweme getter tracing
+        // were diagnostic-only; they added work to TikTok's UI/class-loading paths and are not
+        // authoritative media identity signals. The selected-feed resolver and PlayerController
+        // probes below are the only ordinary-feed identity sources.
         hookFeedPageStateEvent(lp.classLoader);
         hookPlayerControllerProgress(lp.classLoader);
-        // Feed identity discovery is anchored to TikTok's actual pager-ability object.
-        // Activity lifecycle callbacks are not treated as video identity sources.
-        // Disabled: global ClassLoader + up-to-500 reflective callback hooks caused excessive
-        // instrumentation overhead in TikTok. Re-enable only after a narrowly targeted
-        // Feed/Aweme binding callback has been identified and performance-tested.
         hookLiveFragment(lp.classLoader, LIVE_FRAGMENT, new String[] {
             "onResume", "onPause", "onReveal", "onConceal", "startRoom", "endRoom",
             "enterRoom", "onRoomEnter", "onRoomStart", "onRoomChanged"
