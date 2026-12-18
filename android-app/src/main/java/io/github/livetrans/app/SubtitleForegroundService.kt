@@ -284,7 +284,7 @@ class SubtitleForegroundService : Service() {
                 if (recentHookFrame > 0L &&
                     SystemClock.elapsedRealtime() - recentHookFrame <= AUTO_HOOK_IDLE_GAP_MS
                 ) {
-                    beginAutoHookVideoSession(recentHookFrame, lastHookAudioTrackId, false)
+                    beginAutoHookVideoSession(recentHookFrame, lastHookAudioTrackId)
                 }
             }
             val hookEventAt = mediaPrefs.getLong(PREF_HOOK_EVENT_TIME, 0L)
