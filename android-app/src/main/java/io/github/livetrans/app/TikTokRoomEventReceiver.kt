@@ -45,7 +45,13 @@ internal object TikTokRoomIdentityReducer {
         now: Long,
         stableRoomIdentityChanged: Boolean = false,
     ): Decision {
-        if (owner != LIVE_PLAY_FRAGMENT || instanceId == 0) {
+        val isLivePlayFragment = owner == LIVE_PLAY_FRAGMENT
+        // This TikTok build resumes the visible room through LiveRoomFragment; LivePlayFragment
+        // is observed during construction/diagnostics but does not receive the visible resume.
+        // Accept only the container's onResume as an entry signal, never its pause as room exit.
+        val isResumedLiveRoomContainer =
+            owner == LIVE_ROOM_FRAGMENT && method == "onResume" && active
+        if ((!isLivePlayFragment && !isResumedLiveRoomContainer) || instanceId == 0) {
             return Decision(state, false, false, "non-authoritative-source")
         }
 
@@ -94,6 +100,8 @@ internal object TikTokRoomIdentityReducer {
 
     private const val LIVE_PLAY_FRAGMENT =
         "com.bytedance.android.livesdk.chatroom.ui.LivePlayFragment"
+    private const val LIVE_ROOM_FRAGMENT =
+        "com.bytedance.android.livesdk.LiveRoomFragment"
     private const val FORCE_EVENT_DEDUP_MS = 1_200L
 }
 
