@@ -381,6 +381,7 @@ public final class TikTokHook implements IXposedHookLoadPackage {
                             String pageStateClass = pageStateArg == null ? "null" :
                                 pageStateArg.getClass().getName();
                             String pageStateFields = describePageStateFields(pageStateArg);
+                            String callbackFields = describePageStateCallbackFields(p.thisObject, p.args);
                             StringBuilder eventArgs = new StringBuilder();
                             if (p.args != null) {
                                 for (int i = 0; i < p.args.length && i < 4; i++) {
@@ -390,8 +391,10 @@ public final class TikTokHook implements IXposedHookLoadPackage {
                                         arg == null ? "null" : arg.getClass().getName());
                                 }
                             }
-                            String signal = "probe=feed-page-state-event;eventClass=" +
-                                pageStateClass + ";eventArgs=" + eventArgs +
+                            String signal = "probe=feed-page-state-event;subscriberClass=" +
+                                (p.thisObject == null ? "null" : p.thisObject.getClass().getName()) +
+                                ";eventClass=" + pageStateClass + ";eventArgs=" + eventArgs +
+                                ";callbackFields=" + callbackFields +
                                 ";pageStateFields=" + pageStateFields +
                                 ";directAwemeArg0Aid=" + directAwemeAid(pageStateArg);
                             int instanceId = p.thisObject == null ? 0 :
@@ -878,6 +881,41 @@ public final class TikTokHook implements IXposedHookLoadPackage {
      * obfuscated page-state event. Keep this deliberately narrow: never log arbitrary
      * strings or traverse the whole object graph.
      */
+    /**
+     * Capture a bounded snapshot of the page-state subscriber and its first event arguments.
+     * TikTok's callback may resolve the selected Aweme through subscriber-owned objects rather
+     * than placing the Aweme directly in args[0]. This inspects only identity/state-like fields.
+     */
+    private static String describePageStateCallbackFields(Object subscriber, Object[] args) {
+        StringBuilder out = new StringBuilder();
+        if (subscriber != null) {
+            out.append("subscriber{");
+            String fields = describePageStateFields(subscriber);
+            out.append(fields.length() > 300 ? fields.substring(0, 300) : fields).append("}");
+        }
+        if (args != null) {
+            for (int i = 0; i < args.length && i < 4; i++) {
+                Object arg = args[i];
+                if (arg == null) {
+                    out.append(";arg").append(i).append("=null");
+                    continue;
+                }
+                out.append(";arg").append(i).append("{class=").append(arg.getClass().getName());
+                String aid = directAwemeAid(arg);
+                if (aid.matches("[0-9]{5,32}")) out.append(";awemeAid=").append(aid);
+                String fields = describePageStateFields(arg);
+                if (!"no-matching-fields".equals(fields) && !"null".equals(fields)) {
+                    out.append(";fields=").append(fields.length() > 220 ?
+                        fields.substring(0, 220) : fields);
+                }
+                out.append("}");
+                if (out.length() > 760) break;
+            }
+        }
+        String value = out.length() == 0 ? "none" : out.toString();
+        return value.length() > 760 ? value.substring(0, 760) : value;
+    }
+
     private static String describePageStateFields(Object root) {
         if (root == null) return "null";
         StringBuilder out = new StringBuilder();
