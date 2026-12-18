@@ -43,6 +43,10 @@ public final class TikTokHook implements IXposedHookLoadPackage {
     private static volatile int activeLiveFragmentInstanceId = 0;
     private static volatile int discoveredVideoClassCount = 0;
     private static volatile int hookedVideoMethodCount = 0;
+    private static final Object VIDEO_IDENTITY_LOCK = new Object();
+    private static final Map<String, Long> PENDING_FEED_VIDEO_IDS = new HashMap<>();
+    private static volatile String lastPlayerControllerAid = "";
+    private static final long FEED_VIDEO_CANDIDATE_TTL_MS = 12_000L;
 
     @Override public void handleLoadPackage(XC_LoadPackage.LoadPackageParam lp) {
         if (!TIKTOK.equals(lp.packageName)) return;
@@ -416,6 +420,9 @@ public final class TikTokHook implements IXposedHookLoadPackage {
                                     }
                                     int resolverInstance = p.thisObject == null ? 0 :
                                         System.identityHashCode(p.thisObject);
+                                    observeFeedVideoCandidate(directAwemeAid(
+                                        p.args != null && p.args.length > 0 ? p.args[0] : null),
+                                        resolverInstance);
                                     if (shouldEmitCandidateDiagnostic(
                                             "feed-page-state-resolver:" + resolverInstance,
                                             resolverSignal)) {
@@ -475,6 +482,83 @@ public final class TikTokHook implements IXposedHookLoadPackage {
         }
     }
 
+    private static String extractVideoGetterAid(String signal) {
+        if (signal == null) return "";
+        String marker = "videoGetter.getAid=";
+        int start = signal.indexOf(marker);
+        if (start < 0) return "";
+        start += marker.length();
+        int end = signal.indexOf(';', start);
+        String value = (end < 0 ? signal.substring(start) : signal.substring(start, end)).trim();
+        return value.matches("[0-9]{5,32}") ? value : "";
+    }
+
+    private static void observeFeedVideoCandidate(String candidateAid, int resolverInstance) {
+        if (candidateAid == null || !candidateAid.matches("[0-9]{5,32}")) return;
+        long now = System.currentTimeMillis();
+        String current;
+        synchronized (VIDEO_IDENTITY_LOCK) {
+            current = lastPlayerControllerAid;
+            PENDING_FEED_VIDEO_IDS.entrySet().removeIf(
+                entry -> now - entry.getValue() > FEED_VIDEO_CANDIDATE_TTL_MS);
+            if (!candidateAid.equals(current)) {
+                PENDING_FEED_VIDEO_IDS.put(candidateAid, now);
+                while (PENDING_FEED_VIDEO_IDS.size() > 16) {
+                    String oldest = null;
+                    long oldestAt = Long.MAX_VALUE;
+                    for (Map.Entry<String, Long> entry : PENDING_FEED_VIDEO_IDS.entrySet()) {
+                        if (entry.getValue() < oldestAt) {
+                            oldestAt = entry.getValue();
+                            oldest = entry.getKey();
+                        }
+                    }
+                    if (oldest == null) break;
+                    PENDING_FEED_VIDEO_IDS.remove(oldest);
+                }
+            }
+        }
+        emit("TIKTOK_VIDEO_DIAGNOSTIC", "X.06Zs", "feedVideoCandidate",
+            false, "candidateAid=" + candidateAid + ";playerAidAtCandidate=" +
+                (current.isEmpty() ? "unknown" : current) +
+                ";candidateQueued=" + !candidateAid.equals(current),
+            resolverInstance, false);
+    }
+
+    private static void observePlayerControllerVideoIdentity(String playerAid, int playerInstance) {
+        if (playerAid == null || !playerAid.matches("[0-9]{5,32}")) return;
+        long now = System.currentTimeMillis();
+        String previous;
+        Long candidateAt = null;
+        synchronized (VIDEO_IDENTITY_LOCK) {
+            previous = lastPlayerControllerAid;
+            lastPlayerControllerAid = playerAid;
+            PENDING_FEED_VIDEO_IDS.entrySet().removeIf(
+                entry -> now - entry.getValue() > FEED_VIDEO_CANDIDATE_TTL_MS);
+            if (!previous.isEmpty() && !previous.equals(playerAid)) {
+                candidateAt = PENDING_FEED_VIDEO_IDS.remove(playerAid);
+            }
+        }
+        if (previous.isEmpty()) {
+            emit("TIKTOK_VIDEO_DIAGNOSTIC", "com.ss.android.ugc.aweme.feed.controller.PlayerController",
+                "playerIdentityBaseline", false, "playerAid=" + playerAid,
+                playerInstance, false);
+            return;
+        }
+        if (!previous.equals(playerAid) && candidateAt != null) {
+            long ageMs = Math.max(0L, now - candidateAt);
+            emit("TIKTOK_VIDEO_IDENTITY_CONFIRMED", "X.06Zs", "feedVideoIdentityConfirmed",
+                false, "source=LJFF-direct-Aweme-getAid;previousPlayerAid=" + previous +
+                    ";confirmedPlayerAid=" + playerAid + ";candidateAgeMs=" + ageMs,
+                playerInstance, false, playerAid);
+        } else if (!previous.equals(playerAid)) {
+            emit("TIKTOK_VIDEO_DIAGNOSTIC", "com.ss.android.ugc.aweme.feed.controller.PlayerController",
+                "playerIdentityTransitionUnmatched", false,
+                "previousPlayerAid=" + previous + ";playerAid=" + playerAid +
+                    ";reason=no-pending-feed-candidate",
+                playerInstance, false);
+        }
+    }
+
     private void hookPlayerControllerProgress(ClassLoader appLoader) {
         final String className = "com.ss.android.ugc.aweme.feed.controller.PlayerController";
         try {
@@ -499,6 +583,7 @@ public final class TikTokHook implements IXposedHookLoadPackage {
                             }
                             int instanceId = p.thisObject == null ? 0 :
                                 System.identityHashCode(p.thisObject);
+                            observePlayerControllerVideoIdentity(extractVideoGetterAid(signal), instanceId);
                             if (shouldEmitCandidateDiagnostic(
                                     "player-progress:" + instanceId, signal)) {
                                 emit("TIKTOK_VIDEO_DIAGNOSTIC", className,
