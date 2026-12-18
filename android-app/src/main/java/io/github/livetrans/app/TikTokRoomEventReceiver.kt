@@ -116,6 +116,21 @@ class TikTokRoomEventReceiver : BroadcastReceiver() {
                 " stableRoomId=" + intent.getStringExtra("stable_room_id").orEmpty() +
                 " forceNewRoom=" + intent.getBooleanExtra("force_new_room", false))
 
+        if (type == "TIKTOK_PROBE_STATUS") {
+            val instanceId = intent.getIntExtra("instance_id", 0)
+            val signal = intent.getStringExtra("room_signal").orEmpty().take(1800)
+            val allowedPackage = owner.startsWith("com.ss.android.ugc.aweme.") ||
+                owner.startsWith("com.bytedance.android.")
+            if (allowedPackage) {
+                DiagnosticLogger.info(context, "TikTokVideoProbe",
+                    "PROBE_STATUS owner=$owner method=$method instance=$instanceId signal=$signal")
+            } else {
+                DiagnosticLogger.info(context, "TikTokVideoProbe",
+                    "Dropped probe status owner=$owner method=$method reason=unexpected-package")
+            }
+            return
+        }
+
         if (type == "TIKTOK_PAGE_DIAGNOSTIC") {
             val owner = intent.getStringExtra("owner").orEmpty()
             val method = intent.getStringExtra("method").orEmpty()
