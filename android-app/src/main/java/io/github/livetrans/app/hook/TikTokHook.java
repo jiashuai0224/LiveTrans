@@ -49,6 +49,8 @@ public final class TikTokHook implements IXposedHookLoadPackage {
     // Last Aweme confirmed by the full-feed page-state callback. This is independent
     // of PlayerController, which can keep reporting the previous player during previews.
     private static volatile String lastSelectedFeedPageAid = "";
+    // Last inline LIVE preview Aweme, deduplicated until an ordinary Feed page is confirmed.
+    private static volatile String lastLivePreviewAid = "";
     private static final long FEED_VIDEO_CANDIDATE_TTL_MS = 12_000L;
 
     @Override public void handleLoadPackage(XC_LoadPackage.LoadPackageParam lp) {
