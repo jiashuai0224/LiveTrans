@@ -49,8 +49,6 @@ public final class TikTokHook implements IXposedHookLoadPackage {
     // Last Aweme confirmed by the full-feed page-state callback. This is independent
     // of PlayerController, which can keep reporting the previous player during previews.
     private static volatile String lastSelectedFeedPageAid = "";
-    // Last inline LIVE preview Aweme, deduplicated until an ordinary Feed page is confirmed.
-    private static volatile String lastLivePreviewAid = "";
     private static final long FEED_VIDEO_CANDIDATE_TTL_MS = 12_000L;
 
     @Override public void handleLoadPackage(XC_LoadPackage.LoadPackageParam lp) {
@@ -555,27 +553,6 @@ public final class TikTokHook implements IXposedHookLoadPackage {
      * full-feed page-state subscriber. Do not promote generic resolver calls, because
      * TikTok also invokes LJFF for preload and background work.
      */
-    /**
-     * True only when the LIVE-card page-selection callback reads its Aweme identity.
-     * This exact path was observed in the 2026-12-18 runtime log:
-     * GameLiveCardPartnershipComponent#Qt -> X.0AjX#onPageSelected.
-     */
-    private static boolean isLivePreviewPlayerGetterCall() {
-        boolean liveCardIdentityRead = false;
-        boolean pageSelected = false;
-        StackTraceElement[] frames = Thread.currentThread().getStackTrace();
-        for (int i = 0; i < frames.length && i < 24; i++) {
-            StackTraceElement frame = frames[i];
-            String owner = frame.getClassName();
-            String method = frame.getMethodName();
-            if ("com.ss.android.ugc.aweme.live.feed.component.GameLiveCardPartnershipComponent".equals(owner)
-                    && "Qt".equals(method)) liveCardIdentityRead = true;
-            if ("X.0AjX".equals(owner) && "onPageSelected".equals(method)) pageSelected = true;
-            if (liveCardIdentityRead && pageSelected) return true;
-        }
-        return false;
-    }
-
     private void observeSelectedFeedPage(String aid, Object result, int resolverInstance) {
         if (!(result instanceof Boolean) || !((Boolean) result) ||
             aid == null || !aid.matches("[0-9]{5,32}")) return;
@@ -596,7 +573,6 @@ public final class TikTokHook implements IXposedHookLoadPackage {
             if (previous.isEmpty()) previous = lastPlayerControllerAid;
             // Any confirmed ordinary feed page supersedes a previously bound inline preview,
             // even when TikTok reuses the same Aweme ID later.
-            lastLivePreviewAid = "";
             if (aid.equals(previous)) {
                 lastSelectedFeedPageAid = aid;
                 return;
@@ -624,7 +600,6 @@ public final class TikTokHook implements IXposedHookLoadPackage {
             if (!previous.isEmpty() && !previous.equals(playerAid)) {
                 candidateAt = PENDING_FEED_VIDEO_IDS.remove(playerAid);
                 if (candidateAt != null) {
-                    lastLivePreviewAid = "";
                     lastSelectedFeedPageAid = playerAid;
                 }
             }
@@ -750,29 +725,9 @@ public final class TikTokHook implements IXposedHookLoadPackage {
                                 signal += stack.toString();
                                 signal += ";stackTraceSample=rate-limited-raw-stack";
                             }
-                            // TikTok's inline LIVE preview binds its Aweme through this exact
-                            // VM -> Widget path. Treat that selected preview identity as a Feed
-                            // media boundary, not as a real LIVE room lifecycle event.
-                            if ("getAid".equals(method.getName()) &&
-                                id.matches("[0-9]{5,32}") && isLivePreviewPlayerGetterCall()) {
-                                boolean isNewPreview;
-                                synchronized (VIDEO_IDENTITY_LOCK) {
-                                    isNewPreview = !id.equals(lastLivePreviewAid);
-                                    if (isNewPreview) {
-                                        lastLivePreviewAid = id;
-                                        // Keep media type in the comparison: the preview may reuse
-                                        // the same Aweme ID as the feed card. Force the next ordinary
-                                        // page-state confirmation to create a distinct video epoch.
-                                        lastSelectedFeedPageAid = "preview-" + id;
-                                    }
-                                }
-                                if (isNewPreview) {
-                                    emit("TIKTOK_LIVE_PREVIEW_IDENTITY_CONFIRMED",
-                                        className, "livePreviewIdentityConfirmed", false,
-                                        "source=GameLiveCardPartnershipComponent#Qt->X.0AjX#onPageSelected;selectedAid=" + id,
-                                        instanceId, false, id);
-                                }
-                            }
+                            // Keep the high-frequency Aweme#getAid hook lightweight.
+                            // Stack-based preview matching also classified preloaded Feed Awemes as LIVE,
+                            // repeatedly restarting the audio/media session and destabilizing playback.
                             if (shouldEmitCandidateDiagnostic(
                                     "aweme-getter:" + instanceId + "#" + method.getName(), signal)) {
                                 emit("TIKTOK_VIDEO_DIAGNOSTIC", className,
