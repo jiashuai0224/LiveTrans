@@ -425,6 +425,7 @@ public final class TikTokHook implements IXposedHookLoadPackage {
                                 try {
                                     String resolverSignal = describeVideoSignal(p,
                                         className + "#LJFF") +
+                                        ";resolverReturn=" + String.valueOf(p.getResult()) +
                                         ";directAwemeArg0Aid=" + directAwemeAid(
                                             p.args != null && p.args.length > 0 ? p.args[0] : null);
                                     if (resolverSignal.isEmpty()) {
