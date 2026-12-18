@@ -393,6 +393,17 @@ class TikTokRoomEventReceiver : BroadcastReceiver() {
                 "roomSignal=$roomSignal")
         Log.i(TAG, "TikTok LIVE event owner=$owner method=$method decision=${decision.reason} room=$roomId")
 
+        // Fragment resume/handoff callbacks often repeat while the same LIVE room remains
+        // active. Persist their state, but do not send a media-change command unless the room
+        // epoch changed or LIVE active/inactive state actually crossed a boundary.
+        val mediaBoundaryChanged = decision.roomChanged || previous.active != next.active
+        if (!mediaBoundaryChanged) {
+            DiagnosticLogger.info(context, "TikTokRoomEvent",
+                "Suppressed redundant media command reason=${decision.reason} room=$roomId " +
+                    "active=${next.active} instance=$instanceId")
+            return
+        }
+
         // Persist the identity even if LiveTrans is not running. The service reads it on startup.
         if (!SubtitleForegroundService.running) {
             Log.i(TAG, "Persisted TikTok LIVE state; service is not running")
