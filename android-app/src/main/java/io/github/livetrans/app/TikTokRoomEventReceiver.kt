@@ -49,9 +49,12 @@ internal object TikTokRoomIdentityReducer {
         // This TikTok build resumes the visible room through LiveRoomFragment; LivePlayFragment
         // is observed during construction/diagnostics but does not receive the visible resume.
         // Accept only the container's onResume as an entry signal, never its pause as room exit.
-        val isResumedLiveRoomContainer =
+        val isLiveRoomContainerEntry =
             owner == LIVE_ROOM_FRAGMENT && method == "onResume" && active
-        if ((!isLivePlayFragment && !isResumedLiveRoomContainer) || instanceId == 0) {
+        val isLiveRoomContainerExit =
+            owner == LIVE_ROOM_FRAGMENT && method == "endRoom" && !active
+        if ((!isLivePlayFragment && !isLiveRoomContainerEntry && !isLiveRoomContainerExit) ||
+            instanceId == 0) {
             return Decision(state, false, false, "non-authoritative-source")
         }
 
