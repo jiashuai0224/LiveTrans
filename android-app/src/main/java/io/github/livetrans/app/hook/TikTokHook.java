@@ -55,6 +55,7 @@ public final class TikTokHook implements IXposedHookLoadPackage {
         hookTikTokFragmentPageDiagnostics(lp.classLoader);
         hookHomepageViewPagerAbility(lp.classLoader);
         hookAwemeIdentityMethods(lp.classLoader);
+        hookPlayerControllerProgress(lp.classLoader);
         // Feed identity discovery is anchored to TikTok's actual pager-ability object.
         // Activity lifecycle callbacks are not treated as video identity sources.
         // Disabled: global ClassLoader + up-to-500 reflective callback hooks caused excessive
@@ -316,6 +317,61 @@ public final class TikTokHook implements IXposedHookLoadPackage {
             XposedBridge.log(TAG + "Aweme identity probe install failed: " + t);
             emit("TIKTOK_PROBE_STATUS", expectedClass, "getAid/getId",
                 false, "stage=aweme-probe-install-failed;error=" + t.getClass().getSimpleName(), 0, false);
+        }
+    }
+
+    /**
+     * Observe the exact PlayerController callback seen in raw Aweme getter stacks.
+     * This is diagnostic-only: it never changes media identity or subtitle state.
+     * The callback's controller/arguments are inspected for an Aweme identity so
+     * we can compare it with IDs read by unrelated preload/feed callbacks.
+     */
+    private void hookPlayerControllerProgress(ClassLoader appLoader) {
+        final String className = "com.ss.android.ugc.aweme.feed.controller.PlayerController";
+        try {
+            Class<?> controller = XposedHelpers.findClassIfExists(className, appLoader);
+            if (controller == null) {
+                emit("TIKTOK_PROBE_STATUS", className, "onPlayProgressChange", false,
+                    "stage=player-controller-class-not-found", 0, false);
+                return;
+            }
+            Set<XC_MethodHook.Unhook> hooks = XposedBridge.hookAllMethods(
+                controller, "onPlayProgressChange", new XC_MethodHook() {
+                    @Override protected void afterHookedMethod(MethodHookParam p) {
+                        try {
+                            String signal = describeVideoSignal(p,
+                                className + "#onPlayProgressChange");
+                            if (signal.isEmpty()) {
+                                signal = describePagerCallback(p,
+                                    className + "#onPlayProgressChange") +
+                                    ";identity=not-found-in-controller-args-result";
+                            } else {
+                                signal = "probe=player-controller-progress;" + signal;
+                            }
+                            int instanceId = p.thisObject == null ? 0 :
+                                System.identityHashCode(p.thisObject);
+                            if (shouldEmitCandidateDiagnostic(
+                                    "player-progress:" + instanceId, signal)) {
+                                emit("TIKTOK_VIDEO_DIAGNOSTIC", className,
+                                    "playerProgressIdentity", false, signal,
+                                    instanceId, false);
+                            }
+                        } catch (Throwable t) {
+                            XposedBridge.log(TAG + "PlayerController progress probe skipped: " +
+                                t.getClass().getSimpleName());
+                        }
+                    }
+                });
+            int count = hooks == null ? 0 : hooks.size();
+            emit("TIKTOK_PROBE_STATUS", className, "onPlayProgressChange", false,
+                "stage=player-controller-progress-hook-installed;count=" + count,
+                0, false);
+            XposedBridge.log(TAG + "PlayerController progress identity probe hooks=" + count);
+        } catch (Throwable t) {
+            emit("TIKTOK_PROBE_STATUS", className, "onPlayProgressChange", false,
+                "stage=player-controller-progress-hook-failed;error=" +
+                    t.getClass().getSimpleName(), 0, false);
+            XposedBridge.log(TAG + "PlayerController progress probe failed: " + t);
         }
     }
 
