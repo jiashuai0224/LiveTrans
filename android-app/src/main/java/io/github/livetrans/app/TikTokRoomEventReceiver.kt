@@ -157,7 +157,8 @@ class TikTokRoomEventReceiver : BroadcastReceiver() {
             val signal = intent.getStringExtra("room_signal").orEmpty().take(1800)
             val allowedPackage = owner.startsWith("com.ss.android.ugc.aweme.") ||
                 owner.startsWith("com.bytedance.android.") ||
-                (owner == "X.06Zs" && method == "fullFeedPageStateIdentity")
+                (owner == "X.06Zs" &&
+                    method in setOf("fullFeedPageStateIdentity", "feedPageStateResolve"))
             if (allowedPackage) {
                 DiagnosticLogger.info(context, "TikTokVideoProbe",
                     "owner=$owner method=$method instance=$instanceId signal=$signal")
