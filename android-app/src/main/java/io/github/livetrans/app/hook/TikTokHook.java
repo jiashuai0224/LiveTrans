@@ -1,12 +1,14 @@
 package io.github.livetrans.app.hook;
 
 import android.app.Activity;
+import android.app.Application;
 import android.app.Instrumentation;
 import android.media.AudioTrack;
 import java.nio.ByteBuffer;
 import android.content.Context;
 import android.content.Intent;
 import java.util.HashSet;
+import java.util.ArrayDeque;
 import java.util.Set;
 import java.util.HashMap;
 import java.util.Map;
@@ -30,6 +32,9 @@ public final class TikTokHook implements IXposedHookLoadPackage {
     private static final String ROOM_FRAGMENT = "com.bytedance.android.livesdk.LiveRoomFragment";
     private static final Set<String> INSTALLED = new HashSet<>();
     private static final Map<String, String> LAST_DIAGNOSTIC_SIGNATURE = new HashMap<>();
+    private static final Object EVENT_CONTEXT_LOCK = new Object();
+    private static final ArrayDeque<Intent> PENDING_EVENTS = new ArrayDeque<>();
+    private static volatile Context tikTokApplicationContext;
     private static volatile boolean firstAudioWriteLogged = false;
     private static volatile String currentProcessName = "unknown";
     private static volatile String lastObservedRoomId = "";
@@ -41,6 +46,7 @@ public final class TikTokHook implements IXposedHookLoadPackage {
         if (!TIKTOK.equals(lp.packageName)) return;
         currentProcessName = lp.processName;
         XposedBridge.log(TAG + "loaded in TikTok process " + lp.processName + "; pid=" + android.os.Process.myPid());
+        hookApplicationContextCapture();
         HookPcmSocketClient.start();
         hookAudioTrackWrites();
         hookActivityLifecycle();
@@ -886,25 +892,96 @@ public final class TikTokHook implements IXposedHookLoadPackage {
         emit(type, owner, method, forceNewRoom, roomSignal, instanceId, stableRoomIdentityChanged, "");
     }
 
+    /**
+     * Capture TikTok's Application context after attach. handleLoadPackage runs before this
+     * point, so probe-install events must be buffered rather than silently discarded.
+     */
+    private void hookApplicationContextCapture() {
+        try {
+            XposedBridge.hookAllMethods(Application.class, "attach", new XC_MethodHook() {
+                @Override protected void afterHookedMethod(MethodHookParam p) {
+                    try {
+                        if (p.args == null || p.args.length == 0 || !(p.args[0] instanceof Context)) {
+                            XposedBridge.log(TAG + "application context capture failed: attach context missing");
+                            return;
+                        }
+                        Context context = ((Context) p.args[0]).getApplicationContext();
+                        if (context == null) context = (Context) p.args[0];
+                        tikTokApplicationContext = context;
+                        flushPendingEvents(context);
+                        XposedBridge.log(TAG + "TikTok application context captured package=" +
+                            context.getPackageName() + " process=" + currentProcessName);
+                    } catch (Throwable t) {
+                        XposedBridge.log(TAG + "application context capture failed: " + t);
+                    }
+                }
+            });
+            XposedBridge.log(TAG + "hooked Application.attach for event context capture");
+        } catch (Throwable t) {
+            XposedBridge.log(TAG + "Application.attach context hook unavailable: " + t);
+        }
+    }
+
+    private static void flushPendingEvents(Context context) {
+        while (true) {
+            Intent event;
+            synchronized (EVENT_CONTEXT_LOCK) {
+                event = PENDING_EVENTS.pollFirst();
+            }
+            if (event == null) return;
+            try {
+                context.sendBroadcast(event);
+                XposedBridge.log(TAG + "flushed buffered event type=" +
+                    event.getStringExtra("type") + " owner=" + event.getStringExtra("owner"));
+            } catch (Throwable t) {
+                XposedBridge.log(TAG + "buffered broadcast failed type=" +
+                    event.getStringExtra("type") + ": " + t);
+            }
+        }
+    }
+
     private void emit(String type, String owner, String method, boolean forceNewRoom, String roomSignal,
                       int instanceId, boolean stableRoomIdentityChanged, String stableRoomId) {
+        Intent event = new Intent(ACTION).setPackage(APP);
+        event.putExtra("type", type);
+        event.putExtra("owner", owner);
+        event.putExtra("method", method);
+        event.putExtra("force_new_room", forceNewRoom);
+        event.putExtra("room_identity_changed", stableRoomIdentityChanged);
+        event.putExtra("stable_room_id", stableRoomId);
+        event.putExtra("room_signal", roomSignal);
+        event.putExtra("instance_id", instanceId);
+        event.putExtra("time", System.currentTimeMillis());
         try {
-            Class<?> thread = XposedHelpers.findClass("android.app.ActivityThread", null);
-            Context context = (Context) XposedHelpers.callStaticMethod(thread, "currentApplication");
-            if (context == null) return;
-            Intent event = new Intent(ACTION).setPackage(APP);
-            event.putExtra("type", type);
-            event.putExtra("owner", owner);
-            event.putExtra("method", method);
-            event.putExtra("force_new_room", forceNewRoom);
-            event.putExtra("room_identity_changed", stableRoomIdentityChanged);
-            event.putExtra("stable_room_id", stableRoomId);
-            event.putExtra("room_signal", roomSignal);
-            event.putExtra("instance_id", instanceId);
-            event.putExtra("time", System.currentTimeMillis());
+            Context context = tikTokApplicationContext;
+            if (context == null) {
+                try {
+                    Class<?> thread = XposedHelpers.findClass("android.app.ActivityThread", null);
+                    context = (Context) XposedHelpers.callStaticMethod(thread, "currentApplication");
+                } catch (Throwable lookupError) {
+                    XposedBridge.log(TAG + "currentApplication lookup failed: " +
+                        lookupError.getClass().getSimpleName());
+                }
+            }
+            if (context == null) {
+                synchronized (EVENT_CONTEXT_LOCK) {
+                    if (PENDING_EVENTS.size() >= 64) {
+                        Intent dropped = PENDING_EVENTS.pollFirst();
+                        XposedBridge.log(TAG + "pending event queue full; dropped oldest type=" +
+                            (dropped == null ? "unknown" : dropped.getStringExtra("type")));
+                    }
+                    PENDING_EVENTS.addLast(new Intent(event));
+                }
+                XposedBridge.log(TAG + "event buffered until Application.attach type=" + type +
+                    " owner=" + owner + " method=" + method + " pending=" + PENDING_EVENTS.size());
+                return;
+            }
             context.sendBroadcast(event);
             XposedBridge.log(TAG + type + " " + owner + "#" + method + " force=" + forceNewRoom
                 + " instance=" + instanceId + " signal=" + roomSignal);
-        } catch (Throwable t) { XposedBridge.log(TAG + "broadcast failed: " + t); }
+        } catch (Throwable t) {
+            XposedBridge.log(TAG + "broadcast failed type=" + type + " owner=" + owner +
+                " method=" + method + ": " + t);
+        }
     }
 }
