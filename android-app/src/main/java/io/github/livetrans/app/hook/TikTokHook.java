@@ -49,6 +49,9 @@ public final class TikTokHook implements IXposedHookLoadPackage {
     // Last Aweme confirmed by the full-feed page-state callback. This is independent
     // of PlayerController, which can keep reporting the previous player during previews.
     private static volatile String lastSelectedFeedPageAid = "";
+    // Deduplicate confirmed inline LIVE preview identities without treating generic preloaded
+    // Aweme#getAid calls as active media transitions.
+    private static volatile String lastLivePreviewAid = "";
     private static final long FEED_VIDEO_CANDIDATE_TTL_MS = 12_000L;
 
     @Override public void handleLoadPackage(XC_LoadPackage.LoadPackageParam lp) {
@@ -582,6 +585,7 @@ public final class TikTokHook implements IXposedHookLoadPackage {
             lastSelectedFeedPageAid = aid;
         }
 
+        synchronized (VIDEO_IDENTITY_LOCK) { lastLivePreviewAid = ""; }
         emit("TIKTOK_VIDEO_IDENTITY_CONFIRMED", "X.06Zs", "feedVideoIdentityConfirmed",
             false, "source=full-feed-page-state-LJFF;resolverResult=true" +
                 ";previousSelectedAid=" + (previous.isEmpty() ? "unknown" : previous) +
@@ -614,6 +618,7 @@ public final class TikTokHook implements IXposedHookLoadPackage {
         }
         if (!previous.equals(playerAid) && candidateAt != null) {
             long ageMs = Math.max(0L, now - candidateAt);
+            synchronized (VIDEO_IDENTITY_LOCK) { lastLivePreviewAid = ""; }
             emit("TIKTOK_VIDEO_IDENTITY_CONFIRMED", "X.06Zs", "feedVideoIdentityConfirmed",
                 false, "source=LJFF-direct-Aweme-getAid;previousPlayerAid=" + previous +
                     ";confirmedPlayerAid=" + playerAid + ";candidateAgeMs=" + ageMs,
@@ -727,9 +732,26 @@ public final class TikTokHook implements IXposedHookLoadPackage {
                                 signal += stack.toString();
                                 signal += ";stackTraceSample=rate-limited-raw-stack";
                             }
-                            // Keep the high-frequency Aweme#getAid hook lightweight.
-                            // Stack-based preview matching also classified preloaded Feed Awemes as LIVE,
-                            // repeatedly restarting the audio/media session and destabilizing playback.
+                            // Confirm only the exact inline LIVE preview getter path observed in
+                            // TikTok: Aweme#getAid called through LivePreviewPlayerVM#Vb3 and
+                            // LivePreviewPlayerWidget#h2. Generic/preloaded Aweme getters remain diagnostic-only.
+                            if ("getAid".equals(method.getName()) &&
+                                id.matches("[0-9]{5,32}") && isLivePreviewPlayerGetterCall()) {
+                                boolean isNewPreview;
+                                synchronized (VIDEO_IDENTITY_LOCK) {
+                                    isNewPreview = !id.equals(lastLivePreviewAid);
+                                    if (isNewPreview) lastLivePreviewAid = id;
+                                }
+                                if (isNewPreview) {
+                                    emit("TIKTOK_LIVE_PREVIEW_IDENTITY_CONFIRMED",
+                                        "com.ss.android.ugc.aweme.feed.model.Aweme",
+                                        "livePreviewIdentityConfirmed", false,
+                                        "source=LivePreviewPlayerVM#Vb3->LivePreviewPlayerWidget#h2;aid=" + id,
+                                        instanceId, false, id);
+                                }
+                            }
+                            // Generic Aweme getter calls remain diagnostic-only; do not infer
+                            // selected media identity from preloaded Feed objects.
                             if (shouldEmitCandidateDiagnostic(
                                     "aweme-getter:" + instanceId + "#" + method.getName(), signal)) {
                                 emit("TIKTOK_VIDEO_DIAGNOSTIC", className,
@@ -754,6 +776,29 @@ public final class TikTokHook implements IXposedHookLoadPackage {
                 ";hookedGetters=" + hooked, 0, false);
         XposedBridge.log(TAG + "Aweme identity getters hooked class=" + className +
             " count=" + hooked);
+    }
+
+    /**
+     * This exact pair of caller frames was observed when TikTok bound the inline LIVE preview.
+     * Requiring both classes and methods avoids matching ordinary Feed preloads or generic
+     * Aweme getters, which previously caused false media-session churn.
+     */
+    private static boolean isLivePreviewPlayerGetterCall() {
+        StackTraceElement[] frames = Thread.currentThread().getStackTrace();
+        boolean viewModelCall = false;
+        boolean widgetCall = false;
+        for (int i = 0; i < frames.length && i < 24; i++) {
+            StackTraceElement frame = frames[i];
+            if ("com.ss.android.ugc.aweme.feed.adapter.widget.player.LivePreviewPlayerVM".equals(
+                    frame.getClassName()) && "Vb3".equals(frame.getMethodName())) {
+                viewModelCall = true;
+            } else if ("com.ss.android.ugc.aweme.feed.adapter.widget.player.LivePreviewPlayerWidget".equals(
+                    frame.getClassName()) && "h2".equals(frame.getMethodName())) {
+                widgetCall = true;
+            }
+            if (viewModelCall && widgetCall) return true;
+        }
+        return false;
     }
 
     private static String identifyKnownVideoSample(String id) {
