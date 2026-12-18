@@ -269,7 +269,7 @@ public final class TikTokHook implements IXposedHookLoadPackage {
                             String diagnosticKey = key + "#" + instanceId;
                             if (shouldEmitCandidateDiagnostic(diagnosticKey, signal)) {
                                 emit("LIVE_FRAGMENT_DIAGNOSTIC", owner, name, false,
-                                    signal, instanceId, false, roomIdGetter ? stableId : "");
+                                    signal, instanceId, false, stableId);
                             }
                         }
                     });
