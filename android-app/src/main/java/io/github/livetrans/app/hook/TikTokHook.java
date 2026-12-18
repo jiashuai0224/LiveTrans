@@ -310,7 +310,9 @@ public final class TikTokHook implements IXposedHookLoadPackage {
                 String name = rawName.toLowerCase(java.util.Locale.ROOT).replace("_", "");
                 boolean directId = name.equals("awemeid") || name.equals("itemid") ||
                     name.equals("groupid") || name.equals("videoid") ||
-                    (videoContext && (name.equals("id") || name.equals("mid")));
+                    // TikTok Aweme models commonly store the canonical video identity as `aid`.
+                    // Restrict the short field name to a video-model object to avoid unrelated IDs.
+                    (videoContext && (name.equals("aid") || name.equals("id") || name.equals("mid")));
                 boolean nested = name.contains("aweme") || name.contains("item") ||
                     name.contains("video") || name.contains("feed") || name.contains("model") ||
                     name.contains("data") || name.contains("detail") || name.contains("player") ||
