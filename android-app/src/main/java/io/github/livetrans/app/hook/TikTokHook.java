@@ -46,6 +46,9 @@ public final class TikTokHook implements IXposedHookLoadPackage {
     private static final Object VIDEO_IDENTITY_LOCK = new Object();
     private static final Map<String, Long> PENDING_FEED_VIDEO_IDS = new HashMap<>();
     private static volatile String lastPlayerControllerAid = "";
+    // Last Aweme confirmed by the full-feed page-state callback. This is independent
+    // of PlayerController, which can keep reporting the previous player during previews.
+    private static volatile String lastSelectedFeedPageAid = "";
     private static final long FEED_VIDEO_CANDIDATE_TTL_MS = 12_000L;
 
     @Override public void handleLoadPackage(XC_LoadPackage.LoadPackageParam lp) {
@@ -434,9 +437,15 @@ public final class TikTokHook implements IXposedHookLoadPackage {
                                     }
                                     int resolverInstance = p.thisObject == null ? 0 :
                                         System.identityHashCode(p.thisObject);
-                                    observeFeedVideoCandidate(directAwemeAid(
-                                        p.args != null && p.args.length > 0 ? p.args[0] : null),
-                                        resolverInstance);
+                                    Object resolverAweme = p.args != null && p.args.length > 0
+                                        ? p.args[0] : null;
+                                    String resolverAid = directAwemeAid(resolverAweme);
+                                    observeFeedVideoCandidate(resolverAid, resolverInstance);
+                                    // LJFF is invoked from onFullFeedFragmentPageStateChangeEvent
+                                    // for the page-state item. When its Boolean predicate accepts
+                                    // the Aweme, this is a stronger selected-page signal than a
+                                    // preload candidate or a delayed PlayerController progress ID.
+                                    observeSelectedFeedPage(resolverAid, p.getResult(), resolverInstance);
                                     if (shouldEmitCandidateDiagnostic(
                                             "feed-page-state-resolver:" + resolverInstance,
                                             resolverSignal)) {
@@ -536,6 +545,43 @@ public final class TikTokHook implements IXposedHookLoadPackage {
                 (current.isEmpty() ? "unknown" : current) +
                 ";candidateQueued=" + !candidateAid.equals(current),
             resolverInstance, false);
+    }
+
+    /**
+     * Promote only an Aweme accepted by LJFF while it is being evaluated from the
+     * full-feed page-state subscriber. Do not promote generic resolver calls, because
+     * TikTok also invokes LJFF for preload and background work.
+     */
+    private void observeSelectedFeedPage(String aid, Object result, int resolverInstance) {
+        if (!(result instanceof Boolean) || !((Boolean) result) ||
+            aid == null || !aid.matches("[0-9]{5,32}")) return;
+
+        boolean fromFullFeedPageState = false;
+        for (StackTraceElement frame : Thread.currentThread().getStackTrace()) {
+            if ("X.06Zs".equals(frame.getClassName()) &&
+                "onFullFeedFragmentPageStateChangeEvent".equals(frame.getMethodName())) {
+                fromFullFeedPageState = true;
+                break;
+            }
+        }
+        if (!fromFullFeedPageState) return;
+
+        String previous;
+        synchronized (VIDEO_IDENTITY_LOCK) {
+            previous = lastSelectedFeedPageAid;
+            if (previous.isEmpty()) previous = lastPlayerControllerAid;
+            if (aid.equals(previous)) {
+                lastSelectedFeedPageAid = aid;
+                return;
+            }
+            lastSelectedFeedPageAid = aid;
+        }
+
+        emit("TIKTOK_VIDEO_IDENTITY_CONFIRMED", "X.06Zs", "feedVideoIdentityConfirmed",
+            false, "source=full-feed-page-state-LJFF;resolverResult=true" +
+                ";previousSelectedAid=" + (previous.isEmpty() ? "unknown" : previous) +
+                ";selectedAid=" + aid,
+            resolverInstance, false, aid);
     }
 
     private void observePlayerControllerVideoIdentity(String playerAid, int playerInstance) {
