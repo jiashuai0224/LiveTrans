@@ -164,7 +164,9 @@ class TikTokRoomEventReceiver : BroadcastReceiver() {
             val getterRoomId = intent.getStringExtra("stable_room_id").orEmpty()
             DiagnosticLogger.info(context, "TikTokRoomProbe",
                 "owner=$owner method=$method instance=$instanceId signal=$signal")
-            if (owner == LIVE_PLAY_FRAGMENT && isStableRoomIdGetter(method) &&
+            val roomIdReadAfterCallback = signal.contains("roomIdReadAfterCallback=true")
+            if (owner == LIVE_PLAY_FRAGMENT &&
+                (isStableRoomIdGetter(method) || roomIdReadAfterCallback) &&
                 instanceId != 0 && getterRoomId.isNotBlank()) {
                 val prefs = context.getSharedPreferences("media_identity", Context.MODE_PRIVATE)
                 val active = prefs.getBoolean(PREF_HOOK_ACTIVE, false)
