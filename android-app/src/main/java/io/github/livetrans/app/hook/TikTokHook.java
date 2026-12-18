@@ -558,7 +558,9 @@ public final class TikTokHook implements IXposedHookLoadPackage {
             aid == null || !aid.matches("[0-9]{5,32}")) return;
 
         boolean fromFullFeedPageState = false;
-        for (StackTraceElement frame : Thread.currentThread().getStackTrace()) {
+        StackTraceElement[] frames = Thread.currentThread().getStackTrace();
+        for (int i = 0; i < frames.length && i < 24; i++) {
+            StackTraceElement frame = frames[i];
             if ("X.06Zs".equals(frame.getClassName()) &&
                 "onFullFeedFragmentPageStateChangeEvent".equals(frame.getMethodName())) {
                 fromFullFeedPageState = true;
@@ -571,8 +573,8 @@ public final class TikTokHook implements IXposedHookLoadPackage {
         synchronized (VIDEO_IDENTITY_LOCK) {
             previous = lastSelectedFeedPageAid;
             if (previous.isEmpty()) previous = lastPlayerControllerAid;
-            // Any confirmed ordinary feed page supersedes a previously bound inline preview,
-            // even when TikTok reuses the same Aweme ID later.
+            // Keep the selected ordinary Feed identity independent from PlayerController,
+            // which may temporarily continue reporting a previous item during page handoff.
             if (aid.equals(previous)) {
                 lastSelectedFeedPageAid = aid;
                 return;
