@@ -658,6 +658,12 @@ public final class TikTokHook implements IXposedHookLoadPackage {
                                 break;
                             }
                         }
+                        // TikTok may resolve the preview model in either the VM or
+                        // widget callback, but not necessarily with both frames on the same
+                        // stack (the binding can cross an async/UI callback boundary).
+                        // Both matches are exact class + obfuscated method pairs, so accepting
+                        // either remains scoped to the inline LIVE preview path.
+                        fromInlineLivePreview = sawPreviewVm || sawPreviewWidget;
                         if (!fromInlineLivePreview) return;
 
                         String previous;
