@@ -418,13 +418,18 @@ class SubtitleForegroundService : Service() {
         val activeBridge = bridge ?: return
         val activeListener = listener ?: return
         if (active && packageName.isNotBlank()) {
-            hookMediaActive = true
-            // Keep Android Playback Capture as the primary source for LIVE as well. The
-            // authenticated Hook socket remains available for diagnosis/future failover, but
-            // must not disable playback capture merely because the LIVE hook event arrived.
+            // Feed video identities use this media-change action too, but must not activate
+            // the LIVE guard that suppresses MediaSession-based feed rebinding.
+            val isFeedVideo = roomId.startsWith("video-")
+            hookMediaActive = !isFeedVideo
+            val mediaKind = if (isFeedVideo) "ordinary feed video" else "LIVE room"
+            DiagnosticLogger.info(this, "MediaIdentity",
+                "Hook media classification kind=$mediaKind roomId=$roomId liveGuardActive=$hookMediaActive")
+            // Keep Android Playback Capture as the primary source for both event types.
+            // The authenticated Hook socket remains available for diagnosis/future failover.
             compositeSource?.selectSource(AudioSourceKind.ANDROID_PLAYBACK)
             val key = MediaKey("hook:$packageName:${roomId.ifBlank { "live" }}")
-            Log.i(TAG, "TikTok LIVE event active room=$roomId; selecting Android playback PCM source; hookTimestamp=${hookAudioSource?.latestCaptureTimestampMs()} playbackTimestamp=${compositeSource?.latestCaptureTimestampMs()}")
+            Log.i(TAG, "TikTok $mediaKind event active identity=$roomId; selecting Android playback PCM source; hookTimestamp=${hookAudioSource?.latestCaptureTimestampMs()} playbackTimestamp=${compositeSource?.latestCaptureTimestampMs()}")
             // Close the previous transport epoch before accepting the new room's PCM. This also
             // forces the TikTok sender to reconnect and discard any queued frames from the old room.
             val previousKey = activeBridge.activeSession()?.mediaKey
