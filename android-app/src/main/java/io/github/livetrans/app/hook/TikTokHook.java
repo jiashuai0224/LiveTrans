@@ -508,14 +508,19 @@ public final class TikTokHook implements IXposedHookLoadPackage {
                                 if (!returnedRoomId.isEmpty()) {
                                     returnSignal = ";getterRoomId=" + returnedRoomId;
                                     stableId = returnedRoomId;
+                                } else {
+                                    stableId = readStableRoomId(p.thisObject);
+                                    if (!stableId.isEmpty()) returnSignal = ";roomIdReadAfterCallback=true";
                                 }
-                            } else if (stableId.isEmpty()) {
-                                // TikTok often updates the room model inside a player/page callback
-                                // without passing the room object as an argument. Read the current
-                                // Fragment's stable ID after that callback instead of waiting for
-                                // TikTok to happen to call getRoomId() elsewhere.
-                                stableId = readStableRoomId(p.thisObject);
-                                if (!stableId.isEmpty()) returnSignal = ";roomIdReadAfterCallback=true";
+                            } else {
+                                // Re-read the Fragment's live room ID after every candidate callback.
+                                // The callback arguments/fields can still expose the previous room
+                                // while TikTok has already committed the new room to its current model.
+                                String callbackRoomId = readStableRoomId(p.thisObject);
+                                if (!callbackRoomId.isEmpty()) {
+                                    stableId = callbackRoomId;
+                                    returnSignal = ";roomIdReadAfterCallback=true";
+                                }
                             }
                             String signal = "candidateCallback=" + methodSignature +
                                 ";stableRoomId=" + stableId + returnSignal + ";" + describeRoomSignal(p);
