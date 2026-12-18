@@ -192,7 +192,8 @@ public final class TikTokHook implements IXposedHookLoadPackage {
                             while (current != null && current != Object.class &&
                                    hierarchyDepth++ < 3 && emitted < 40) {
                                 for (Method method : current.getDeclaredMethods()) {
-                                    if (emitted >= 40 || method.isSynthetic() || method.isBridge()) break;
+                                    if (emitted >= 40) break;
+                                    if (method.isSynthetic() || method.isBridge()) continue;
                                     String name = method.getName();
                                     String lower = name.toLowerCase(java.util.Locale.ROOT);
                                     if (!(lower.contains("page") || lower.contains("select") ||
