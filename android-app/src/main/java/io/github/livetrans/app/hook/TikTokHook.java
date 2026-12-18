@@ -46,7 +46,8 @@ public final class TikTokHook implements IXposedHookLoadPackage {
         hookActivityLifecycle();
         hookTikTokFragmentPageDiagnostics(lp.classLoader);
         hookHomepageViewPagerAbility(lp.classLoader);
-        hookMainActivityVideoIdentityProbe(lp.classLoader);
+        // Feed identity discovery is anchored to TikTok's actual pager-ability object.
+        // Activity lifecycle callbacks are not treated as video identity sources.
         // Disabled: global ClassLoader + up-to-500 reflective callback hooks caused excessive
         // instrumentation overhead in TikTok. Re-enable only after a narrowly targeted
         // Feed/Aweme binding callback has been identified and performance-tested.
@@ -167,21 +168,26 @@ public final class TikTokHook implements IXposedHookLoadPackage {
 
 
     /**
-     * Narrow diagnostic entry point discovered in the 2026-12-18 device log:
-     * MainActivity.homepageViewPagerAbilityWithKnitExp() returns TikTok's feed pager
-     * ability. Inventory only its returned class hierarchy; do not scan ClassLoader,
-     * traverse object graphs, or invoke candidate methods on TikTok's UI thread.
+     * Narrow entry point into TikTok's real feed pager. We report hook installation
+     * independently from callback observations so a missing probe event is diagnosable.
+     * Candidate methods are hooked only on the concrete ability class returned by TikTok;
+     * there is no global ClassLoader scan and no recursive object-graph traversal.
      */
     private void hookHomepageViewPagerAbility(ClassLoader loader) {
+        final String owner = "com.ss.android.ugc.aweme.main.MainActivity";
         try {
-            Class<?> activity = XposedHelpers.findClass(
-                "com.ss.android.ugc.aweme.main.MainActivity", loader);
+            Class<?> activity = XposedHelpers.findClass(owner, loader);
             Set<XC_MethodHook.Unhook> installed = XposedBridge.hookAllMethods(
                 activity, "homepageViewPagerAbilityWithKnitExp", new XC_MethodHook() {
                     @Override protected void afterHookedMethod(MethodHookParam p) {
                         try {
                             Object ability = p.getResult();
-                            if (ability == null) return;
+                            if (ability == null) {
+                                emit("TIKTOK_PROBE_STATUS", owner, "homepageViewPagerAbilityWithKnitExp",
+                                    false, "stage=callback;result=null", p.thisObject == null ? 0 :
+                                    System.identityHashCode(p.thisObject), false);
+                                return;
+                            }
                             Class<?> type = ability.getClass();
                             String className = type.getName();
                             String classKey = "homepage-pager-ability:" + className;
@@ -194,7 +200,8 @@ public final class TikTokHook implements IXposedHookLoadPackage {
                                    hierarchyDepth++ < 3 && emitted < 40) {
                                 for (Method method : current.getDeclaredMethods()) {
                                     if (emitted >= 40) break;
-                                    if (method.isSynthetic() || method.isBridge()) continue;
+                                    if (method.isSynthetic() || method.isBridge() ||
+                                        Modifier.isStatic(method.getModifiers())) continue;
                                     String name = method.getName();
                                     String lower = name.toLowerCase(java.util.Locale.ROOT);
                                     if (!(lower.contains("page") || lower.contains("select") ||
@@ -210,140 +217,82 @@ public final class TikTokHook implements IXposedHookLoadPackage {
                                         signature.append(params[i].getName());
                                     }
                                     signature.append("):").append(method.getReturnType().getName());
+                                    String methodSignature = signature.toString();
                                     emit("TIKTOK_VIDEO_DIAGNOSTIC", className, "abilityInventory",
                                         false, "abilityClass=" + className +
-                                        ";candidateMethod=" + signature, System.identityHashCode(ability), false);
+                                        ";candidateMethod=" + methodSignature,
+                                        System.identityHashCode(ability), false);
                                     emitted++;
+
+                                    String hookKey = "pager-ability-method:" + methodSignature;
+                                    if (INSTALLED.add(hookKey)) {
+                                        try {
+                                            XposedBridge.hookMethod(method, new XC_MethodHook() {
+                                                @Override protected void afterHookedMethod(MethodHookParam q) {
+                                                    String signal = describePagerCallback(q, methodSignature);
+                                                    emit("TIKTOK_VIDEO_DIAGNOSTIC", className,
+                                                        "pagerCallback", false, signal,
+                                                        q.thisObject == null ? 0 :
+                                                            System.identityHashCode(q.thisObject), false);
+                                                }
+                                            });
+                                        } catch (Throwable hookError) {
+                                            emit("TIKTOK_PROBE_STATUS", className, name, false,
+                                                "stage=method-hook-failed;signature=" + methodSignature +
+                                                ";error=" + hookError.getClass().getSimpleName(),
+                                                System.identityHashCode(ability), false);
+                                        }
+                                    }
                                 }
                                 current = current.getSuperclass();
                             }
-                            XposedBridge.log(TAG + "feed pager ability inventory class=" +
-                                className + " candidateMethods=" + emitted);
+                            emit("TIKTOK_PROBE_STATUS", owner, "homepageViewPagerAbilityWithKnitExp",
+                                false, "stage=ability-observed;abilityClass=" + className +
+                                ";candidateMethods=" + emitted,
+                                System.identityHashCode(ability), false);
                         } catch (Throwable t) {
-                            XposedBridge.log(TAG + "feed pager ability inventory skipped: " + t);
+                            emit("TIKTOK_PROBE_STATUS", owner, "homepageViewPagerAbilityWithKnitExp",
+                                false, "stage=callback-error;error=" + t.getClass().getSimpleName(),
+                                p.thisObject == null ? 0 : System.identityHashCode(p.thisObject), false);
                         }
                     }
                 });
-            XposedBridge.log(TAG + "hooked narrow MainActivity homepage pager ability getter methods=" +
-                (installed == null ? 0 : installed.size()));
-        } catch (Throwable t) {
-            XposedBridge.log(TAG + "feed pager ability hook unavailable: " + t);
-        }
-    }
-
-    /**
-     * Narrow, field-only probe for the MainActivity video model clues seen in device logs.
-     * Hooks only three known MainActivity callbacks; never scans ClassLoader or invokes getters.
-     * Traversal is bounded and follows only fields whose names/types suggest a feed/video model.
-     */
-    private void hookMainActivityVideoIdentityProbe(ClassLoader loader) {
-        try {
-            Class<?> activity = XposedHelpers.findClass(
-                "com.ss.android.ugc.aweme.main.MainActivity", loader);
-            int hooked = 0;
-            for (String callback : new String[] {
-                    "onStart", "onWindowFocusChanged", "refreshSlideSwitchCanScrollRight"}) {
-                Set<XC_MethodHook.Unhook> hooks = XposedBridge.hookAllMethods(
-                    activity, callback, new XC_MethodHook() {
-                        @Override protected void afterHookedMethod(MethodHookParam p) {
-                            try {
-                                String signal = describeMainActivityVideoFields(p);
-                                if (signal.isEmpty()) {
-                                    signal = "no-video-identity-field;thisClass=" +
-                                        (p.thisObject == null ? "null" : p.thisObject.getClass().getName());
-                                }
-                                int instanceId = p.thisObject == null ? 0 :
-                                    System.identityHashCode(p.thisObject);
-                                String key = "main-activity-video:" + callback + "#" + instanceId;
-                                if (shouldEmitCandidateDiagnostic(key, signal)) {
-                                    emit("TIKTOK_VIDEO_DIAGNOSTIC",
-                                        "com.ss.android.ugc.aweme.main.MainActivity",
-                                        callback, false, signal, instanceId, false);
-                                }
-                            } catch (Throwable t) {
-                                XposedBridge.log(TAG + "MainActivity video identity probe skipped: " + t);
-                            }
-                        }
-                    });
-                if (hooks != null) hooked += hooks.size();
+            int count = installed == null ? 0 : installed.size();
+            emit("TIKTOK_PROBE_STATUS", owner, "homepageViewPagerAbilityWithKnitExp",
+                false, "stage=hook-installed;count=" + count, 0, false);
+            if (count == 0) {
+                emit("TIKTOK_PROBE_STATUS", owner, "homepageViewPagerAbilityWithKnitExp",
+                    false, "stage=hook-unavailable;reason=no-method-found", 0, false);
             }
-            XposedBridge.log(TAG + "hooked bounded MainActivity video identity callbacks=" + hooked);
         } catch (Throwable t) {
-            XposedBridge.log(TAG + "MainActivity video identity probe unavailable: " + t);
+            emit("TIKTOK_PROBE_STATUS", owner, "homepageViewPagerAbilityWithKnitExp",
+                false, "stage=class-lookup-failed;error=" + t.getClass().getSimpleName(),
+                0, false);
         }
     }
 
-    private static String describeMainActivityVideoFields(XC_MethodHook.MethodHookParam p) {
-        StringBuilder out = new StringBuilder();
-        out.append("probe=main-activity-field-only")
-            .append(";thisClass=").append(p.thisObject == null ? "null" : p.thisObject.getClass().getName());
-        IdentityHashMap<Object, Boolean> seen = new IdentityHashMap<>();
-        int[] inspected = new int[] {0};
-        if (p.thisObject != null) {
-            appendMainActivityVideoFields(out, p.thisObject, "this", 0, false, seen, inspected);
-        }
+    private static String describePagerCallback(XC_MethodHook.MethodHookParam p, String signature) {
+        StringBuilder out = new StringBuilder("probe=pager-ability-callback;signature=")
+            .append(signature).append(";thisClass=")
+            .append(p.thisObject == null ? "null" : p.thisObject.getClass().getName());
         if (p.args != null) {
-            for (int i = 0; i < Math.min(p.args.length, 2) && inspected[0] < 48; i++) {
+            for (int i = 0; i < Math.min(p.args.length, 6); i++) {
                 Object arg = p.args[i];
-                if (arg != null && !(arg instanceof String) && !(arg instanceof Number) &&
-                    !(arg instanceof Boolean)) {
-                    appendMainActivityVideoFields(out, arg, "arg" + i, 0, false, seen, inspected);
-                }
+                out.append(";arg").append(i).append("=");
+                if (arg == null) out.append("null");
+                else if (arg instanceof String || arg instanceof Number || arg instanceof Boolean ||
+                         arg instanceof Character) out.append(String.valueOf(arg));
+                else out.append("class:").append(arg.getClass().getName());
             }
         }
-        return out.length() > 1800 ? out.substring(0, 1800) : out.toString();
-    }
-
-    private static void appendMainActivityVideoFields(
-            StringBuilder out, Object target, String path, int depth, boolean videoContext,
-            IdentityHashMap<Object, Boolean> seen, int[] inspected) {
-        if (target == null || depth > 3 || inspected[0] >= 48 || seen.size() >= 48 ||
-            target instanceof String || target instanceof Number || target instanceof Boolean ||
-            target.getClass().isPrimitive() || target.getClass().getName().startsWith("java.")) return;
-        if (seen.put(target, Boolean.TRUE) != null) return;
-
-        Class<?> type = target.getClass();
-        String classLower = type.getName().toLowerCase(java.util.Locale.ROOT);
-        boolean currentVideoContext = videoContext || classLower.contains("aweme") ||
-            classLower.contains("video") || classLower.contains("feed") ||
-            classLower.contains("item") || classLower.contains("detail");
-        while (type != null && type != Object.class && inspected[0] < 48) {
-            for (java.lang.reflect.Field field : type.getDeclaredFields()) {
-                if (inspected[0] >= 48 || out.length() > 1650) return;
-                int modifiers = field.getModifiers();
-                if (Modifier.isStatic(modifiers) || field.isSynthetic()) continue;
-                String raw = field.getName();
-                String name = raw.toLowerCase(java.util.Locale.ROOT).replace("_", "");
-                boolean identityField = name.equals("awemeid") || name.equals("itemid") ||
-                    name.equals("groupid") || name.equals("videoid") ||
-                    (currentVideoContext && (name.equals("aid") || name.equals("id") || name.equals("mid")));
-                boolean nestedField = name.contains("aweme") || name.contains("item") ||
-                    name.contains("video") || name.contains("feed") || name.contains("model") ||
-                    name.contains("data") || name.contains("detail") || name.contains("player") ||
-                    name.contains("holder") || name.contains("current") || name.contains("select") ||
-                    name.contains("content") || isVideoModelType(field.getType());
-                try {
-                    field.setAccessible(true);
-                    Object value = field.get(target);
-                    inspected[0]++;
-                    if (identityField && (value instanceof String || value instanceof Number)) {
-                        String id = String.valueOf(value).trim();
-                        if (!id.isEmpty() && !"0".equals(id) && !"null".equals(id)) {
-                            out.append(";identity{path=").append(path).append(".").append(raw)
-                                .append(",owner=").append(type.getName())
-                                .append(",ownerInstance=").append(System.identityHashCode(target))
-                                .append(",value=").append(id).append("}");
-                        }
-                    } else if (value != null && nestedField && !field.getType().isPrimitive()) {
-                        appendMainActivityVideoFields(out, value, path + "." + raw, depth + 1,
-                            currentVideoContext || name.contains("aweme") ||
-                                name.contains("item") || name.contains("video"),
-                            seen, inspected);
-                    }
-                } catch (Throwable ignored) { }
-            }
-            type = type.getSuperclass();
-        }
+        Object result = p.getResult();
+        out.append(";result=");
+        if (result == null) out.append("null");
+        else if (result instanceof String || result instanceof Number ||
+                 result instanceof Boolean || result instanceof Character)
+            out.append(String.valueOf(result));
+        else out.append("class:").append(result.getClass().getName());
+        return out.length() > 1700 ? out.substring(0, 1700) : out.toString();
     }
 
     /**
