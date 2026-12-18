@@ -46,6 +46,7 @@ public final class TikTokHook implements IXposedHookLoadPackage {
         hookActivityLifecycle();
         hookTikTokFragmentPageDiagnostics(lp.classLoader);
         hookHomepageViewPagerAbility(lp.classLoader);
+        hookMainActivityVideoIdentityProbe(lp.classLoader);
         // Disabled: global ClassLoader + up-to-500 reflective callback hooks caused excessive
         // instrumentation overhead in TikTok. Re-enable only after a narrowly targeted
         // Feed/Aweme binding callback has been identified and performance-tested.
@@ -227,6 +228,121 @@ public final class TikTokHook implements IXposedHookLoadPackage {
                 (installed == null ? 0 : installed.size()));
         } catch (Throwable t) {
             XposedBridge.log(TAG + "feed pager ability hook unavailable: " + t);
+        }
+    }
+
+    /**
+     * Narrow, field-only probe for the MainActivity video model clues seen in device logs.
+     * Hooks only three known MainActivity callbacks; never scans ClassLoader or invokes getters.
+     * Traversal is bounded and follows only fields whose names/types suggest a feed/video model.
+     */
+    private void hookMainActivityVideoIdentityProbe(ClassLoader loader) {
+        try {
+            Class<?> activity = XposedHelpers.findClass(
+                "com.ss.android.ugc.aweme.main.MainActivity", loader);
+            int hooked = 0;
+            for (String callback : new String[] {
+                    "onStart", "onWindowFocusChanged", "refreshSlideSwitchCanScrollRight"}) {
+                Set<XC_MethodHook.Unhook> hooks = XposedBridge.hookAllMethods(
+                    activity, callback, new XC_MethodHook() {
+                        @Override protected void afterHookedMethod(MethodHookParam p) {
+                            try {
+                                String signal = describeMainActivityVideoFields(p);
+                                if (signal.isEmpty()) {
+                                    signal = "no-video-identity-field;thisClass=" +
+                                        (p.thisObject == null ? "null" : p.thisObject.getClass().getName());
+                                }
+                                int instanceId = p.thisObject == null ? 0 :
+                                    System.identityHashCode(p.thisObject);
+                                String key = "main-activity-video:" + callback + "#" + instanceId;
+                                if (shouldEmitCandidateDiagnostic(key, signal)) {
+                                    emit("TIKTOK_VIDEO_DIAGNOSTIC",
+                                        "com.ss.android.ugc.aweme.main.MainActivity",
+                                        callback, false, signal, instanceId, false);
+                                }
+                            } catch (Throwable t) {
+                                XposedBridge.log(TAG + "MainActivity video identity probe skipped: " + t);
+                            }
+                        }
+                    });
+                if (hooks != null) hooked += hooks.size();
+            }
+            XposedBridge.log(TAG + "hooked bounded MainActivity video identity callbacks=" + hooked);
+        } catch (Throwable t) {
+            XposedBridge.log(TAG + "MainActivity video identity probe unavailable: " + t);
+        }
+    }
+
+    private static String describeMainActivityVideoFields(XC_MethodHook.MethodHookParam p) {
+        StringBuilder out = new StringBuilder();
+        out.append("probe=main-activity-field-only")
+            .append(";thisClass=").append(p.thisObject == null ? "null" : p.thisObject.getClass().getName());
+        IdentityHashMap<Object, Boolean> seen = new IdentityHashMap<>();
+        int[] inspected = new int[] {0};
+        if (p.thisObject != null) {
+            appendMainActivityVideoFields(out, p.thisObject, "this", 0, false, seen, inspected);
+        }
+        if (p.args != null) {
+            for (int i = 0; i < Math.min(p.args.length, 2) && inspected[0] < 48; i++) {
+                Object arg = p.args[i];
+                if (arg != null && !(arg instanceof String) && !(arg instanceof Number) &&
+                    !(arg instanceof Boolean)) {
+                    appendMainActivityVideoFields(out, arg, "arg" + i, 0, false, seen, inspected);
+                }
+            }
+        }
+        return out.length() > 1800 ? out.substring(0, 1800) : out.toString();
+    }
+
+    private static void appendMainActivityVideoFields(
+            StringBuilder out, Object target, String path, int depth, boolean videoContext,
+            IdentityHashMap<Object, Boolean> seen, int[] inspected) {
+        if (target == null || depth > 3 || inspected[0] >= 48 || seen.size() >= 48 ||
+            target instanceof String || target instanceof Number || target instanceof Boolean ||
+            target.getClass().isPrimitive() || target.getClass().getName().startsWith("java.")) return;
+        if (seen.put(target, Boolean.TRUE) != null) return;
+
+        Class<?> type = target.getClass();
+        String classLower = type.getName().toLowerCase(java.util.Locale.ROOT);
+        boolean currentVideoContext = videoContext || classLower.contains("aweme") ||
+            classLower.contains("video") || classLower.contains("feed") ||
+            classLower.contains("item") || classLower.contains("detail");
+        while (type != null && type != Object.class && inspected[0] < 48) {
+            for (java.lang.reflect.Field field : type.getDeclaredFields()) {
+                if (inspected[0] >= 48 || out.length() > 1650) return;
+                int modifiers = field.getModifiers();
+                if (Modifier.isStatic(modifiers) || field.isSynthetic()) continue;
+                String raw = field.getName();
+                String name = raw.toLowerCase(java.util.Locale.ROOT).replace("_", "");
+                boolean identityField = name.equals("awemeid") || name.equals("itemid") ||
+                    name.equals("groupid") || name.equals("videoid") ||
+                    (currentVideoContext && (name.equals("aid") || name.equals("id") || name.equals("mid")));
+                boolean nestedField = name.contains("aweme") || name.contains("item") ||
+                    name.contains("video") || name.contains("feed") || name.contains("model") ||
+                    name.contains("data") || name.contains("detail") || name.contains("player") ||
+                    name.contains("holder") || name.contains("current") || name.contains("select") ||
+                    name.contains("content") || isVideoModelType(field.getType());
+                try {
+                    field.setAccessible(true);
+                    Object value = field.get(target);
+                    inspected[0]++;
+                    if (identityField && (value instanceof String || value instanceof Number)) {
+                        String id = String.valueOf(value).trim();
+                        if (!id.isEmpty() && !"0".equals(id) && !"null".equals(id)) {
+                            out.append(";identity{path=").append(path).append(".").append(raw)
+                                .append(",owner=").append(type.getName())
+                                .append(",ownerInstance=").append(System.identityHashCode(target))
+                                .append(",value=").append(id).append("}");
+                        }
+                    } else if (value != null && nestedField && !field.getType().isPrimitive()) {
+                        appendMainActivityVideoFields(out, value, path + "." + raw, depth + 1,
+                            currentVideoContext || name.contains("aweme") ||
+                                name.contains("item") || name.contains("video"),
+                            seen, inspected);
+                    }
+                } catch (Throwable ignored) { }
+            }
+            type = type.getSuperclass();
         }
     }
 
