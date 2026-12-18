@@ -595,13 +595,14 @@ public final class TikTokHook implements IXposedHookLoadPackage {
         synchronized (VIDEO_IDENTITY_LOCK) {
             previous = lastSelectedFeedPageAid;
             if (previous.isEmpty()) previous = lastPlayerControllerAid;
+            // Any confirmed ordinary feed page supersedes a previously bound inline preview,
+            // even when TikTok reuses the same Aweme ID later.
+            lastLivePreviewAid = "";
             if (aid.equals(previous)) {
                 lastSelectedFeedPageAid = aid;
                 return;
             }
             lastSelectedFeedPageAid = aid;
-            // A confirmed ordinary feed page supersedes any prior inline LIVE preview.
-            lastLivePreviewAid = "";
         }
 
         emit("TIKTOK_VIDEO_IDENTITY_CONFIRMED", "X.06Zs", "feedVideoIdentityConfirmed",
