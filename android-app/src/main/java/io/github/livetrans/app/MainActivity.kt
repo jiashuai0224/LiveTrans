@@ -193,8 +193,20 @@ class MainActivity : ComponentActivity() {
             textSize = 13f
             setPadding(dp(2), dp(12), dp(2), dp(2))
         }
+        fun edgeSeekBarLayout() = LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT,
+            dp(40)
+        ).apply {
+            // card content starts 14dp inside its edge; root content has a 16dp inset.
+            // A -30dp end margin carries the track to the physical screen edge.
+            marginEnd = -dp(30)
+            bottomMargin = dp(10)
+        }
+
         fun cardBox(): LinearLayout = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
+            clipChildren = false
+            clipToPadding = false
             setPadding(dp(14), dp(12), dp(14), dp(12))
             background = android.graphics.drawable.GradientDrawable().apply {
                 setColor(0xFFF4F4F6.toInt())
@@ -332,7 +344,7 @@ class MainActivity : ComponentActivity() {
                 override fun onStartTrackingTouch(seekBar: SeekBar?) = Unit
                 override fun onStopTrackingTouch(seekBar: SeekBar?) = Unit
             })
-        }, matchWidth())
+        }, edgeSeekBarLayout())
 
         appearanceCard.addView(settingLabel("文字对齐方式"), matchWidth())
         val alignmentGroup = android.widget.RadioGroup(this).apply {
@@ -374,7 +386,7 @@ class MainActivity : ComponentActivity() {
                 override fun onStartTrackingTouch(seekBar: SeekBar?) = Unit
                 override fun onStopTrackingTouch(seekBar: SeekBar?) = Unit
             })
-        }, matchWidth())
+        }, edgeSeekBarLayout())
         host.addView(appearanceCard, matchWidth())
 
         host.addView(sectionTitle("字幕框大小"), matchWidth())
@@ -397,7 +409,7 @@ class MainActivity : ComponentActivity() {
                 override fun onStartTrackingTouch(seekBar: SeekBar?) = Unit
                 override fun onStopTrackingTouch(seekBar: SeekBar?) = Unit
             })
-        }, matchWidth())
+        }, edgeSeekBarLayout())
         host.addView(sizeCard, matchWidth())
 
         host.addView(sectionTitle("字幕显示"), matchWidth())
@@ -427,7 +439,7 @@ class MainActivity : ComponentActivity() {
                 override fun onStartTrackingTouch(seekBar: SeekBar?) = Unit
                 override fun onStopTrackingTouch(seekBar: SeekBar?) = Unit
             })
-        }, matchWidth())
+        }, edgeSeekBarLayout())
         host.addView(displayCard, matchWidth())
 
         host.addView(TextView(this).apply {
@@ -733,7 +745,7 @@ class MainActivity : ComponentActivity() {
 
 /** Animated glass surface used by the top-level page navigation. */
 private class LiquidGlassDrawable(
-    density: Float,
+    private val density: Float,
     private val selected: Boolean
 ) : Drawable() {
     private val radius = 26f * density
