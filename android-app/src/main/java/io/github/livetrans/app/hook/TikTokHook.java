@@ -54,6 +54,8 @@ public final class TikTokHook implements IXposedHookLoadPackage {
     // Last Aweme confirmed by the full-feed page-state callback. This is independent
     // of PlayerController, which can keep reporting the previous player during previews.
     private static volatile String lastSelectedFeedPageAid = "";
+    // Last preview identity confirmed by the full-feed page-state resolver.
+    private static volatile String lastSelectedLivePreviewAid = "";
     // Deduplicate confirmed inline LIVE preview identities without treating generic preloaded
     // Aweme#getAid calls as active media transitions.
     private static final long FEED_VIDEO_CANDIDATE_TTL_MS = 12_000L;
@@ -929,7 +931,7 @@ public final class TikTokHook implements IXposedHookLoadPackage {
                                     // for the page-state item. When its Boolean predicate accepts
                                     // the Aweme, this is a stronger selected-page signal than a
                                     // preload candidate or a delayed PlayerController progress ID.
-                                    observeSelectedFeedPage(resolverAid, p.getResult(), resolverInstance);
+                                    observeSelectedFeedPage(resolverAweme, resolverAid, p.getResult(), resolverInstance);
                                     if (shouldEmitCandidateDiagnostic(
                                             "feed-page-state-resolver:" + resolverInstance,
                                             resolverSignal)) {
@@ -1114,13 +1116,13 @@ public final class TikTokHook implements IXposedHookLoadPackage {
     }
 
     /**
-     * Promote only an Aweme accepted by LJFF while it is being evaluated from the
-     * full-feed page-state subscriber. Do not promote generic resolver calls, because
-     * TikTok also invokes LJFF for preload and background work.
+     * Promote an Aweme only when LJFF is called from the full-feed page-state subscriber.
+     * Ordinary videos still require resolverResult=true. Inline LIVE previews are a special
+     * case: TikTok may return false for the preview Aweme while the page-state callback is
+     * processing it, so false is accepted only when the object has the full preview payload.
      */
-    private void observeSelectedFeedPage(String aid, Object result, int resolverInstance) {
-        if (!(result instanceof Boolean) || !((Boolean) result) ||
-            aid == null || !aid.matches("[0-9]{5,32}")) return;
+    private void observeSelectedFeedPage(Object aweme, String aid, Object result, int resolverInstance) {
+        if (aid == null || !aid.matches("[0-9]{5,32}")) return;
 
         boolean fromFullFeedPageState = false;
         StackTraceElement[] frames = Thread.currentThread().getStackTrace();
@@ -1134,10 +1136,33 @@ public final class TikTokHook implements IXposedHookLoadPackage {
         }
         if (!fromFullFeedPageState) return;
 
+        boolean livePreview = isLivePreviewAweme(aweme) && hasLivePreviewPayload(aweme);
+        if (livePreview) {
+            String previous;
+            synchronized (VIDEO_IDENTITY_LOCK) {
+                previous = lastSelectedLivePreviewAid;
+                if (aid.equals(previous)) return;
+                lastSelectedLivePreviewAid = aid;
+            }
+            emit("TIKTOK_LIVE_PREVIEW_IDENTITY_CONFIRMED",
+                "com.ss.android.ugc.aweme.feed.model.Aweme", "livePreviewIdentityConfirmed",
+                false, "source=full-feed-page-state-LJFF;awemeType=101" +
+                    ";resolverResult=" + String.valueOf(result) +
+                    ";roomFeedCellStruct=present;liveExtraInfoStruct=present" +
+                    ";previousPreviewAid=" + (previous.isEmpty() ? "unknown" : previous) +
+                    ";previewAid=" + aid,
+                resolverInstance, false, aid);
+            return;
+        }
+
+        // Never relax the ordinary-video predicate: only true confirms a normal feed item.
+        if (!(result instanceof Boolean) || !((Boolean) result)) return;
+
         String previous;
         synchronized (VIDEO_IDENTITY_LOCK) {
             previous = lastSelectedFeedPageAid;
             if (previous.isEmpty()) previous = lastPlayerControllerAid;
+            lastSelectedLivePreviewAid = "";
             // Keep the selected ordinary Feed identity independent from PlayerController,
             // which may temporarily continue reporting a previous item during page handoff.
             if (aid.equals(previous)) {
@@ -1151,6 +1176,39 @@ public final class TikTokHook implements IXposedHookLoadPackage {
                 ";previousSelectedAid=" + (previous.isEmpty() ? "unknown" : previous) +
                 ";selectedAid=" + aid,
             resolverInstance, false, aid);
+    }
+
+    /**
+     * Require both the aweme_type=101 discriminator and the two preview-specific payloads
+     * observed in diagnostics. A type-101 candidate without these structures is not promoted.
+     */
+    private static boolean hasLivePreviewPayload(Object value) {
+        if (!isLivePreviewAweme(value)) return false;
+        try {
+            Method roomFeedGetter = value.getClass().getMethod("getRoomFeedCellStruct");
+            if (roomFeedGetter.getParameterTypes().length != 0 ||
+                roomFeedGetter.invoke(value) == null) return false;
+        } catch (Throwable ignored) {
+            return false;
+        }
+
+        Class<?> type = value.getClass();
+        int depth = 0;
+        while (type != null && type != Object.class && depth++ < 4) {
+            for (java.lang.reflect.Field field : type.getDeclaredFields()) {
+                String name = field.getName();
+                if (!"_liveExtraInfoStruct".equals(name) &&
+                    !"liveExtraInfoStruct".equals(name)) continue;
+                try {
+                    field.setAccessible(true);
+                    return field.get(value) != null;
+                } catch (Throwable ignored) {
+                    return false;
+                }
+            }
+            type = type.getSuperclass();
+        }
+        return false;
     }
 
     private void observePlayerControllerVideoIdentity(String playerAid, int playerInstance) {
