@@ -69,14 +69,7 @@ class SubtitleOverlayController(
             setLineSpacing(dp(3).toFloat(), 1f)
             setPadding(dp(12), dp(10), dp(12), dp(10))
         }
-        val scroller = object : ScrollView(appContext) {
-            override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
-                val maxHeight = (appContext.resources.displayMetrics.heightPixels * 0.65f).toInt()
-                val requested = prefs.getInt(SubtitleAppearancePrefs.WINDOW_HEIGHT, dp(180))
-                val height = requested.coerceIn(dp(100), maxHeight)
-                super.onMeasure(widthMeasureSpec, MeasureSpec.makeMeasureSpec(height, MeasureSpec.EXACTLY))
-            }
-        }.apply {
+        val scroller = ScrollView(appContext).apply {
             isFillViewport = false
             isVerticalScrollBarEnabled = true
             overScrollMode = View.OVER_SCROLL_IF_CONTENT_SCROLLS
