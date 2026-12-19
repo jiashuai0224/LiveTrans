@@ -212,6 +212,10 @@ class MainActivity : ComponentActivity() {
             val previewWidth = ((screenWidth * 0.82f) * widthPercent / 100f).toInt()
             preview.layoutParams = (preview.layoutParams as FrameLayout.LayoutParams).apply {
                 width = previewWidth.coerceAtLeast(dp(120))
+                height = (dp(132) * heightPercent / 65f).toInt().coerceIn(dp(34), dp(108))
+            }
+            previewStage.layoutParams = previewStage.layoutParams.apply {
+                height = (dp(132) + dp(12) * (heightPercent / 65f)).toInt()
             }
             preview.requestLayout()
         }
@@ -383,6 +387,7 @@ class MainActivity : ComponentActivity() {
                     .putInt(SubtitleAppearancePrefs.WINDOW_WIDTH, (screenWidth * 0.92f).toInt())
                     .putInt(SubtitleAppearancePrefs.WINDOW_HEIGHT, cardHeight)
                     .apply()
+                host.removeAllViews()
                 buildSubtitlePage(host)
             }
         }, LinearLayout.LayoutParams(
