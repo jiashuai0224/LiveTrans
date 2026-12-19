@@ -1111,11 +1111,18 @@ public final class TikTokHook implements IXposedHookLoadPackage {
                 }
             }
         }
-        emit("TIKTOK_VIDEO_DIAGNOSTIC", "X.06Zs", "feedVideoCandidate",
-            false, "candidateAid=" + candidateAid + ";playerAidAtCandidate=" +
-                (current.isEmpty() ? "unknown" : current) +
-                ";candidateQueued=" + !candidateAid.equals(current),
-            resolverInstance, false);
+        // A resolver may revisit the same feed candidate repeatedly while playback
+        // progresses. Keep the first observation per Aid; repeated candidates do not need
+        // another cross-process diagnostic broadcast or synchronous Xposed log write.
+        String diagnosticKey = "feed-video-candidate:" + candidateAid;
+        String diagnosticSignal = "candidateAid=" + candidateAid;
+        if (shouldEmitCandidateDiagnostic(diagnosticKey, diagnosticSignal)) {
+            emit("TIKTOK_VIDEO_DIAGNOSTIC", "X.06Zs", "feedVideoCandidate",
+                false, diagnosticSignal + ";playerAidAtCandidate=" +
+                    (current.isEmpty() ? "unknown" : current) +
+                    ";candidateQueued=" + !candidateAid.equals(current),
+                resolverInstance, false);
+        }
     }
 
     /**
@@ -1368,11 +1375,21 @@ public final class TikTokHook implements IXposedHookLoadPackage {
                             }
                             int instanceId = p.thisObject == null ? 0 :
                                 System.identityHashCode(p.thisObject);
-                            observePlayerControllerVideoIdentity(extractVideoGetterAid(signal), instanceId);
+                            String playerAid = extractVideoGetterAid(signal);
+                            observePlayerControllerVideoIdentity(playerAid, instanceId);
+                            // onPlayProgressChange is overloaded. The old shared key was
+                            // overwritten by alternating signatures, and progress values made
+                            // every callback look new. Key by the concrete overload and log only
+                            // when its media identity changes (or once when unavailable).
+                            String overloadKey = p.method == null ? "unknown" : p.method.toString();
+                            String identitySignal = playerAid.isEmpty()
+                                ? "playerAid=unavailable" : "playerAid=" + playerAid;
                             if (shouldEmitCandidateDiagnostic(
-                                    "player-progress:" + instanceId, signal)) {
+                                    "player-progress:" + instanceId + ":" + overloadKey,
+                                    identitySignal)) {
                                 emit("TIKTOK_VIDEO_DIAGNOSTIC", className,
-                                    "playerProgressIdentity", false, signal,
+                                    "playerProgressIdentity", false,
+                                    "overload=" + overloadKey + ";" + identitySignal,
                                     instanceId, false);
                             }
                         } catch (Throwable t) {
