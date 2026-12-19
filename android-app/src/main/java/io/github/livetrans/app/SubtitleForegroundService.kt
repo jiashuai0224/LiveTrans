@@ -485,7 +485,13 @@ class SubtitleForegroundService : Service() {
             DiagnosticLogger.info(this@SubtitleForegroundService, "GeminiEvent",
                 "Engine event type=" + event.javaClass.simpleName +
                     " payloadChars=" + payloadChars +
-                    " token=" + event.token.sessionId.value)
+                    " token=" + event.token.sessionId.value +
+                    (if (event is GeminiLiveEvent.Ready) " targetLanguage=" + event.targetLanguageCode +
+                        " instructionChars=" + event.instructionChars +
+                        " instructionHasHan=" + event.instructionHasHan +
+                        " resumptionRequested=" + event.resumptionRequested else "") +
+                    (if (event is GeminiLiveEvent.OutputTranscript) " outputScript=" + transcriptScriptProfile(event.text) else "") +
+                    (if (event is GeminiLiveEvent.InputTranscript) " inputScript=" + transcriptScriptProfile(event.text) else ""))
             val effects = pairer?.accept(event).orEmpty()
             DiagnosticLogger.info(this@SubtitleForegroundService, "SubtitlePipeline",
                 "Pairer result event=" + event.javaClass.simpleName +
@@ -502,6 +508,26 @@ class SubtitleForegroundService : Service() {
                     "Cleared floating subtitle overlay after session stop media=${previous.mediaKey.value}")
             }
         }
+    }
+
+    /** Logs script proportions only; transcript content is never written to diagnostics. */
+    private fun transcriptScriptProfile(value: String): String {
+        var han = 0
+        var latin = 0
+        var kana = 0
+        var hangul = 0
+        var other = 0
+        value.forEach { ch ->
+            when {
+                ch in '\u4E00'..'\u9FFF' -> han++
+                ch in '\u3040'..'\u30FF' -> kana++
+                ch in '\uAC00'..'\uD7AF' -> hangul++
+                ch in 'A'..'Z' || ch in 'a'..'z' -> latin++
+                ch.isLetter() -> other++
+            }
+        }
+        val letters = han + latin + kana + hangul + other
+        return "letters=$letters,han=$han,latin=$latin,kana=$kana,hangul=$hangul,other=$other"
     }
 
     private fun applyEffects(effects: List<CoordinatorEffect>) {
