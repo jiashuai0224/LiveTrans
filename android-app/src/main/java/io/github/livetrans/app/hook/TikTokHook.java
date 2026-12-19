@@ -528,11 +528,104 @@ public final class TikTokHook implements IXposedHookLoadPackage {
                 depth++;
             }
         }
+        // Inspect only the two explicitly requested owner references one level deep.
+        // This does not walk object graphs, register observers, or invoke app callbacks.
+        appendNamedOwnerReferenceSnapshot(out, target, "impl");
+        appendNamedOwnerReferenceSnapshot(out, target, "dataChannel");
+
         Object result = p.getResult();
         out.append(";result=");
         appendPreviewDiagnosticValue(out, "result", result, true);
         String value = out.toString();
         return value.length() > 5600 ? value.substring(0, 5600) : value;
+    }
+
+    private static void appendNamedOwnerReferenceSnapshot(
+            StringBuilder out, Object owner, String wantedField) {
+        if (owner == null) return;
+        Class<?> type = owner.getClass();
+        int depth = 0;
+        while (type != null && type != Object.class && depth++ < 4) {
+            try {
+                java.lang.reflect.Field field = type.getDeclaredField(wantedField);
+                if (!Modifier.isStatic(field.getModifiers()) && !field.isSynthetic()) {
+                    out.append(";").append(wantedField).append("Snapshot=");
+                    try {
+                        field.setAccessible(true);
+                        Object value = field.get(owner);
+                        if (value == null) {
+                            out.append("null");
+                        } else {
+                            out.append(value.getClass().getName()).append("@")
+                                .append(System.identityHashCode(value));
+                            String aid = directAwemeAid(value);
+                            if (aid.matches("[0-9]{5,32}")) {
+                                out.append(":awemeAid=").append(aid);
+                            }
+                            // Read only direct scalar/enum fields on this one referenced object.
+                            // String values are exposed only for ID/type/state-like field names.
+                            int inspected = 0;
+                            Class<?> nestedType = value.getClass();
+                            int nestedDepth = 0;
+                            while (nestedType != null && nestedType != Object.class &&
+                                    nestedDepth++ < 2 && inspected < 16) {
+                                for (java.lang.reflect.Field nested : nestedType.getDeclaredFields()) {
+                                    if (inspected >= 16) break;
+                                    if (Modifier.isStatic(nested.getModifiers()) || nested.isSynthetic()) continue;
+                                    inspected++;
+                                    String name = nested.getName();
+                                    String normalized = name.toLowerCase(java.util.Locale.ROOT)
+                                        .replace("_", "");
+                                    boolean identityName = normalized.contains("id") ||
+                                        normalized.contains("aid") || normalized.contains("room") ||
+                                        normalized.contains("aweme") || normalized.contains("video") ||
+                                        normalized.contains("type") || normalized.contains("state");
+                                    out.append("|").append(name).append(":")
+                                        .append(nested.getType().getName()).append("=");
+                                    try {
+                                        nested.setAccessible(true);
+                                        Object nestedValue = nested.get(value);
+                                        if (nestedValue == null) {
+                                            out.append("null");
+                                        } else if (nestedValue instanceof Number ||
+                                                nestedValue instanceof Boolean ||
+                                                nestedValue instanceof Enum<?>) {
+                                            out.append(nestedValue);
+                                        } else if (nestedValue instanceof String) {
+                                            String text = (String) nestedValue;
+                                            out.append("String(").append(text.length()).append(")");
+                                            if (identityName && text.length() <= 96) {
+                                                out.append(":").append(text);
+                                            }
+                                        } else {
+                                            out.append(nestedValue.getClass().getName()).append("@")
+                                                .append(System.identityHashCode(nestedValue));
+                                            String nestedAid = directAwemeAid(nestedValue);
+                                            if (nestedAid.matches("[0-9]{5,32}")) {
+                                                out.append(":awemeAid=").append(nestedAid);
+                                            }
+                                        }
+                                    } catch (Throwable ignored) {
+                                        out.append("unreadable");
+                                    }
+                                }
+                                nestedType = nestedType.getSuperclass();
+                            }
+                        }
+                    } catch (Throwable ignored) {
+                        out.append("unreadable");
+                    }
+                    return;
+                }
+            } catch (NoSuchFieldException ignored) {
+                // Continue only through the owner's superclass chain.
+            } catch (Throwable ignored) {
+                out.append("unreadable");
+                return;
+            }
+            type = type.getSuperclass();
+        }
+        out.append(";").append(wantedField).append("Snapshot=not-found");
     }
 
     private static void appendPreviewDiagnosticValue(StringBuilder out, String fieldName,
