@@ -34,7 +34,7 @@ class SubtitleOverlayController(
     private val appearanceListener = SharedPreferences.OnSharedPreferenceChangeListener { _, _ -> applyAppearance() }
     private var root: FrameLayout? = null
     private var scroll: ScrollView? = null
-    private var content: TextView? = null
+    private var content: SubtitleCardView? = null
     private var toolbar: LinearLayout? = null
     private var unlockChip: TextView? = null
     private var runtimeStatus: TextView? = null
@@ -62,12 +62,8 @@ class SubtitleOverlayController(
 
     fun show() {
         if (root != null) return
-        val text = TextView(appContext).apply {
-            text = EMPTY_OVERLAY_TEXT
-            textSize = 16f
-            setTextColor(Color.WHITE)
-            setLineSpacing(dp(3).toFloat(), 1f)
-            setPadding(dp(12), dp(10), dp(12), dp(10))
+        val text = SubtitleCardView(appContext).apply {
+            this.text = EMPTY_OVERLAY_TEXT
         }
         val scroller = ScrollView(appContext).apply {
             isFillViewport = false
@@ -384,7 +380,7 @@ class SubtitleOverlayController(
     }
 
     private fun adjustAlpha(delta: Int) {
-        val value = (prefs.getInt(SubtitleAppearancePrefs.BG_ALPHA, 65) + delta).coerceIn(0, 100)
+        val value = (prefs.getInt(SubtitleAppearancePrefs.BG_ALPHA, 78) + delta).coerceIn(0, 100)
         prefs.edit().putInt(SubtitleAppearancePrefs.BG_ALPHA, value).apply()
     }
 
@@ -393,15 +389,14 @@ class SubtitleOverlayController(
         prefs.edit().putInt(SubtitleAppearancePrefs.PALETTE, next).apply()
     }
 
-    private fun fontSize() = prefs.getString(SubtitleAppearancePrefs.FONT_SIZE, "16")?.toFloatOrNull() ?: 16f
+    private fun fontSize() = prefs.getString(SubtitleAppearancePrefs.FONT_SIZE, "16")?.toFloatOrNull() ?: 13f
 
     private fun applyAppearance() {
-        val text = content ?: return
-        text.textSize = fontSize().coerceIn(5f, 36f)
-        val palette = PALETTES[prefs.getInt(SubtitleAppearancePrefs.PALETTE, 0).coerceIn(PALETTES.indices)]
-        text.setTextColor(palette.foreground)
-        // Keep the panel fully transparent while idle; the saved alpha is used only
-        // during the temporary touch/reveal state.
+        val card = content ?: return
+        val palette = prefs.getInt(SubtitleAppearancePrefs.PALETTE, 0)
+            .coerceIn(SubtitleCardView.PALETTES.indices)
+        // Match SimulSub's card styling; idle overlay keeps only the text and shadow visible.
+        card.applyStyle(fontSize(), palette, 0)
         panelBackground.setColor(Color.TRANSPARENT)
         root?.invalidate()
     }
@@ -409,10 +404,11 @@ class SubtitleOverlayController(
     private fun revealBackground() {
         revealGeneration++
         val generation = revealGeneration
-        val alpha = prefs.getInt(SubtitleAppearancePrefs.BG_ALPHA, 65).coerceIn(0, 100)
-        val palette = PALETTES[prefs.getInt(SubtitleAppearancePrefs.PALETTE, 0).coerceIn(PALETTES.indices)]
-        panelBackground.setColor(Color.argb(alpha * 255 / 100,
-            Color.red(palette.background), Color.green(palette.background), Color.blue(palette.background)))
+        val alpha = prefs.getInt(SubtitleAppearancePrefs.BG_ALPHA, 78).coerceIn(0, 100)
+        val palette = prefs.getInt(SubtitleAppearancePrefs.PALETTE, 0)
+            .coerceIn(SubtitleCardView.PALETTES.indices)
+        content?.applyStyle(fontSize(), palette, alpha)
+        panelBackground.setColor(Color.TRANSPARENT)
         cornerHandles.forEach { it.visibility = if (locked) View.GONE else View.VISIBLE }
         root?.invalidate()
         handler.postDelayed({
@@ -500,14 +496,6 @@ class SubtitleOverlayController(
     }
 
     private fun dp(value: Int): Int = (value * appContext.resources.displayMetrics.density).toInt()
-
-    private data class Palette(val foreground: Int, val background: Int)
-    private val PALETTES = listOf(
-        Palette(Color.WHITE, Color.BLACK), Palette(Color.WHITE, 0xFF303030.toInt()),
-        Palette(0xFFFFE66D.toInt(), Color.BLACK), Palette(0xFF8CFFB0.toInt(), 0xFF102820.toInt()),
-        Palette(0xFF70DFFF.toInt(), 0xFF102530.toInt()), Palette(0xFFFFB8D2.toInt(), 0xFF301020.toInt()),
-        Palette(Color.BLACK, Color.WHITE),
-    )
 
     companion object {
         private const val MAX_HISTORY_SEGMENTS = 10
