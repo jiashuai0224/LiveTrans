@@ -392,7 +392,10 @@ class SubtitleOverlayController(
         locked = value
         prefs.edit().putBoolean(SubtitleAppearancePrefs.LOCKED, value).apply()
         rebuildToolbarLabels()
-        if (value) showUnlockChip() else {
+        if (value) {
+            hideToolbar()
+            showUnlockChip()
+        } else {
             handler.removeCallbacks(hideUnlock)
             unlockChip?.visibility = View.GONE
             revealBackground()
@@ -433,7 +436,6 @@ class SubtitleOverlayController(
             .coerceIn(SubtitleCardView.PALETTES.indices)
         // Match SimulSub's card styling; idle overlay keeps only the text and shadow visible.
         card.applyStyle(fontSize(), palette, 0)
-        panelBackground.setColor(Color.TRANSPARENT)
         root?.invalidate()
     }
 
