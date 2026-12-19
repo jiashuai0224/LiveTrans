@@ -1165,19 +1165,13 @@ public final class TikTokHook implements IXposedHookLoadPackage {
         if (!(result instanceof Boolean) || !((Boolean) result)) return;
 
         String previous;
-        boolean initialSelectedFeedIdentity;
         synchronized (VIDEO_IDENTITY_LOCK) {
-            // PlayerController can already report the currently playing first item before
-            // LiveTrans has received any selected-feed identity. That is only a playback
-            // baseline, not proof that the service has opened a media session. Emit the first
-            // confirmed page identity even when its Aid matches that baseline.
-            initialSelectedFeedIdentity = lastSelectedFeedPageAid.isEmpty();
             previous = lastSelectedFeedPageAid;
             if (previous.isEmpty()) previous = lastPlayerControllerAid;
             lastSelectedLivePreviewAid = "";
             // Keep the selected ordinary Feed identity independent from PlayerController,
             // which may temporarily continue reporting a previous item during page handoff.
-            if (aid.equals(previous) && !initialSelectedFeedIdentity) {
+            if (aid.equals(previous)) {
                 lastSelectedFeedPageAid = aid;
                 return;
             }
@@ -1185,7 +1179,6 @@ public final class TikTokHook implements IXposedHookLoadPackage {
         }
         emit("TIKTOK_VIDEO_IDENTITY_CONFIRMED", "X.06Zs", "feedVideoIdentityConfirmed",
             false, "source=full-feed-page-state-LJFF;resolverResult=true" +
-                ";initialSelectedFeedIdentity=" + initialSelectedFeedIdentity +
                 ";previousSelectedAid=" + (previous.isEmpty() ? "unknown" : previous) +
                 ";selectedAid=" + aid,
             resolverInstance, false, aid);
