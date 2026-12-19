@@ -1134,7 +1134,24 @@ public final class TikTokHook implements IXposedHookLoadPackage {
                 break;
             }
         }
-        if (!fromFullFeedPageState) return;
+        if (!fromFullFeedPageState) {
+            StringBuilder stackSummary = new StringBuilder();
+            for (int i = 2; i < frames.length && i < 9; i++) {
+                if (stackSummary.length() > 0) stackSummary.append(">");
+                stackSummary.append(frames[i].getClassName()).append("#")
+                    .append(frames[i].getMethodName());
+            }
+            String gateSignal = "reason=missing-full-feed-page-state-stack;aid=" + aid +
+                ";resolverResult=" + String.valueOf(result) +
+                ";awemeType=" + (isLivePreviewAweme(aweme) ? "101" : "ordinary-or-unknown") +
+                ";stack=" + stackSummary;
+            if (shouldEmitCandidateDiagnostic("selected-feed-gate-stack:" + aid, gateSignal)) {
+                emit("TIKTOK_VIDEO_DIAGNOSTIC",
+                    "com.ss.android.ugc.aweme.feed.model.Aweme", "selectedFeedIdentityGate",
+                    false, gateSignal, resolverInstance, false);
+            }
+            return;
+        }
 
         boolean previewType = isLivePreviewAweme(aweme);
         if (previewType) {
@@ -1165,7 +1182,9 @@ public final class TikTokHook implements IXposedHookLoadPackage {
         if (!(result instanceof Boolean) || !((Boolean) result)) return;
 
         String previous;
+        boolean selectedFeedBaselinePresent;
         synchronized (VIDEO_IDENTITY_LOCK) {
+            selectedFeedBaselinePresent = !lastSelectedFeedPageAid.isEmpty();
             previous = lastSelectedFeedPageAid;
             if (previous.isEmpty()) previous = lastPlayerControllerAid;
             lastSelectedLivePreviewAid = "";
@@ -1173,6 +1192,16 @@ public final class TikTokHook implements IXposedHookLoadPackage {
             // which may temporarily continue reporting a previous item during page handoff.
             if (aid.equals(previous)) {
                 lastSelectedFeedPageAid = aid;
+                if (!selectedFeedBaselinePresent) {
+                    String gateSignal = "reason=aid-matches-player-baseline;aid=" + aid +
+                        ";selectedFeedBaselinePresent=false;playerControllerAid=" +
+                        (lastPlayerControllerAid.isEmpty() ? "unknown" : lastPlayerControllerAid);
+                    if (shouldEmitCandidateDiagnostic("selected-feed-gate-baseline:" + aid, gateSignal)) {
+                        emit("TIKTOK_VIDEO_DIAGNOSTIC",
+                            "com.ss.android.ugc.aweme.feed.model.Aweme", "selectedFeedIdentityGate",
+                            false, gateSignal, resolverInstance, false);
+                    }
+                }
                 return;
             }
             lastSelectedFeedPageAid = aid;
