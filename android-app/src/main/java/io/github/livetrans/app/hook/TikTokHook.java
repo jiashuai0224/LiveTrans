@@ -1136,13 +1136,18 @@ public final class TikTokHook implements IXposedHookLoadPackage {
         }
         if (!fromFullFeedPageState) return;
 
-        boolean livePreview = isLivePreviewAweme(aweme) && hasLivePreviewPayload(aweme);
-        if (livePreview) {
+        boolean previewType = isLivePreviewAweme(aweme);
+        if (previewType) {
+            // aweme_type=101 alone is not enough: require the preview-specific structures.
+            if (!hasLivePreviewPayload(aweme)) return;
             String previous;
             synchronized (VIDEO_IDENTITY_LOCK) {
                 previous = lastSelectedLivePreviewAid;
                 if (aid.equals(previous)) return;
                 lastSelectedLivePreviewAid = aid;
+                // Treat the preview as the current feed identity so returning to the
+                // previous ordinary video is still recognized as a media boundary.
+                lastSelectedFeedPageAid = aid;
             }
             emit("TIKTOK_LIVE_PREVIEW_IDENTITY_CONFIRMED",
                 "com.ss.android.ugc.aweme.feed.model.Aweme", "livePreviewIdentityConfirmed",
