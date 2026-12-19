@@ -170,6 +170,13 @@ class MainActivity : ComponentActivity() {
         showPage(selectedPage)
     }
 
+    override fun onDestroy() {
+        navGlassAnimator?.cancel()
+        navGlassAnimator = null
+        navGlassDrawables.clear()
+        super.onDestroy()
+    }
+
     private fun buildSubtitlePage(host: LinearLayout) {
         val appearancePrefs = getSharedPreferences(SubtitleAppearancePrefs.FILE_NAME, MODE_PRIVATE)
         val density = resources.displayMetrics.density
