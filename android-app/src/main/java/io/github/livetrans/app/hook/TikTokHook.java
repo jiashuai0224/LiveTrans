@@ -635,13 +635,15 @@ public final class TikTokHook implements IXposedHookLoadPackage {
      * calls, recursive traversal, callbacks, or mutation are performed.
      */
     private static void appendPreviewCollectionSummary(StringBuilder out, Object value) {
+        // Preserve room for the selected/player IDs appended after this snapshot.
+        if (out.length() >= 4400) return;
         if (value instanceof Map<?, ?>) {
             Map<?, ?> map = (Map<?, ?>) value;
             out.append(":mapSize=").append(map.size()).append(":mapEntries=");
             int count = 0;
             try {
                 for (Map.Entry<?, ?> entry : map.entrySet()) {
-                    if (count >= 6) break;
+                    if (count >= 4) break;
                     if (count > 0) out.append(",");
                     appendPreviewCollectionItem(out, entry.getKey(), true);
                     out.append("->");
@@ -658,7 +660,7 @@ public final class TikTokHook implements IXposedHookLoadPackage {
             int count = 0;
             try {
                 for (Object item : set) {
-                    if (count >= 6) break;
+                    if (count >= 4) break;
                     if (count > 0) out.append(",");
                     appendPreviewCollectionItem(out, item, false);
                     count++;
