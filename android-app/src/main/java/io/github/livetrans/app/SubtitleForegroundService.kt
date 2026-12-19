@@ -46,6 +46,7 @@ class SubtitleForegroundService : Service() {
     private var pairer: GeminiTranscriptPairer? = null
     private var monitor: MediaSessionIdentityMonitor? = null
     private var overlay: SubtitleOverlayController? = null
+    @Volatile private var subtitlesPaused = false
     private var listener: MediaSessionListener? = null
     private var apiKey: String? = null
     private val mainHandler = Handler(Looper.getMainLooper())
@@ -147,7 +148,22 @@ class SubtitleForegroundService : Service() {
         pairer = GeminiTranscriptPairer(SubtitleCoordinator()) {
             activeBridge.latestCaptureTimestampMs()
         }
-        overlay = SubtitleOverlayController(this).also { controller ->
+        overlay = SubtitleOverlayController(
+            context = this,
+            onPauseChanged = { paused ->
+                subtitlesPaused = paused
+                compositeSource?.setAcceptingAudio(!paused)
+                DiagnosticLogger.info(this, "SubtitleOverlay", "Audio forwarding ${if (paused) "paused" else "resumed"} from floating toolbar")
+            },
+            onStopRequested = {
+                DiagnosticLogger.info(this, "SubtitleOverlay", "Stop requested from floating toolbar")
+                mainHandler.post {
+                    stopRuntime()
+                    stopForeground(STOP_FOREGROUND_REMOVE)
+                    stopSelf()
+                }
+            },
+        ).also { controller ->
             if (OverlayPermissionCompat.hasPermission(this)) {
                 runCatching { controller.show() }
                     .onSuccess { Log.i(TAG, "Subtitle overlay attached successfully") }
@@ -478,6 +494,7 @@ class SubtitleForegroundService : Service() {
         projection = null
         listener = null
         runtimeStarted = false
+        subtitlesPaused = false
         DiagnosticLogger.info(this, "Service", "Runtime stopped")
     }
 
