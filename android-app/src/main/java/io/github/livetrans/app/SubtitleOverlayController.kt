@@ -572,10 +572,8 @@ class SubtitleOverlayController(
         
         current.post {
             if (renderGeneration.get() != generation || content !== current) return@post
-            val retain = prefs.getInt(SubtitleAppearancePrefs.RETAIN_COUNT, MAX_HISTORY_SEGMENTS).coerceIn(1, MAX_HISTORY_SEGMENTS)
-            // Apply the retention limit to the complete visible history, not only committed
-            // segments. Live segments can also accumulate and previously bypassed the limit.
-            val visibleSegments = (snapshot.committedSegments + snapshot.liveSegments).takeLast(retain)
+            // Keep a fixed maximum of ten visible subtitle segments.
+            val visibleSegments = (snapshot.committedSegments + snapshot.liveSegments).takeLast(MAX_HISTORY_SEGMENTS)
             current.text = visibleSegments.joinToString("\n\n") { it.translatedText }
                 .trim().ifBlank { EMPTY_OVERLAY_TEXT }
             if (shouldFollow) scroller.post { scroller.smoothScrollTo(0, (current.height - scroller.height).coerceAtLeast(0)) }
