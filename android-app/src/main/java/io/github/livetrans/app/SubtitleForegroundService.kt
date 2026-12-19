@@ -47,6 +47,10 @@ class SubtitleForegroundService : Service() {
     private var monitor: MediaSessionIdentityMonitor? = null
     private var overlay: SubtitleOverlayController? = null
     @Volatile private var subtitlesPaused = false
+    @Volatile private var audioRuntimeStatus = "等待"
+    @Volatile private var geminiRuntimeStatus = "等待"
+    private var mediaSessionStartedAtMs = 0L
+    private var firstTranslationLatencyLogged = false
     private var listener: MediaSessionListener? = null
     private var apiKey: String? = null
     private val mainHandler = Handler(Looper.getMainLooper())
@@ -141,6 +145,8 @@ class SubtitleForegroundService : Service() {
             engineFactory = LiveTranslationEngineFactory { Gemini4LiveTranslationEngine() },
             onCaptureError = { message, error ->
                 Log.e(TAG, message, error)
+                audioRuntimeStatus = "故障"
+                overlay?.setRuntimeStatus(audioRuntimeStatus, geminiRuntimeStatus, error?.javaClass?.simpleName)
                 DiagnosticLogger.error(this, "AudioCapture", message, error)
             },
         )
@@ -153,6 +159,8 @@ class SubtitleForegroundService : Service() {
             onPauseChanged = { paused ->
                 subtitlesPaused = paused
                 compositeSource?.setAcceptingAudio(!paused)
+                audioRuntimeStatus = if (paused) "已暂停" else "采集中"
+                overlay?.setRuntimeStatus(audioRuntimeStatus, geminiRuntimeStatus)
                 DiagnosticLogger.info(this, "SubtitleOverlay", "Audio forwarding ${if (paused) "paused" else "resumed"} from floating toolbar")
             },
             onStopRequested = {
@@ -175,6 +183,8 @@ class SubtitleForegroundService : Service() {
         listener = createSessionListener()
         val captureStartResult = runCatching { activeBridge.startCapture() }
         if (captureStartResult.isSuccess) {
+            audioRuntimeStatus = "采集中"
+            overlay?.setRuntimeStatus(audioRuntimeStatus, geminiRuntimeStatus)
             Log.i(TAG, "Audio capture sources started; waiting for media identity")
             DiagnosticLogger.info(this, "AudioCapture", "Capture sources started; waiting for media identity")
         } else {
@@ -376,6 +386,12 @@ class SubtitleForegroundService : Service() {
         override fun onMediaChanged(previous: SessionToken?, current: SessionToken) {
             val oldKey = previous?.mediaKey ?: lastMediaKey
             val changed = previous == null || previous.mediaKey != current.mediaKey
+            if (changed) {
+                mediaSessionStartedAtMs = SystemClock.elapsedRealtime()
+                firstTranslationLatencyLogged = false
+                geminiRuntimeStatus = "连接中"
+                overlay?.setRuntimeStatus(audioRuntimeStatus, geminiRuntimeStatus)
+            }
             // Clear the visible overlay synchronously at the media-epoch boundary. The
             // coordinator activation below invalidates the old token, so late old-media
             // transcripts cannot repopulate this blank overlay.
@@ -390,6 +406,32 @@ class SubtitleForegroundService : Service() {
         }
 
         override fun onEngineEvent(event: GeminiLiveEvent) {
+            when (event) {
+                is GeminiLiveEvent.Ready -> {
+                    geminiRuntimeStatus = "已连接"
+                    overlay?.setRuntimeStatus(audioRuntimeStatus, geminiRuntimeStatus)
+                }
+                is GeminiLiveEvent.Failed -> {
+                    geminiRuntimeStatus = "故障"
+                    overlay?.setRuntimeStatus(audioRuntimeStatus, geminiRuntimeStatus, event.cause?.javaClass?.simpleName)
+                }
+                is GeminiLiveEvent.Closed -> {
+                    geminiRuntimeStatus = "已断开"
+                    overlay?.setRuntimeStatus(audioRuntimeStatus, geminiRuntimeStatus)
+                }
+                is GeminiLiveEvent.GoAway -> {
+                    geminiRuntimeStatus = "准备重连"
+                    overlay?.setRuntimeStatus(audioRuntimeStatus, geminiRuntimeStatus)
+                }
+                is GeminiLiveEvent.OutputTranscript -> if (!firstTranslationLatencyLogged && mediaSessionStartedAtMs > 0L) {
+                    firstTranslationLatencyLogged = true
+                    val latency = (SystemClock.elapsedRealtime() - mediaSessionStartedAtMs).coerceAtLeast(0L)
+                    overlay?.setRuntimeStatus(audioRuntimeStatus, geminiRuntimeStatus, "首译响应 ${latency}ms")
+                    DiagnosticLogger.info(this@SubtitleForegroundService, "TranslationTiming",
+                        "First output transcript latency from media-session start=${latency}ms")
+                }
+                else -> Unit
+            }
             val payloadChars = when (event) {
                 is GeminiLiveEvent.InputTranscript -> event.text.length
                 is GeminiLiveEvent.OutputTranscript -> event.text.length
@@ -495,6 +537,10 @@ class SubtitleForegroundService : Service() {
         listener = null
         runtimeStarted = false
         subtitlesPaused = false
+        audioRuntimeStatus = "已停止"
+        geminiRuntimeStatus = "已停止"
+        mediaSessionStartedAtMs = 0L
+        firstTranslationLatencyLogged = false
         DiagnosticLogger.info(this, "Service", "Runtime stopped")
     }
 
