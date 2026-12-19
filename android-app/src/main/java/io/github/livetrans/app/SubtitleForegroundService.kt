@@ -435,7 +435,7 @@ class SubtitleForegroundService : Service() {
                     val capturedAt = bridge?.latestCaptureTimestampMs() ?: 0L
                     if (capturedAt > 0L) {
                         recognitionResponseLatencyMs =
-                            (SystemClock.elapsedRealtime() - capturedAt).coerceAtLeast(0L)
+                            ((System.nanoTime() / 1_000_000L) - capturedAt).coerceAtLeast(0L)
                         overlay?.setTimingMetrics(recognitionResponseLatencyMs, translationResponseLatencyMs)
                         DiagnosticLogger.info(this@SubtitleForegroundService, "TranslationTiming",
                             "Input transcription response latency from latest captured audio=${recognitionResponseLatencyMs}ms")
@@ -445,8 +445,7 @@ class SubtitleForegroundService : Service() {
                     val capturedAt = bridge?.latestCaptureTimestampMs() ?: 0L
                     if (capturedAt > 0L) {
                         val totalResponse = (SystemClock.elapsedRealtime() - capturedAt).coerceAtLeast(0L)
-                        translationResponseLatencyMs = (totalResponse -
-                            (recognitionResponseLatencyMs ?: 0L)).coerceAtLeast(0L)
+                        translationResponseLatencyMs = totalResponse
                         overlay?.setTimingMetrics(recognitionResponseLatencyMs, translationResponseLatencyMs)
                         if (!firstTranslationLatencyLogged && mediaSessionStartedAtMs > 0L) {
                             firstTranslationLatencyLogged = true
@@ -456,7 +455,7 @@ class SubtitleForegroundService : Service() {
                                 "First output transcript latency from media-session start=${sessionLatency}ms")
                         }
                         DiagnosticLogger.info(this@SubtitleForegroundService, "TranslationTiming",
-                            "Output translation incremental response latency=${translationResponseLatencyMs}ms totalFromLatestAudio=${totalResponse}ms")
+                            "Output translation response latency=${translationResponseLatencyMs}ms totalFromLatestAudio=${totalResponse}ms")
                     }
                 }
                 else -> Unit
