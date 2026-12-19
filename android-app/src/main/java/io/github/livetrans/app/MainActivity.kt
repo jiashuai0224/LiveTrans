@@ -134,6 +134,7 @@ class MainActivity : ComponentActivity() {
                     minHeight = dp(46)
                     elevation = dp(if (selected) 5 else 2).toFloat()
                     stateListAnimator = null
+                    backgroundTintList = null
                     background = glass
                     setOnClickListener { showPage(tab) }
                 }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(46)).apply {
