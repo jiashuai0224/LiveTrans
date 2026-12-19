@@ -1195,7 +1195,6 @@ public final class TikTokHook implements IXposedHookLoadPackage {
             return;
         }
 
-        boolean previewType = isLivePreviewAweme(aweme);
         if (previewType) {
             // The resolver must have returned a Boolean, but false is valid for this
             // preview-specific path when both preview payload structures are present.
@@ -1309,7 +1308,6 @@ public final class TikTokHook implements IXposedHookLoadPackage {
             Long acceptedAt = null;
             String previousSelected = "";
             synchronized (VIDEO_IDENTITY_LOCK) {
-                long now = System.currentTimeMillis();
                 PENDING_CONFIRMED_FEED_VIDEO_IDS.entrySet().removeIf(
                     entry -> now - entry.getValue() > FEED_VIDEO_CANDIDATE_TTL_MS);
                 acceptedAt = PENDING_CONFIRMED_FEED_VIDEO_IDS.remove(playerAid);
