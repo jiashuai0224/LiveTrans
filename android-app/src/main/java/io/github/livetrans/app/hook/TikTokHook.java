@@ -410,6 +410,9 @@ public final class TikTokHook implements IXposedHookLoadPackage {
                             int sampleNo = claimInlinePreviewSample(sampleKey, sampleAtMs);
                             if (sampleNo == 0) return;
                             String signal = describeInlinePreviewObject(p, methodName) +
+                                ";previewArg0Identity=" + describeAwemeIdentity(
+                                    p.args != null && p.args.length > 0 ? p.args[0] : null) +
+                                ";previewResultIdentity=" + describeAwemeIdentity(p.getResult()) +
                                 ";sampleNo=" + sampleNo +
                                 ";sampleAtMs=" + sampleAtMs +
                                 ";selectedFeedAid=" + (lastSelectedFeedPageAid.isEmpty()
@@ -867,6 +870,8 @@ public final class TikTokHook implements IXposedHookLoadPackage {
                                         className + "#LJFF") +
                                         ";resolverReturn=" + String.valueOf(p.getResult()) +
                                         ";directAwemeArg0Aid=" + directAwemeAid(
+                                            p.args != null && p.args.length > 0 ? p.args[0] : null) +
+                                        ";" + describeAwemeIdentity(
                                             p.args != null && p.args.length > 0 ? p.args[0] : null);
                                     if (resolverSignal.isEmpty()) {
                                         resolverSignal = describePagerCallback(p,
@@ -931,6 +936,75 @@ public final class TikTokHook implements IXposedHookLoadPackage {
      * The callback's controller/arguments are inspected for an Aweme identity so
      * we can compare it with IDs read by unrelated preload/feed callbacks.
      */
+    /** Bounded identity snapshot; diagnostic only, with no arbitrary graph traversal. */
+    private static String describeAwemeIdentity(Object value) {
+        if (value == null) return "aweme=null";
+        if (!"com.ss.android.ugc.aweme.feed.model.Aweme".equals(value.getClass().getName()))
+            return "awemeType=" + value.getClass().getName();
+        StringBuilder out = new StringBuilder("awemeClass=").append(value.getClass().getName())
+            .append(";awemeInstance=").append(System.identityHashCode(value))
+            .append(";aid=").append(directAwemeAid(value));
+        String[] getters = {"getAwemeType", "getRoomId", "getLiveRoomId",
+            "getRoomFeedCellStruct", "getNewLiveRoomData", "isLive", "isLiveReplay"};
+        for (String name : getters) {
+            try {
+                Method getter = value.getClass().getMethod(name);
+                if (getter.getParameterTypes().length != 0) continue;
+                out.append(";getter.").append(name).append("=");
+                appendAwemeDiagnosticScalar(out, getter.invoke(value));
+            } catch (NoSuchMethodException ignored) {
+                out.append(";getter.").append(name).append("=absent");
+            } catch (Throwable t) {
+                out.append(";getter.").append(name).append("=error:")
+                    .append(t.getClass().getSimpleName());
+            }
+        }
+        int inspected = 0;
+        Class<?> type = value.getClass();
+        int depth = 0;
+        while (type != null && type != Object.class && depth++ < 3 && inspected < 48) {
+            for (java.lang.reflect.Field field : type.getDeclaredFields()) {
+                if (inspected >= 48) break;
+                if (Modifier.isStatic(field.getModifiers()) || field.isSynthetic()) continue;
+                String raw = field.getName();
+                String key = raw.toLowerCase(java.util.Locale.ROOT).replace("_", "");
+                if (!(key.equals("aid") || key.equals("id") || key.contains("room") ||
+                    key.contains("live") || key.contains("aweme") || key.contains("type") ||
+                    key.contains("preview"))) continue;
+                inspected++;
+                out.append(";field.").append(raw).append(":")
+                    .append(field.getType().getSimpleName()).append("=");
+                try {
+                    field.setAccessible(true);
+                    appendAwemeDiagnosticScalar(out, field.get(value));
+                } catch (Throwable t) {
+                    out.append("unreadable:").append(t.getClass().getSimpleName());
+                }
+                if (out.length() > 3400) break;
+            }
+            if (out.length() > 3400) break;
+            type = type.getSuperclass();
+        }
+        String result = out.toString();
+        return result.length() > 3600 ? result.substring(0, 3600) : result;
+    }
+
+    private static void appendAwemeDiagnosticScalar(StringBuilder out, Object value) {
+        if (value == null) out.append("null");
+        else if (value instanceof Number || value instanceof Boolean || value instanceof Enum<?>)
+            out.append(value.getClass().getSimpleName()).append(":").append(value);
+        else if (value instanceof String) {
+            String text = (String) value;
+            out.append("String(").append(text.length()).append(")");
+            if (text.length() <= 96) out.append(":").append(text);
+        } else {
+            out.append(value.getClass().getName()).append("@")
+                .append(System.identityHashCode(value));
+            String aid = directAwemeAid(value);
+            if (aid.matches("[0-9]{5,32}")) out.append(":nestedAwemeAid=").append(aid);
+        }
+    }
+
     private static String directAwemeAid(Object value) {
         if (value == null) return "null";
         if (!"com.ss.android.ugc.aweme.feed.model.Aweme".equals(value.getClass().getName()))
