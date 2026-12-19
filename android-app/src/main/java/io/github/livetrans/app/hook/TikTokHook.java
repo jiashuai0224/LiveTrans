@@ -68,13 +68,11 @@ public final class TikTokHook implements IXposedHookLoadPackage {
         // probes below are the only ordinary-feed identity sources.
         hookFeedPageStateEvent(lp.classLoader);
         hookPlayerControllerProgress(lp.classLoader);
-        hookLiveFragment(lp.classLoader, LIVE_FRAGMENT, new String[] {
-            "onResume", "onPause", "onReveal", "onConceal", "startRoom", "endRoom",
-            "enterRoom", "onRoomEnter", "onRoomStart", "onRoomChanged"
-        });
+        // LIVE detection uses only the confirmed visible room container and its
+        // explicit exit callback. Avoid hooking the nested playback Fragment or
+        // speculative room/player callbacks inside TikTok's playback process.
         hookLiveFragment(lp.classLoader, ROOM_FRAGMENT, new String[] {
-            "onResume", "onPause", "setup", "startRoom", "endRoom",
-            "enterRoom", "onRoomEnter", "onRoomStart", "onRoomChanged"
+            "onResume", "endRoom"
         });
     }
 
@@ -1132,26 +1130,15 @@ public final class TikTokHook implements IXposedHookLoadPackage {
                 try {
                     Set<XC_MethodHook.Unhook> hooks = XposedBridge.hookAllMethods(type, method, new XC_MethodHook() {
                         @Override protected void afterHookedMethod(MethodHookParam p) {
-                            int instanceId = System.identityHashCode(p.thisObject);
-                            if (LIVE_FRAGMENT.equals(className)) {
-                                if ("onResume".equals(method)) {
-                                    activeLiveFragmentInstanceId = instanceId;
-                                } else if ("onPause".equals(method) &&
-                                           activeLiveFragmentInstanceId == instanceId) {
-                                    activeLiveFragmentInstanceId = 0;
-                                }
-                            }
-                            String event = isHiddenMethod(method) ? "LIVE_FRAGMENT_HIDDEN" : "LIVE_FRAGMENT_VISIBLE";
-                            String stableId = extractStableRoomId(p);
-                            if (stableId.isEmpty() && !isHiddenMethod(method)) {
-                                stableId = readStableRoomId(p.thisObject);
-                            }
-                            // A stale fragment's onPause may still expose its previous room model.
-                            // Never let hidden lifecycle callbacks roll the observed room identity back.
-                            boolean identityChanged = !isHiddenMethod(method) && observeRoomIdentity(stableId);
-                            boolean force = identityChanged || (stableId.isEmpty() && isNewRoomMethod(method));
-                            emit(event, className, method, force,
-                                "stableRoomId=" + stableId + ";" + describeRoomSignal(p),
+                            // Keep the callback constant-time: no argument graph traversal,
+                            // field reflection, or method inventory on TikTok's UI thread.
+                            int instanceId = p.thisObject == null ? 0 : System.identityHashCode(p.thisObject);
+                            boolean hidden = "endRoom".equals(method);
+                            String stableId = hidden ? "" : readStableRoomId(p.thisObject);
+                            boolean identityChanged = !hidden && observeRoomIdentity(stableId);
+                            emit(hidden ? "LIVE_FRAGMENT_HIDDEN" : "LIVE_FRAGMENT_VISIBLE",
+                                className, method, identityChanged,
+                                "stableRoomId=" + stableId,
                                 instanceId, identityChanged, stableId);
                         }
                     });
