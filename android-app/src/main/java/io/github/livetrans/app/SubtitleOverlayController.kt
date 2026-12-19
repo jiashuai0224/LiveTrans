@@ -307,6 +307,9 @@ class SubtitleOverlayController(
             tool(if (locked) "解锁" else "锁定") { setLocked(!locked) },
             tool("停止") { onStopRequested() }, tool("收起") { hideToolbar() },
         ))
+        runtimeStatus?.let { tools.addView(it, LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
+        )) }
     }
 
     private fun setLocked(value: Boolean) {
