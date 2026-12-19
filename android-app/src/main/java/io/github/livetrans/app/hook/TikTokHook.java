@@ -200,6 +200,11 @@ public final class TikTokHook implements IXposedHookLoadPackage {
         final String owner = "com.ss.android.ugc.aweme.main.MainActivity";
         try {
             Class<?> activity = XposedHelpers.findClass(owner, loader);
+            emit("TIKTOK_PROBE_STATUS", owner, "homepageViewPagerAbilityWithKnitExp",
+                false, "stage=class-found;classLoader=" +
+                (activity.getClassLoader() == null ? "bootstrap" :
+                    activity.getClassLoader().getClass().getName()),
+                System.identityHashCode(activity), false);
             Set<XC_MethodHook.Unhook> installed = XposedBridge.hookAllMethods(
                 activity, "homepageViewPagerAbilityWithKnitExp", new XC_MethodHook() {
                     @Override protected void afterHookedMethod(MethodHookParam p) {
@@ -217,6 +222,9 @@ public final class TikTokHook implements IXposedHookLoadPackage {
                             if (!INSTALLED.add(classKey)) return;
 
                             int emitted = 0;
+                            int selectionMatched = 0;
+                            int selectionHooked = 0;
+                            int selectionHookFailed = 0;
                             int hierarchyDepth = 0;
                             Class<?> current = type;
                             while (current != null && current != Object.class &&
@@ -254,6 +262,7 @@ public final class TikTokHook implements IXposedHookLoadPackage {
                                     String lowerName = name.toLowerCase(java.util.Locale.ROOT);
                                     boolean selectionCallback = isPagerSelectionDiagnosticMethod(lowerName);
                                     if (selectionCallback) {
+                                        selectionMatched++;
                                         String hookKey = "pager-selection-method:" + methodSignature;
                                         if (INSTALLED.add(hookKey)) {
                                             try {
@@ -272,7 +281,9 @@ public final class TikTokHook implements IXposedHookLoadPackage {
                                                         }
                                                     }
                                                 });
+                                                selectionHooked++;
                                             } catch (Throwable hookError) {
+                                                selectionHookFailed++;
                                                 emit("TIKTOK_PROBE_STATUS", owner, name, false,
                                                     "stage=selection-method-hook-failed;signature=" + methodSignature +
                                                     ";error=" + hookError.getClass().getSimpleName(),
@@ -285,7 +296,11 @@ public final class TikTokHook implements IXposedHookLoadPackage {
                             }
                             emit("TIKTOK_PROBE_STATUS", owner, "homepageViewPagerAbilityWithKnitExp",
                                 false, "stage=ability-observed;abilityClass=" + className +
-                                ";candidateMethods=" + emitted,
+                                ";candidateMethods=" + emitted +
+                                ";selectionMethodsMatched=" + selectionMatched +
+                                ";selectionHooksInstalled=" + selectionHooked +
+                                ";selectionHookFailures=" + selectionHookFailed +
+                                ";hierarchyDepth=" + hierarchyDepth,
                                 System.identityHashCode(ability), false);
                         } catch (Throwable t) {
                             emit("TIKTOK_PROBE_STATUS", owner, "homepageViewPagerAbilityWithKnitExp",
