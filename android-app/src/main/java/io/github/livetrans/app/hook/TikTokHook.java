@@ -1315,9 +1315,8 @@ public final class TikTokHook implements IXposedHookLoadPackage {
                         Modifier.isStatic(method.getModifiers()) || method.isSynthetic() ||
                         method.isBridge()) continue;
                     Class<?> resultType = method.getReturnType();
-                    if (!(resultType == String.class || resultType == long.class ||
-                          resultType == Long.class || resultType == int.class ||
-                          resultType == Integer.class)) continue;
+                    // The method name and zero-argument signature identify the getter.
+                    // Normalize its runtime result instead of assuming TikTok's return type.
                     String signature = type.getName() + "#" + method.getName() +
                         "():" + resultType.getName();
                     if (!INSTALLED.add("stable-room-getter:" + signature)) continue;
