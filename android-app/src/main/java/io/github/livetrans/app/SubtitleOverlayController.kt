@@ -385,11 +385,11 @@ class SubtitleOverlayController(
     }
 
     private fun cyclePalette() {
-        val next = (prefs.getInt(SubtitleAppearancePrefs.PALETTE, 0) + 1) % PALETTES.size
+        val next = (prefs.getInt(SubtitleAppearancePrefs.PALETTE, 0) + 1) % SubtitleCardView.PALETTES.size
         prefs.edit().putInt(SubtitleAppearancePrefs.PALETTE, next).apply()
     }
 
-    private fun fontSize() = prefs.getString(SubtitleAppearancePrefs.FONT_SIZE, "16")?.toFloatOrNull() ?: 13f
+    private fun fontSize() = prefs.getString(SubtitleAppearancePrefs.FONT_SIZE, "13")?.toFloatOrNull() ?: 13f
 
     private fun applyAppearance() {
         val card = content ?: return
