@@ -7,11 +7,11 @@ import android.graphics.PixelFormat
 import android.graphics.drawable.GradientDrawable
 import android.os.Handler
 import android.os.Looper
-import android.util.Log
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
 import android.view.WindowManager
+import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
@@ -19,148 +19,345 @@ import io.github.livetrans.domain.CoordinatorSnapshot
 import java.util.concurrent.atomic.AtomicLong
 
 /**
- * Scrollable live/history overlay. The background is normally transparent so subtitles blend
- * into the media; touching the panel briefly reveals its bounds without stealing playback focus.
+ * Floating pure-translation overlay. Window interaction and appearance are kept independent
+ * from Gemini/session state so UI preferences cannot alter transcript ownership.
  */
-class SubtitleOverlayController(context: Context) : AutoCloseable {
+class SubtitleOverlayController(
+    context: Context,
+    private val onPauseChanged: (Boolean) -> Unit = {},
+    private val onStopRequested: () -> Unit = {},
+) : AutoCloseable {
     private val appContext = context.applicationContext
     private val windowManager = appContext.getSystemService(Context.WINDOW_SERVICE) as WindowManager
     private val handler = Handler(Looper.getMainLooper())
-    private val appearancePrefs = appContext.getSharedPreferences(SubtitleAppearancePrefs.FILE_NAME, Context.MODE_PRIVATE)
+    private val prefs = appContext.getSharedPreferences(SubtitleAppearancePrefs.FILE_NAME, Context.MODE_PRIVATE)
     private val appearanceListener = SharedPreferences.OnSharedPreferenceChangeListener { _, _ -> applyAppearance() }
-    private var root: LinearLayout? = null
+    private var root: FrameLayout? = null
     private var scroll: ScrollView? = null
     private var content: TextView? = null
-    private var resizeHandle: TextView? = null
+    private var toolbar: LinearLayout? = null
+    private var unlockChip: TextView? = null
     private var windowParams: WindowManager.LayoutParams? = null
-    private var resizeDownX = 0f
-    private var resizeDownY = 0f
+    private var pinnedToBottom = true
+    private var locked = false
+    private var paused = false
+    private var toolbarGeneration = 0
+    private var revealGeneration = 0
+    private var renderGeneration = AtomicLong(0L)
+    private var dragRawX = 0f
+    private var dragRawY = 0f
+    private var dragStartX = 0
+    private var dragStartY = 0
+    private var resizeRawX = 0f
+    private var resizeRawY = 0f
     private var resizeStartWidth = 0
     private var resizeStartHeight = 0
-    private var pinnedToBottom = true
-    private var revealGeneration = 0
-    private val renderGeneration = AtomicLong(0L)
+    private var resizeCorner = Corner.BOTTOM_RIGHT
 
-    private val panelBackground = GradientDrawable().apply {
-        setColor(0x00000000)
-        cornerRadius = dp(10).toFloat()
-    }
+    private enum class Corner { TOP_LEFT, TOP_RIGHT, BOTTOM_LEFT, BOTTOM_RIGHT }
+
+    private val panelBackground = GradientDrawable().apply { cornerRadius = dp(10).toFloat() }
 
     fun show() {
         if (root != null) return
         val text = TextView(appContext).apply {
-            setTextColor(Color.WHITE)
+            text = EMPTY_OVERLAY_TEXT
             textSize = 16f
+            setTextColor(Color.WHITE)
             setLineSpacing(dp(3).toFloat(), 1f)
             setPadding(dp(12), dp(10), dp(12), dp(10))
-            this.text = "LiveTrans 已就绪，等待媒体音频…"
         }
         val scroller = object : ScrollView(appContext) {
             override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
-                val maxHeight = (appContext.resources.displayMetrics.heightPixels * 0.42f).toInt()
-                val availableHeight = if (MeasureSpec.getMode(heightMeasureSpec) == MeasureSpec.UNSPECIFIED) {
-                    maxHeight
-                } else {
-                    minOf(MeasureSpec.getSize(heightMeasureSpec), maxHeight)
-                }
-                val limited = MeasureSpec.makeMeasureSpec(availableHeight, MeasureSpec.AT_MOST)
-                super.onMeasure(widthMeasureSpec, limited)
+                val maxHeight = (appContext.resources.displayMetrics.heightPixels * 0.65f).toInt()
+                val requested = prefs.getInt(SubtitleAppearancePrefs.WINDOW_HEIGHT, dp(180))
+                val height = requested.coerceIn(dp(100), maxHeight)
+                super.onMeasure(widthMeasureSpec, MeasureSpec.makeMeasureSpec(height, MeasureSpec.EXACTLY))
             }
         }.apply {
             isFillViewport = false
             isVerticalScrollBarEnabled = true
             overScrollMode = View.OVER_SCROLL_IF_CONTENT_SCROLLS
-            addView(text, android.widget.FrameLayout.LayoutParams(
-                android.view.ViewGroup.LayoutParams.MATCH_PARENT,
-                android.view.ViewGroup.LayoutParams.WRAP_CONTENT
+            addView(text, FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT,
+                FrameLayout.LayoutParams.WRAP_CONTENT
             ))
             setOnScrollChangeListener { view, _, scrollY, _, _ ->
                 val child = (view as ScrollView).getChildAt(0)
-                pinnedToBottom = child == null ||
-                    scrollY + view.height >= child.height - dp(24)
+                pinnedToBottom = child == null || scrollY + view.height >= child.height - dp(24)
             }
+            setOnClickListener { revealBackground(); toggleToolbar() }
             setOnTouchListener { _, event ->
                 if (event.actionMasked == MotionEvent.ACTION_DOWN) revealBackground()
                 false
             }
         }
-        val handle = TextView(appContext).apply {
-            this.text = "↘"
-            textSize = 20f
-            setTextColor(Color.WHITE)
-            setPadding(dp(12), dp(2), dp(12), dp(4))
+
+        val panel = FrameLayout(appContext).apply {
+            background = panelBackground
+            addView(scroller, FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT
+            ))
+        }
+        val tools = buildToolbar()
+        val toolbarParams = FrameLayout.LayoutParams(
+            FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.WRAP_CONTENT,
+            Gravity.TOP
+        ).apply { setMargins(dp(4), dp(4), dp(4), 0) }
+        panel.addView(tools, toolbarParams)
+        tools.visibility = View.GONE
+
+        addCornerHandle(panel, "↖", Gravity.TOP or Gravity.LEFT, Corner.TOP_LEFT)
+        addCornerHandle(panel, "↗", Gravity.TOP or Gravity.RIGHT, Corner.TOP_RIGHT)
+        addCornerHandle(panel, "↙", Gravity.BOTTOM or Gravity.LEFT, Corner.BOTTOM_LEFT)
+        addCornerHandle(panel, "↘", Gravity.BOTTOM or Gravity.RIGHT, Corner.BOTTOM_RIGHT)
+
+        val unlock = label("解锁", 11f).apply {
+            setPadding(dp(10), dp(5), dp(10), dp(5))
+            background = rounded(0xDD202020.toInt(), dp(14).toFloat())
             visibility = View.GONE
-            gravity = Gravity.CENTER
-            setOnTouchListener { _, event ->
+            setOnClickListener { setLocked(false) }
+        }
+        panel.addView(unlock, FrameLayout.LayoutParams(
+            FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT,
+            Gravity.BOTTOM or Gravity.RIGHT
+        ).apply { setMargins(0, 0, dp(8), dp(8)) })
+
+        panel.setOnTouchListener { _, event ->
+            if (event.actionMasked == MotionEvent.ACTION_DOWN) {
                 revealBackground()
+                dragRawX = event.rawX
+                dragRawY = event.rawY
+                windowParams?.let { dragStartX = it.x; dragStartY = it.y }
+                true
+            } else if (event.actionMasked == MotionEvent.ACTION_MOVE && !locked) {
+                val params = windowParams
+                if (params != null) {
+                    params.x = dragStartX + (event.rawX - dragRawX).toInt()
+                    params.y = dragStartY - (event.rawY - dragRawY).toInt()
+                    runCatching { windowManager.updateViewLayout(panel, params) }
+                }
+                true
+            } else {
+                event.actionMasked == MotionEvent.ACTION_UP || event.actionMasked == MotionEvent.ACTION_CANCEL
+            }
+        }
+
+        val width = prefs.getInt(SubtitleAppearancePrefs.WINDOW_WIDTH,
+            (appContext.resources.displayMetrics.widthPixels * 0.92f).toInt())
+        val params = WindowManager.LayoutParams(
+            width.coerceIn(dp(160), appContext.resources.displayMetrics.widthPixels),
+            prefs.getInt(SubtitleAppearancePrefs.WINDOW_HEIGHT, dp(180)).coerceIn(dp(100),
+                (appContext.resources.displayMetrics.heightPixels * 0.65f).toInt()),
+            WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL,
+            PixelFormat.TRANSLUCENT,
+        ).apply {
+            gravity = Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
+            y = prefs.getInt(SubtitleAppearancePrefs.POSITION_Y, dp(72))
+            x = prefs.getInt(SubtitleAppearancePrefs.POSITION_X, 0)
+        }
+        windowManager.addView(panel, params)
+        root = panel
+        scroll = scroller
+        content = text
+        toolbar = tools
+        unlockChip = unlock
+        windowParams = params
+        locked = prefs.getBoolean(SubtitleAppearancePrefs.LOCKED, false)
+        appearancePrefsRegister()
+        applyAppearance()
+        if (locked) showUnlockChip()
+    }
+
+    private fun buildToolbar(): LinearLayout = LinearLayout(appContext).apply {
+        orientation = LinearLayout.VERTICAL
+        background = rounded(0xEE202020.toInt(), dp(8).toFloat())
+        setPadding(dp(5), dp(4), dp(5), dp(4))
+        addView(toolbarRow(
+            tool("A−") { adjustFont(-1f) },
+            tool("A+") { adjustFont(1f) },
+            tool("背景−") { adjustAlpha(-15) },
+            tool("背景+") { adjustAlpha(15) },
+            tool("主题") { cyclePalette() },
+        ))
+        addView(toolbarRow(
+            tool(if (paused) "继续" else "暂停") { togglePause() },
+            tool(if (locked) "解锁" else "锁定") { setLocked(!locked) },
+            tool("停止") { onStopRequested() },
+            tool("收起") { hideToolbar() },
+        ))
+    }
+
+    private fun toolbarRow(vararg views: View) = LinearLayout(appContext).apply {
+        orientation = LinearLayout.HORIZONTAL
+        gravity = Gravity.CENTER_VERTICAL
+        views.forEach { addView(it, LinearLayout.LayoutParams(0, dp(34), 1f).apply {
+            setMargins(dp(2), dp(1), dp(2), dp(1))
+        }) }
+    }
+
+    private fun tool(title: String, action: () -> Unit) = label(title, 12f).apply {
+        gravity = Gravity.CENTER
+        setTextColor(Color.WHITE)
+        setOnClickListener {
+            action()
+            revealBackground()
+            if (title != "停止") scheduleToolbarHide()
+        }
+    }
+
+    private fun addCornerHandle(panel: FrameLayout, glyph: String, gravity: Int, corner: Corner) {
+        val handle = label(glyph, 20f).apply {
+            gravity = Gravity.CENTER
+            setTextColor(Color.WHITE)
+            setPadding(dp(7), dp(2), dp(7), dp(2))
+            visibility = View.GONE
+            setOnTouchListener { _, event ->
                 when (event.actionMasked) {
                     MotionEvent.ACTION_DOWN -> {
-                        resizeDownX = event.rawX
-                        resizeDownY = event.rawY
-                        resizeStartWidth = root?.width ?: (appContext.resources.displayMetrics.widthPixels - dp(24))
-                        resizeStartHeight = root?.height ?: dp(160)
+                        revealBackground()
+                        resizeCorner = corner
+                        resizeRawX = event.rawX
+                        resizeRawY = event.rawY
+                        windowParams?.let { resizeStartWidth = it.width; resizeStartHeight = it.height }
                         true
                     }
                     MotionEvent.ACTION_MOVE -> {
-                        val params = windowParams
-                        val panel = root
-                        if (params != null && panel != null) {
-                            params.width = (resizeStartWidth + (event.rawX - resizeDownX).toInt())
-                                .coerceIn(dp(160), appContext.resources.displayMetrics.widthPixels)
-                            params.height = (resizeStartHeight + (event.rawY - resizeDownY).toInt())
-                                .coerceIn(dp(100), (appContext.resources.displayMetrics.heightPixels * 0.65f).toInt())
-                            runCatching { windowManager.updateViewLayout(panel, params) }
-                        }
+                        if (!locked) resizeWindow(event.rawX - resizeRawX, event.rawY - resizeRawY)
                         true
                     }
-                    MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> true
+                    MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                        persistWindowSize()
+                        true
+                    }
                     else -> true
                 }
             }
         }
-        val panel = LinearLayout(appContext).apply {
-            orientation = LinearLayout.VERTICAL
-            background = panelBackground
-            addView(scroller, LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT
-            ))
-            addView(handle, LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.WRAP_CONTENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT
-            ).apply { gravity = Gravity.END })
-            setOnTouchListener { _, event ->
-                if (event.actionMasked == MotionEvent.ACTION_DOWN) revealBackground()
-                false
+        panel.addView(handle, FrameLayout.LayoutParams(
+            FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT, gravity
+        ))
+        cornerHandles += handle
+    }
+
+    private val cornerHandles = mutableListOf<TextView>()
+
+    private fun resizeWindow(dx: Float, dy: Float) {
+        val params = windowParams ?: return
+        val maxW = appContext.resources.displayMetrics.widthPixels
+        val maxH = (appContext.resources.displayMetrics.heightPixels * 0.65f).toInt()
+        val horizontal = if (resizeCorner == Corner.TOP_LEFT || resizeCorner == Corner.BOTTOM_LEFT) -dx else dx
+        val vertical = if (resizeCorner == Corner.TOP_LEFT || resizeCorner == Corner.TOP_RIGHT) -dy else dy
+        params.width = (resizeStartWidth + horizontal.toInt()).coerceIn(dp(160), maxW)
+        params.height = (resizeStartHeight + vertical.toInt()).coerceIn(dp(100), maxH)
+        root?.let { runCatching { windowManager.updateViewLayout(it, params) } }
+    }
+
+    private fun toggleToolbar() {
+        val tools = toolbar ?: return
+        if (tools.visibility == View.VISIBLE) hideToolbar() else {
+            tools.visibility = View.VISIBLE
+            scheduleToolbarHide()
+        }
+    }
+
+    private fun scheduleToolbarHide() {
+        toolbarGeneration++
+        val generation = toolbarGeneration
+        handler.postDelayed({ if (generation == toolbarGeneration) hideToolbar() }, TOOLBAR_TIMEOUT_MS)
+    }
+
+    private fun hideToolbar() {
+        toolbarGeneration++
+        toolbar?.visibility = View.GONE
+    }
+
+    private fun togglePause() {
+        paused = !paused
+        onPauseChanged(paused)
+        rebuildToolbarLabels()
+    }
+
+    private fun rebuildToolbarLabels() {
+        val tools = toolbar ?: return
+        tools.removeAllViews()
+        tools.addView(toolbarRow(
+            tool("A−") { adjustFont(-1f) }, tool("A+") { adjustFont(1f) },
+            tool("背景−") { adjustAlpha(-15) }, tool("背景+") { adjustAlpha(15) },
+            tool("主题") { cyclePalette() },
+        ))
+        tools.addView(toolbarRow(
+            tool(if (paused) "继续" else "暂停") { togglePause() },
+            tool(if (locked) "解锁" else "锁定") { setLocked(!locked) },
+            tool("停止") { onStopRequested() }, tool("收起") { hideToolbar() },
+        ))
+    }
+
+    private fun setLocked(value: Boolean) {
+        locked = value
+        prefs.edit().putBoolean(SubtitleAppearancePrefs.LOCKED, value).apply()
+        rebuildToolbarLabels()
+        if (value) showUnlockChip() else {
+            handler.removeCallbacks(hideUnlock)
+            unlockChip?.visibility = View.GONE
+            cornerHandles.forEach { it.visibility = View.VISIBLE }
+        }
+    }
+
+    private val hideUnlock = Runnable {
+        unlockChip?.visibility = View.GONE
+    }
+
+    private fun showUnlockChip() {
+        unlockChip?.visibility = View.VISIBLE
+        cornerHandles.forEach { it.visibility = View.GONE }
+        handler.removeCallbacks(hideUnlock)
+        handler.postDelayed(hideUnlock, UNLOCK_CHIP_TIMEOUT_MS)
+    }
+
+    private fun adjustFont(delta: Float) {
+        val value = (fontSize() + delta).coerceIn(5f, 36f)
+        prefs.edit().putString(SubtitleAppearancePrefs.FONT_SIZE, value.toInt().toString()).apply()
+    }
+
+    private fun adjustAlpha(delta: Int) {
+        val value = (prefs.getInt(SubtitleAppearancePrefs.BG_ALPHA, 65) + delta).coerceIn(0, 100)
+        prefs.edit().putInt(SubtitleAppearancePrefs.BG_ALPHA, value).apply()
+    }
+
+    private fun cyclePalette() {
+        val next = (prefs.getInt(SubtitleAppearancePrefs.PALETTE, 0) + 1) % PALETTES.size
+        prefs.edit().putInt(SubtitleAppearancePrefs.PALETTE, next).apply()
+    }
+
+    private fun fontSize() = prefs.getString(SubtitleAppearancePrefs.FONT_SIZE, "16")?.toFloatOrNull() ?: 16f
+
+    private fun applyAppearance() {
+        val text = content ?: return
+        text.textSize = fontSize().coerceIn(5f, 36f)
+        val palette = PALETTES[prefs.getInt(SubtitleAppearancePrefs.PALETTE, 0).coerceIn(PALETTES.indices)]
+        text.setTextColor(palette.foreground)
+        panelBackground.setColor(Color.argb(
+            (prefs.getInt(SubtitleAppearancePrefs.BG_ALPHA, 65).coerceIn(0, 100) * 255 / 100),
+            Color.red(palette.background), Color.green(palette.background), Color.blue(palette.background)
+        ))
+        root?.invalidate()
+    }
+
+    private fun revealBackground() {
+        revealGeneration++
+        val generation = revealGeneration
+        val alpha = prefs.getInt(SubtitleAppearancePrefs.BG_ALPHA, 65).coerceIn(0, 100)
+        panelBackground.setColor(Color.argb(alpha * 255 / 100, 24, 24, 24))
+        cornerHandles.forEach { it.visibility = if (locked) View.GONE else View.VISIBLE }
+        root?.invalidate()
+        handler.postDelayed({
+            if (generation == revealGeneration) {
+                applyAppearance()
+                cornerHandles.forEach { it.visibility = View.GONE }
             }
-        }
-        val params = WindowManager.LayoutParams(
-            appContext.resources.displayMetrics.widthPixels - dp(24),
-            WindowManager.LayoutParams.WRAP_CONTENT,
-            WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
-            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
-                WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL,
-            PixelFormat.TRANSLUCENT,
-        ).apply {
-            gravity = Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
-            y = dp(72)
-            x = 0
-        }
-        Log.i(TAG, "Attempting overlay addView package=${appContext.packageName} width=${params.width} height=${params.height} type=${params.type} flags=${params.flags} density=${appContext.resources.displayMetrics.density}")
-        try {
-            windowManager.addView(panel, params)
-        } catch (error: Throwable) {
-            Log.e(TAG, "Overlay addView failed type=${params.type} attachedRoot=${panel.isAttachedToWindow}", error)
-            throw error
-        }
-        Log.i(TAG, "Overlay addView succeeded attached=${panel.isAttachedToWindow}")
-        root = panel
-        scroll = scroller
-        content = text
-        resizeHandle = handle
-        windowParams = params
-        appearancePrefs.registerOnSharedPreferenceChangeListener(appearanceListener)
-        applyAppearance()
+        }, REVEAL_DURATION_MS)
     }
 
     fun render(snapshot: CoordinatorSnapshot) {
@@ -173,20 +370,15 @@ class SubtitleOverlayController(context: Context) : AutoCloseable {
                 add(it.translatedText)
                 add("")
             }
-            snapshot.liveSegments.forEach {
-                add(it.translatedText)
-            }
+            snapshot.liveSegments.forEach { add(it.translatedText) }
         }
         current.post {
-            // A delayed render from an ended media epoch must never overwrite a newer blank state.
             if (renderGeneration.get() != generation || content !== current) return@post
-            current.text = lines.joinToString("\n").trimEnd()
-                .ifBlank { EMPTY_OVERLAY_TEXT }
+            current.text = lines.joinToString("\n").trimEnd().ifBlank { EMPTY_OVERLAY_TEXT }
             if (shouldFollow) scroller.post { scroller.fullScroll(View.FOCUS_DOWN) }
         }
     }
 
-    /** Clears the visible overlay and invalidates any render already queued by the previous session. */
     fun clear() {
         val generation = renderGeneration.incrementAndGet()
         val current = content ?: return
@@ -197,59 +389,78 @@ class SubtitleOverlayController(context: Context) : AutoCloseable {
         }
     }
 
-    private fun applyAppearance() {
-        val text = content ?: return
-        val sizeSp = appearancePrefs.getString(SubtitleAppearancePrefs.FONT_SIZE, "16")
-            ?.toFloatOrNull()?.coerceIn(10f, 32f) ?: 16f
-        val color = appearancePrefs.getString(SubtitleAppearancePrefs.FONT_COLOR, "#FFFFFF") ?: "#FFFFFF"
-        text.textSize = sizeSp
-        text.setTextColor(runCatching { Color.parseColor(color) }.getOrDefault(Color.WHITE))
+    private fun persistWindowSize() {
+        val params = windowParams ?: return
+        prefs.edit().putInt(SubtitleAppearancePrefs.WINDOW_WIDTH, params.width)
+            .putInt(SubtitleAppearancePrefs.WINDOW_HEIGHT, params.height)
+            .apply()
     }
 
-    private fun revealBackground() {
-        val background = panelBackground
-        revealGeneration += 1
-        val generation = revealGeneration
-        background.setColor(0x99000000.toInt())
-        resizeHandle?.visibility = View.VISIBLE
-        root?.invalidate()
-        handler.postDelayed({
-            if (generation == revealGeneration) {
-                background.setColor(0x00000000)
-                resizeHandle?.visibility = View.GONE
-                root?.invalidate()
-            }
-        }, REVEAL_DURATION_MS)
+    private fun appearancePrefsRegister() {
+        prefs.registerOnSharedPreferenceChangeListener(appearanceListener)
+    }
+
+    private fun label(value: String, size: Float) = TextView(appContext).apply {
+        text = value
+        textSize = size
+        setTextColor(Color.WHITE)
+        setPadding(dp(5), dp(3), dp(5), dp(3))
+    }
+
+    private fun rounded(color: Int, radius: Float) = GradientDrawable().apply {
+        setColor(color)
+        cornerRadius = radius
     }
 
     override fun close() {
         renderGeneration.incrementAndGet()
-        revealGeneration += 1
+        revealGeneration++
+        toolbarGeneration++
         handler.removeCallbacksAndMessages(null)
-        appearancePrefs.unregisterOnSharedPreferenceChangeListener(appearanceListener)
+        prefs.unregisterOnSharedPreferenceChangeListener(appearanceListener)
         val current = root ?: return
+        windowParams?.let {
+            prefs.edit().putInt(SubtitleAppearancePrefs.POSITION_X, it.x)
+                .putInt(SubtitleAppearancePrefs.POSITION_Y, it.y).apply()
+        }
         runCatching { windowManager.removeView(current) }
         root = null
         scroll = null
         content = null
-        resizeHandle = null
+        toolbar = null
+        unlockChip = null
         windowParams = null
+        cornerHandles.clear()
     }
 
-    private fun dp(value: Int): Int =
-        (value * appContext.resources.displayMetrics.density).toInt()
+    private fun dp(value: Int): Int = (value * appContext.resources.displayMetrics.density).toInt()
+
+    private data class Palette(val foreground: Int, val background: Int)
+    private val PALETTES = listOf(
+        Palette(Color.WHITE, Color.BLACK), Palette(Color.WHITE, 0xFF303030.toInt()),
+        Palette(0xFFFFE66D.toInt(), Color.BLACK), Palette(0xFF8CFFB0.toInt(), 0xFF102820.toInt()),
+        Palette(0xFF70DFFF.toInt(), 0xFF102530.toInt()), Palette(0xFFFFB8D2.toInt(), 0xFF301020.toInt()),
+        Palette(Color.BLACK, Color.WHITE),
+    )
 
     companion object {
-        private const val TAG = "LiveTransOverlay"
-        private const val MAX_HISTORY_SEGMENTS = 200
+        private const val MAX_HISTORY_SEGMENTS = 10
         private const val EMPTY_OVERLAY_TEXT = "LiveTrans 已就绪，等待媒体音频…"
-        private const val REVEAL_DURATION_MS = 1_800L
+        private const val REVEAL_DURATION_MS = 3_000L
+        private const val TOOLBAR_TIMEOUT_MS = 4_000L
+        private const val UNLOCK_CHIP_TIMEOUT_MS = 3_000L
     }
 }
-
 
 internal object SubtitleAppearancePrefs {
     const val FILE_NAME = "subtitle_appearance"
     const val FONT_SIZE = "font_size_sp"
     const val FONT_COLOR = "font_color"
+    const val BG_ALPHA = "background_alpha"
+    const val PALETTE = "palette"
+    const val WINDOW_WIDTH = "window_width"
+    const val WINDOW_HEIGHT = "window_height"
+    const val POSITION_X = "position_x"
+    const val POSITION_Y = "position_y"
+    const val LOCKED = "window_locked"
 }
