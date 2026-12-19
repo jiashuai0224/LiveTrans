@@ -284,7 +284,7 @@ class SubtitleOverlayController(
                         resizeRawX = event.rawX
                         resizeRawY = event.rawY
                         windowParams?.let { resizeStartWidth = it.width }
-                        resizeStartHeight = cardPanel?.layoutParams?.height ?: dp(180)
+                        resizeStartHeight = cardPanel?.measuredHeight?.takeIf { it > 0 } ?: dp(180)
                         true
                     }
                     MotionEvent.ACTION_MOVE -> {
@@ -317,7 +317,10 @@ class SubtitleOverlayController(
     private fun updateWindowHeight(cardHeight: Int? = null) {
         val params = windowParams ?: return
         val card = cardPanel ?: return
-        val height = cardHeight ?: card.layoutParams.height
+        val manualHeight = prefs.getBoolean(SubtitleAppearancePrefs.HEIGHT_MANUAL, false)
+        val height = cardHeight ?: if (card.layoutParams.height == LinearLayout.LayoutParams.WRAP_CONTENT) {
+            card.measuredHeight
+        } else card.layoutParams.height
         val tools = toolbar
         if (tools?.visibility == View.VISIBLE) {
             tools.measure(
@@ -326,7 +329,7 @@ class SubtitleOverlayController(
             )
             params.height = height + tools.measuredHeight + dp(6)
         } else {
-            params.height = height
+            params.height = if (manualHeight) height else WindowManager.LayoutParams.WRAP_CONTENT
         }
         root?.let { runCatching { windowManager.updateViewLayout(it, params) } }
     }
