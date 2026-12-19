@@ -113,14 +113,24 @@ class MainActivity : ComponentActivity() {
             tabs.removeAllViews()
             pageNames.forEach { tab ->
                 tabs.addView(Button(this).apply {
+                    val selected = tab == selectedPage
                     text = tab
                     isAllCaps = false
                     textSize = 13f
-                    setPadding(dp(12), dp(4), dp(12), dp(4))
-                    alpha = if (tab == selectedPage) 1f else 0.65f
+                    setTextColor(if (selected) 0xFF202A3A.toInt() else 0xFF555D6B.toInt())
+                    setPadding(dp(16), dp(4), dp(16), dp(4))
+                    elevation = dp(if (selected) 3 else 1).toFloat()
+                    background = android.graphics.drawable.GradientDrawable(
+                        android.graphics.drawable.GradientDrawable.Orientation.TOP_BOTTOM,
+                        if (selected) intArrayOf(0xEFFFFFFF.toInt(), 0xBFE8F1FF.toInt())
+                        else intArrayOf(0xAFFFFFFF.toInt(), 0x65E7ECF4.toInt())
+                    ).apply {
+                        cornerRadius = dp(24).toFloat()
+                        setStroke(dp(1), if (selected) 0xBFFFFFFF.toInt() else 0x70FFFFFF.toInt())
+                    }
                     setOnClickListener { showPage(tab) }
                 }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(44)).apply {
-                    marginEnd = dp(4)
+                    marginEnd = dp(7)
                 })
             }
             pageHost.removeAllViews()
@@ -373,6 +383,24 @@ class MainActivity : ComponentActivity() {
                 appearancePrefs.edit().putBoolean(SubtitleAppearancePrefs.SHOW_TIMING, checked).apply()
             }
         }, matchWidth())
+        var retainCount = appearancePrefs.getInt(SubtitleAppearancePrefs.RETAIN_COUNT, 10).coerceIn(1, 10)
+        val retainLabel = settingLabel("保留几句  $retainCount")
+        displayCard.addView(retainLabel, matchWidth())
+        displayCard.addView(SeekBar(this).apply {
+            max = 9
+            progress = retainCount - 1
+            contentDescription = "保留几句"
+            setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+                override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) {
+                    if (!fromUser) return
+                    retainCount = (progress + 1).coerceIn(1, 10)
+                    appearancePrefs.edit().putInt(SubtitleAppearancePrefs.RETAIN_COUNT, retainCount).apply()
+                    retainLabel.text = "保留几句  $retainCount"
+                }
+                override fun onStartTrackingTouch(seekBar: SeekBar?) = Unit
+                override fun onStopTrackingTouch(seekBar: SeekBar?) = Unit
+            })
+        }, matchWidth())
         host.addView(displayCard, matchWidth())
 
         host.addView(TextView(this).apply {
@@ -390,6 +418,7 @@ class MainActivity : ComponentActivity() {
                 selectedPalette = 0
                 bgAlpha = 78
                 widthPercent = 92
+                retainCount = 10
                 appearancePrefs.edit()
                     .putString(SubtitleAppearancePrefs.FONT_SIZE, "13")
                     .putInt(SubtitleAppearancePrefs.PALETTE, 0)
