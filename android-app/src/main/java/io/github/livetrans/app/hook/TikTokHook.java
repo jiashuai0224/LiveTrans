@@ -72,6 +72,9 @@ public final class TikTokHook implements IXposedHookLoadPackage {
         // authoritative media identity signals. The selected-feed resolver and PlayerController
         // probes below are the only ordinary-feed identity sources.
         hookFeedPageStateEvent(lp.classLoader);
+        // Discover the concrete homepage pager ability and observe only explicit selection callbacks.
+        // Binding/preload/prepare methods remain diagnostic inventory only and are never promoted.
+        hookHomepageViewPagerAbility(lp.classLoader);
         hookPlayerControllerProgress(lp.classLoader);
         // The outer room container owns LIVE entry/exit. The nested playback Fragment
         // is observed only through its four stable room-ID getters, never broad callbacks.
@@ -245,28 +248,40 @@ public final class TikTokHook implements IXposedHookLoadPackage {
                                         System.identityHashCode(ability), false);
                                     emitted++;
 
-                                    String hookKey = "pager-ability-method:" + methodSignature;
-                                    if (INSTALLED.add(hookKey)) {
-                                        try {
-                                            XposedBridge.hookMethod(method, new XC_MethodHook() {
-                                                @Override protected void afterHookedMethod(MethodHookParam q) {
-                                                    String signal = describePagerCallback(q, methodSignature);
-                                                    int callbackInstance = q.thisObject == null ? 0 :
-                                                        System.identityHashCode(q.thisObject);
-                                                    if (shouldEmitCandidateDiagnostic(
-                                                            "pager-callback:" + methodSignature + "#" + callbackInstance,
-                                                            signal)) {
-                                                        emit("TIKTOK_VIDEO_DIAGNOSTIC", className,
-                                                            "pagerCallback", false, signal,
-                                                            callbackInstance, false);
+                                    // Inventory is useful even when the concrete ability exposes no
+                                    // selected-page callback. Hook only explicit selection methods;
+                                    // never hook onBind/prepare/preload or generic page/data methods.
+                                    String lowerName = name.toLowerCase(java.util.Locale.ROOT);
+                                    boolean selectionCallback =
+                                        lowerName.equals("onpageselected") ||
+                                        lowerName.equals("onviewholderselected") ||
+                                        lowerName.equals("onselected") ||
+                                        lowerName.equals("onpagechange");
+                                    if (selectionCallback) {
+                                        String hookKey = "pager-selection-method:" + methodSignature;
+                                        if (INSTALLED.add(hookKey)) {
+                                            try {
+                                                XposedBridge.hookMethod(method, new XC_MethodHook() {
+                                                    @Override protected void afterHookedMethod(MethodHookParam q) {
+                                                        String signal = "abilityClass=" + className +
+                                                            ";selectionCallback=" + describePagerCallback(q, methodSignature);
+                                                        int callbackInstance = q.thisObject == null ? 0 :
+                                                            System.identityHashCode(q.thisObject);
+                                                        if (shouldEmitCandidateDiagnostic(
+                                                                "pager-selection:" + methodSignature + "#" + callbackInstance,
+                                                                signal)) {
+                                                            emit("TIKTOK_VIDEO_DIAGNOSTIC", owner,
+                                                                "pagerSelectionCallback", false, signal,
+                                                                callbackInstance, false);
+                                                        }
                                                     }
-                                                }
-                                            });
-                                        } catch (Throwable hookError) {
-                                            emit("TIKTOK_PROBE_STATUS", className, name, false,
-                                                "stage=method-hook-failed;signature=" + methodSignature +
-                                                ";error=" + hookError.getClass().getSimpleName(),
-                                                System.identityHashCode(ability), false);
+                                                });
+                                            } catch (Throwable hookError) {
+                                                emit("TIKTOK_PROBE_STATUS", owner, name, false,
+                                                    "stage=selection-method-hook-failed;signature=" + methodSignature +
+                                                    ";error=" + hookError.getClass().getSimpleName(),
+                                                    System.identityHashCode(ability), false);
+                                            }
                                         }
                                     }
                                 }
