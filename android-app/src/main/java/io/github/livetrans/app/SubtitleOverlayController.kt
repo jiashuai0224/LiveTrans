@@ -31,7 +31,12 @@ class SubtitleOverlayController(
     private val windowManager = appContext.getSystemService(Context.WINDOW_SERVICE) as WindowManager
     private val handler = Handler(Looper.getMainLooper())
     private val prefs = appContext.getSharedPreferences(SubtitleAppearancePrefs.FILE_NAME, Context.MODE_PRIVATE)
-    private val appearanceListener = SharedPreferences.OnSharedPreferenceChangeListener { _, _ -> applyAppearance() }
+    private val appearanceListener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
+        applyAppearance()
+        if (key == SubtitleAppearancePrefs.WINDOW_WIDTH || key == SubtitleAppearancePrefs.WINDOW_HEIGHT) {
+            applyWindowSize()
+        }
+    }
     private var root: LinearLayout? = null
     private var cardPanel: FrameLayout? = null
     private var scroll: ScrollView? = null
@@ -439,6 +444,24 @@ class SubtitleOverlayController(
         // Match SimulSub's card styling; idle overlay keeps only the text and shadow visible.
         card.applyStyle(fontSize(), palette, 0)
         root?.invalidate()
+    }
+
+    private fun applyWindowSize() {
+        val panel = root ?: return
+        val card = cardPanel ?: return
+        val params = windowParams ?: return
+        val metrics = appContext.resources.displayMetrics
+        val width = prefs.getInt(
+            SubtitleAppearancePrefs.WINDOW_WIDTH,
+            (metrics.widthPixels * 0.92f).toInt()
+        ).coerceIn(dp(160), metrics.widthPixels)
+        val height = prefs.getInt(
+            SubtitleAppearancePrefs.WINDOW_HEIGHT, dp(180)
+        ).coerceIn(dp(100), (metrics.heightPixels * 0.65f).toInt())
+        params.width = width
+        card.layoutParams = card.layoutParams.apply { this.height = height }
+        updateWindowHeight(height)
+        runCatching { windowManager.updateViewLayout(panel, params) }
     }
 
     private fun updateCornerVisibility() {
