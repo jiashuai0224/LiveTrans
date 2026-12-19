@@ -67,95 +67,89 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         DiagnosticLogger.info(this, "MainActivity", "Application opened sdk=" + Build.VERSION.SDK_INT + " package=" + packageName)
+
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(22), dp(28), dp(22), dp(24))
-            gravity = Gravity.CENTER_HORIZONTAL
+            setPadding(dp(16), dp(18), dp(16), dp(12))
         }
         root.addView(TextView(this).apply {
             text = "LiveTrans"
-            textSize = 28f
+            textSize = 26f
+            setPadding(dp(4), dp(2), 0, dp(8))
         }, matchWidth())
         root.addView(TextView(this).apply {
-            text = "全新 Gemini 4 实时语音翻译架构"
-            textSize = 15f
-            setPadding(0, dp(8), 0, dp(22))
-        }, matchWidth())
-        root.addView(TextView(this).apply {
-            text = "Gemini API Key"
-            textSize = 14f
-        }, matchWidth())
-        apiKeyInput = EditText(this).apply {
-            hint = "粘贴 Gemini API Key"
-            inputType = android.text.InputType.TYPE_CLASS_TEXT or
-                android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
-            setSingleLine(true)
-            setText(vault.read().orEmpty())
-        }
-        root.addView(apiKeyInput, matchWidth())
-        status = TextView(this).apply {
-            text = "先填写 API Key，再授权媒体音频采集。"
+            text = "Gemini 4 实时语音翻译"
             textSize = 13f
-            setPadding(0, dp(16), 0, dp(16))
-        }
-        root.addView(status, matchWidth())
-        root.addView(Button(this).apply {
-            text = "授权并开始翻译"
-            setOnClickListener { onStartButtonClicked() }
-        }, matchWidth())
-        root.addView(Button(this).apply {
-            text = "停止翻译"
-            setOnClickListener {
-                startService(Intent(this@MainActivity, SubtitleForegroundService::class.java)
-                    .setAction(SubtitleForegroundService.ACTION_STOP))
-                status.text = "已发送停止指令"
-            }
-        }, matchWidth())
-        root.addView(Button(this).apply {
-            text = "导出诊断日志到 Download"
-            setOnClickListener {
-                runCatching { DiagnosticLogger.exportToDownloads(this@MainActivity) }
-                    .onSuccess { name ->
-                        status.text = "诊断日志已保存：Download/$name"
-                        Toast.makeText(this@MainActivity, "已导出到 Download/$name", Toast.LENGTH_LONG).show()
-                    }
-                    .onFailure { error ->
-                        DiagnosticLogger.error(this@MainActivity, "Diagnostics", "Export failed", error)
-                        status.text = "导出失败：" + error.message
-                        Toast.makeText(this@MainActivity, "日志导出失败：" + error.message, Toast.LENGTH_LONG).show()
-                    }
-            }
-        }, matchWidth())
-        root.addView(Button(this).apply {
-            text = "清除已保存的 API Key"
-            setOnClickListener {
-                vault.clear()
-                apiKeyInput.setText("")
-                status.text = "API Key 已清除"
-            }
-        }, matchWidth())
-        val appearancePrefs = getSharedPreferences(SubtitleAppearancePrefs.FILE_NAME, MODE_PRIVATE)
-        root.addView(TextView(this).apply {
-            text = "字幕外观设置与预览"
-            textSize = 18f
-            setPadding(0, dp(18), 0, dp(6))
+            setPadding(dp(4), 0, 0, dp(12))
         }, matchWidth())
 
-        val preview = SubtitleCardView(this).apply {
-            text = "实时中文翻译预览"
+        val navigation = android.widget.HorizontalScrollView(this).apply {
+            isHorizontalScrollBarEnabled = false
         }
+        val tabs = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        val pageHost = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        val pageScroll = android.widget.ScrollView(this).apply {
+            isFillViewport = true
+            addView(pageHost, android.widget.ScrollView.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            ))
+        }
+        val pageNames = listOf("字幕", "翻译", "页面", "记录", "关于")
+        var selectedPage = "字幕"
+
+        fun showPage(name: String) {
+            selectedPage = name
+            tabs.removeAllViews()
+            pageNames.forEach { tab ->
+                tabs.addView(Button(this).apply {
+                    text = tab
+                    isAllCaps = false
+                    textSize = 13f
+                    setPadding(dp(12), dp(4), dp(12), dp(4))
+                    alpha = if (tab == selectedPage) 1f else 0.65f
+                    setOnClickListener { showPage(tab) }
+                }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(44)).apply {
+                    marginEnd = dp(4)
+                })
+            }
+            pageHost.removeAllViews()
+            when (name) {
+                "字幕" -> buildSubtitlePage(pageHost)
+                "翻译" -> buildTranslationPage(pageHost)
+                "页面" -> buildPageInfo(pageHost)
+                "记录" -> buildRecordsPage(pageHost)
+                "关于" -> buildAboutPage(pageHost)
+            }
+        }
+        navigation.addView(tabs)
+        root.addView(navigation, matchWidth())
+        root.addView(pageScroll, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f
+        ))
+        setContentView(root)
+        showPage(selectedPage)
+    }
+
+    private fun buildSubtitlePage(host: LinearLayout) {
+        val appearancePrefs = getSharedPreferences(SubtitleAppearancePrefs.FILE_NAME, MODE_PRIVATE)
+        fun label(value: String) = TextView(this).apply {
+            text = value
+            textSize = 14f
+            setPadding(dp(2), dp(12), dp(2), dp(4))
+        }
+        val preview = SubtitleCardView(this).apply { text = "实时中文翻译预览" }
         fun refreshPreview() {
             val palette = appearancePrefs.getInt(SubtitleAppearancePrefs.PALETTE, 0)
                 .coerceIn(SubtitleCardView.PALETTES.indices)
-            val size = appearancePrefs.getString(SubtitleAppearancePrefs.FONT_SIZE, "13")
-                ?.toFloatOrNull() ?: 13f
+            val size = appearancePrefs.getString(SubtitleAppearancePrefs.FONT_SIZE, "13")?.toFloatOrNull() ?: 13f
             val alpha = appearancePrefs.getInt(SubtitleAppearancePrefs.BG_ALPHA, 78).coerceIn(0, 100)
             preview.applyStyle(size, palette, alpha)
         }
-        root.addView(preview, matchWidth())
-        root.addView(TextView(this).apply { text = "字体大小"; textSize = 13f }, matchWidth())
+        host.addView(label("字幕样式预览"), matchWidth())
+        host.addView(preview, matchWidth())
+        host.addView(label("字体大小"), matchWidth())
         val fontSizes = (5..36).map { it.toString() }
-        val fontSpinner = Spinner(this).apply {
+        host.addView(Spinner(this).apply {
             adapter = ArrayAdapter(this@MainActivity, android.R.layout.simple_spinner_item, fontSizes).also {
                 it.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item)
             }
@@ -167,11 +161,10 @@ class MainActivity : ComponentActivity() {
                     refreshPreview()
                 }
             }
-        }
-        root.addView(fontSpinner, matchWidth())
-        root.addView(TextView(this).apply { text = "主题配色"; textSize = 13f }, matchWidth())
+        }, matchWidth())
+        host.addView(label("主题配色"), matchWidth())
         val palettes = listOf("墨色", "经典白", "影院黄", "薄荷绿", "天空蓝", "樱花粉", "白底黑字")
-        val paletteSpinner = Spinner(this).apply {
+        host.addView(Spinner(this).apply {
             adapter = ArrayAdapter(this@MainActivity, android.R.layout.simple_spinner_item, palettes).also {
                 it.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item)
             }
@@ -183,10 +176,9 @@ class MainActivity : ComponentActivity() {
                     refreshPreview()
                 }
             }
-        }
-        root.addView(paletteSpinner, matchWidth())
-        root.addView(TextView(this).apply { text = "背景透明度"; textSize = 13f }, matchWidth())
-        val alphaSeek = SeekBar(this).apply {
+        }, matchWidth())
+        host.addView(label("背景透明度"), matchWidth())
+        host.addView(SeekBar(this).apply {
             max = 100
             progress = appearancePrefs.getInt(SubtitleAppearancePrefs.BG_ALPHA, 78).coerceIn(0, 100)
             setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
@@ -199,15 +191,129 @@ class MainActivity : ComponentActivity() {
                 override fun onStartTrackingTouch(seekBar: SeekBar?) = Unit
                 override fun onStopTrackingTouch(seekBar: SeekBar?) = Unit
             })
-        }
-        root.addView(alphaSeek, matchWidth())
-        refreshPreview()
-        root.addView(TextView(this).apply {
-            text = "媒体切换会建立新的隔离会话；已完成字幕在重连时保留，切换媒体时按规则清理。音频只在检测到活动媒体会话后送入模型。"
-            textSize = 12f
-            setPadding(0, dp(24), 0, 0)
         }, matchWidth())
-        setContentView(root)
+        host.addView(TextView(this).apply {
+            text = "悬浮字幕保留最近10段中文译文。字幕位置、大小和锁定操作在悬浮字幕框内进行。"
+            textSize = 12f
+            setPadding(0, dp(14), 0, dp(18))
+        }, matchWidth())
+        refreshPreview()
+    }
+
+    private fun buildTranslationPage(host: LinearLayout) {
+        host.addView(TextView(this).apply {
+            text = "Gemini 4 Live Translate"
+            textSize = 18f
+            setPadding(0, dp(12), 0, dp(8))
+        }, matchWidth())
+        host.addView(TextView(this).apply {
+            text = "Gemini API Key"
+            textSize = 14f
+        }, matchWidth())
+        apiKeyInput = EditText(this).apply {
+            hint = "粘贴 Gemini API Key"
+            inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
+            setSingleLine(true)
+            setText(vault.read().orEmpty())
+        }
+        host.addView(apiKeyInput, matchWidth())
+        status = TextView(this).apply {
+            text = if (SubtitleForegroundService.running) "LiveTrans 正在运行" else "填写 API Key 后，授权媒体音频采集即可开始。"
+            textSize = 13f
+            setPadding(0, dp(12), 0, dp(12))
+        }
+        host.addView(status, matchWidth())
+        host.addView(Button(this).apply {
+            text = "授权并开始翻译"
+            setOnClickListener { onStartButtonClicked() }
+        }, matchWidth())
+        host.addView(Button(this).apply {
+            text = "停止翻译"
+            setOnClickListener {
+                startService(Intent(this@MainActivity, SubtitleForegroundService::class.java)
+                    .setAction(SubtitleForegroundService.ACTION_STOP))
+                status.text = "已发送停止指令"
+            }
+        }, matchWidth())
+        host.addView(Button(this).apply {
+            text = "清除已保存的 API Key"
+            setOnClickListener {
+                vault.clear()
+                apiKeyInput.setText("")
+                status.text = "API Key 已清除"
+            }
+        }, matchWidth())
+        host.addView(TextView(this).apply {
+            text = "翻译由 Gemini 4 Live Translate 完成。LiveTrans 负责系统播放音频采集、字幕会话和中文译文显示。"
+            textSize = 12f
+            setPadding(0, dp(18), 0, dp(18))
+        }, matchWidth())
+    }
+
+    private fun buildPageInfo(host: LinearLayout) {
+        host.addView(TextView(this).apply {
+            text = "页面与悬浮窗"
+            textSize = 18f
+            setPadding(0, dp(12), 0, dp(8))
+        }, matchWidth())
+        host.addView(TextView(this).apply {
+            text = "LiveTrans 通过 Android 悬浮窗显示实时中文译文。开始翻译前需要允许悬浮窗、媒体通知访问和系统音频采集权限。\n\n字幕框支持拖动、四角缩放、锁定/解锁、暂停和停止。切换视频或直播会按现有媒体会话规则处理字幕，不在此页面增加新的媒体识别逻辑。"
+            textSize = 14f
+            setPadding(dp(2), dp(4), dp(2), dp(18))
+        }, matchWidth())
+    }
+
+    private fun buildRecordsPage(host: LinearLayout) {
+        host.addView(TextView(this).apply {
+            text = "诊断记录"
+            textSize = 18f
+            setPadding(0, dp(12), 0, dp(8))
+        }, matchWidth())
+        host.addView(TextView(this).apply {
+            text = "这里导出 LiveTrans 运行诊断日志，用于排查音频采集、Gemini 连接和字幕显示问题。不会在这里恢复旧版跨视频永久字幕历史。"
+            textSize = 13f
+            setPadding(0, 0, 0, dp(12))
+        }, matchWidth())
+        host.addView(Button(this).apply {
+            text = "导出诊断日志到 Download"
+            setOnClickListener {
+                runCatching { DiagnosticLogger.exportToDownloads(this@MainActivity) }
+                    .onSuccess { name ->
+                        statusMessage("诊断日志已保存：Download/$name")
+                        Toast.makeText(this@MainActivity, "已导出到 Download/$name", Toast.LENGTH_LONG).show()
+                    }
+                    .onFailure { error ->
+                        DiagnosticLogger.error(this@MainActivity, "Diagnostics", "Export failed", error)
+                        statusMessage("导出失败：" + error.message)
+                        Toast.makeText(this@MainActivity, "日志导出失败：" + error.message, Toast.LENGTH_LONG).show()
+                    }
+            }
+        }, matchWidth())
+    }
+
+    private fun buildAboutPage(host: LinearLayout) {
+        val version = runCatching { packageManager.getPackageInfo(packageName, 0).versionName }.getOrNull() ?: "未知"
+        host.addView(TextView(this).apply {
+            text = "关于 LiveTrans"
+            textSize = 18f
+            setPadding(0, dp(12), 0, dp(8))
+        }, matchWidth())
+        host.addView(TextView(this).apply {
+            text = "版本：$version\n\n基于 Gemini 4 Live Translate 的 Android 实时字幕翻译工具。\n\n项目地址：github.com/jiashuai0224/LiveTrans"
+            textSize = 14f
+            setPadding(dp(2), dp(4), dp(2), dp(18))
+        }, matchWidth())
+        host.addView(Button(this).apply {
+            text = "打开 GitHub 项目"
+            setOnClickListener {
+                startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/jiashuai0224/LiveTrans")))
+            }
+        }, matchWidth())
+    }
+
+    private fun statusMessage(message: String) {
+        if (::status.isInitialized) status.text = message
+        else Toast.makeText(this, message, Toast.LENGTH_LONG).show()
     }
 
     override fun onResume() {
