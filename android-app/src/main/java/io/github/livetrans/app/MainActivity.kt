@@ -207,7 +207,7 @@ class MainActivity : ComponentActivity() {
 
         fun updatePreview() {
             preview.applyStyle(fontSize, selectedPalette, bgAlpha)
-            val previewWidth = ((screenWidth * 0.82f) * widthPercent / 100f).toInt()
+            val previewWidth = (((screenWidth - dp(56)) * widthPercent / 100f) - dp(16)).toInt()
             preview.layoutParams = (preview.layoutParams as FrameLayout.LayoutParams).apply {
                 width = previewWidth.coerceAtLeast(dp(120))
                 height = FrameLayout.LayoutParams.WRAP_CONTENT
@@ -218,7 +218,7 @@ class MainActivity : ComponentActivity() {
         host.addView(sectionTitle("外观"), matchWidth())
         val appearanceCard = cardBox()
         appearanceCard.addView(previewStage, LinearLayout.LayoutParams(
-            LinearLayout.LayoutParams.MATCH_PARENT, dp(132)
+            LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
         ))
 
         appearanceCard.addView(settingLabel("字幕配色"), matchWidth())
