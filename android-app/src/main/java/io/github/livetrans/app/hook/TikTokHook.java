@@ -444,33 +444,21 @@ public final class TikTokHook implements IXposedHookLoadPackage {
             for (int i = 0; i < Math.min(p.args.length, 4); i++) {
                 Object arg = p.args[i];
                 out.append(";arg").append(i).append("=");
-                if (arg == null) out.append("null");
-                else if (arg instanceof String) {
-                    out.append("String:").append(((String) arg).length()).append("chars");
-                } else if (arg instanceof Number || arg instanceof Boolean ||
-                           arg instanceof Enum<?>) {
-                    out.append(arg.getClass().getSimpleName()).append(":")
-                        .append(String.valueOf(arg));
-                } else {
-                    out.append(arg.getClass().getName()).append("@")
-                        .append(System.identityHashCode(arg));
-                    String aid = directAwemeAid(arg);
-                    if (!aid.isEmpty()) out.append(":aid=").append(aid);
-                }
+                appendPreviewDiagnosticValue(out, "arg" + i, arg, true);
             }
         }
 
-        // Inventory a bounded number of direct instance fields, including obfuscated names.
-        // Unknown String contents are deliberately not logged; field names/types and runtime
-        // classes are enough to compare the three media states without exposing arbitrary data.
+        // Bounded field inventory. In addition to direct values, read the current value
+        // only from known LiveData-family fields via their standard getValue() API.
+        // This is diagnostic-only: no observers are registered and no state is changed.
         Object target = p.thisObject;
         if (target != null) {
             int inspected = 0;
             Class<?> type = target.getClass();
             int depth = 0;
-            while (type != null && type != Object.class && depth < 4 && inspected < 24) {
+            while (type != null && type != Object.class && depth < 4 && inspected < 48) {
                 for (java.lang.reflect.Field field : type.getDeclaredFields()) {
-                    if (inspected >= 24) break;
+                    if (inspected >= 48) break;
                     if (Modifier.isStatic(field.getModifiers()) || field.isSynthetic()) continue;
                     inspected++;
                     String raw = field.getName();
@@ -480,45 +468,140 @@ public final class TikTokHook implements IXposedHookLoadPackage {
                         normalized.contains("room") || normalized.contains("live") ||
                         normalized.contains("preview") || normalized.contains("player") ||
                         normalized.contains("model") || normalized.contains("video") ||
-                        normalized.equals("aid");
+                        normalized.contains("state") || normalized.contains("type") ||
+                        normalized.contains("status") || normalized.contains("current") ||
+                        normalized.contains("item") || normalized.equals("aid");
                     out.append(";field").append(inspected).append(".")
                         .append(raw).append(":").append(declared).append("=");
                     try {
                         field.setAccessible(true);
                         Object value = field.get(target);
-                        if (value == null) {
-                            out.append("null");
-                        } else if (value instanceof Number || value instanceof Boolean ||
-                                   value instanceof Enum<?>) {
-                            out.append(value.getClass().getSimpleName()).append(":")
-                                .append(String.valueOf(value));
-                        } else if (value instanceof String) {
-                            out.append("String:").append(((String) value).length())
-                                .append("chars");
-                            if (semanticName) {
-                                String text = (String) value;
-                                out.append(":").append(text.length() > 72 ?
-                                    text.substring(0, 72) : text);
-                            }
-                        } else {
-                            out.append(value.getClass().getName()).append("@")
-                                .append(System.identityHashCode(value));
-                            String aid = directAwemeAid(value);
-                            if (!aid.isEmpty()) out.append(":aid=").append(aid);
-                        }
+                        appendPreviewDiagnosticValue(out, raw, value, semanticName);
                     } catch (Throwable ignored) {
                         out.append("unreadable");
                     }
+                    if (out.length() > 5200) break;
                 }
+                if (out.length() > 5200) break;
                 type = type.getSuperclass();
                 depth++;
             }
         }
         Object result = p.getResult();
-        out.append(";result=").append(result == null ? "null" :
-            result.getClass().getName());
+        out.append(";result=");
+        appendPreviewDiagnosticValue(out, "result", result, true);
         String value = out.toString();
-        return value.length() > 3600 ? value.substring(0, 3600) : value;
+        return value.length() > 5600 ? value.substring(0, 5600) : value;
+    }
+
+    private static void appendPreviewDiagnosticValue(StringBuilder out, String fieldName,
+                                                       Object value, boolean semanticName) {
+        if (value == null) {
+            out.append("null");
+            return;
+        }
+        if (value instanceof Boolean || value instanceof Number || value instanceof Enum<?>) {
+            out.append(value.getClass().getSimpleName()).append(":").append(value);
+            return;
+        }
+        if (value instanceof String) {
+            String text = (String) value;
+            out.append("String:").append(text.length()).append("chars");
+            if (semanticName && text.length() <= 96) out.append(":").append(text);
+            return;
+        }
+
+        Class<?> valueClass = value.getClass();
+        out.append(valueClass.getName()).append("@").append(System.identityHashCode(value));
+        String aid = directAwemeAid(value);
+        if (aid.matches("[0-9]{5,32}")) out.append(":awemeAid=").append(aid);
+
+        // NextLiveData/MutableLiveData values were missing from the previous inventory.
+        // Restrict invocation to classes whose hierarchy explicitly identifies LiveData.
+        if (isLiveDataDiagnosticType(valueClass)) {
+            try {
+                Method getter = valueClass.getMethod("getValue");
+                Object currentValue = getter.invoke(value);
+                out.append(":liveDataValue=");
+                appendPreviewNestedValue(out, currentValue);
+            } catch (Throwable t) {
+                out.append(":liveDataValue=unavailable(")
+                    .append(t.getClass().getSimpleName()).append(")");
+            }
+        }
+    }
+
+    private static boolean isLiveDataDiagnosticType(Class<?> type) {
+        Class<?> current = type;
+        int depth = 0;
+        while (current != null && current != Object.class && depth++ < 8) {
+            String name = current.getName();
+            if (name.equals("androidx.lifecycle.LiveData") ||
+                name.endsWith(".LiveData") || name.contains("NextLiveData")) return true;
+            current = current.getSuperclass();
+        }
+        return false;
+    }
+
+    private static void appendPreviewNestedValue(StringBuilder out, Object value) {
+        if (value == null) {
+            out.append("null");
+            return;
+        }
+        if (value instanceof Boolean || value instanceof Number || value instanceof Enum<?>) {
+            out.append(value.getClass().getSimpleName()).append(":").append(value);
+            return;
+        }
+        if (value instanceof String) {
+            String text = (String) value;
+            out.append("String:").append(text.length()).append("chars");
+            if (text.length() <= 96) out.append(":").append(text);
+            return;
+        }
+        out.append(value.getClass().getName()).append("@")
+            .append(System.identityHashCode(value));
+        String aid = directAwemeAid(value);
+        if (aid.matches("[0-9]{5,32}")) out.append(":awemeAid=").append(aid);
+
+        // One-level snapshot of the LiveData payload only. Capture booleans (including
+        // obfuscated names) and semantically named state/room/type fields for comparison.
+        int inspected = 0;
+        Class<?> type = value.getClass();
+        while (type != null && type != Object.class && inspected < 12) {
+            for (java.lang.reflect.Field field : type.getDeclaredFields()) {
+                if (inspected >= 12) break;
+                if (Modifier.isStatic(field.getModifiers()) || field.isSynthetic()) continue;
+                inspected++;
+                String name = field.getName();
+                String normalized = name.toLowerCase(java.util.Locale.ROOT).replace("_", "");
+                boolean semantic = normalized.contains("live") || normalized.contains("room") ||
+                    normalized.contains("preview") || normalized.contains("state") ||
+                    normalized.contains("type") || normalized.contains("status") ||
+                    normalized.contains("aweme") || normalized.contains("video") ||
+                    normalized.equals("aid");
+                try {
+                    field.setAccessible(true);
+                    Object nested = field.get(value);
+                    if (nested == null) continue;
+                    if (nested instanceof Boolean || nested instanceof Enum<?> ||
+                        (nested instanceof Number && semantic)) {
+                        out.append(";payload.").append(name).append("=")
+                            .append(nested);
+                    } else if (nested instanceof String && semantic &&
+                               ((String) nested).length() <= 96) {
+                        out.append(";payload.").append(name).append("=")
+                            .append(nested);
+                    } else if (nested.getClass().getName().equals(
+                            "com.ss.android.ugc.aweme.feed.model.Aweme")) {
+                        String nestedAid = directAwemeAid(nested);
+                        if (nestedAid.matches("[0-9]{5,32}"))
+                            out.append(";payload.").append(name).append(".aid=")
+                                .append(nestedAid);
+                    }
+                } catch (Throwable ignored) { }
+            }
+            type = type.getSuperclass();
+        }
     }
 
     private void installFeedPageStateEventHook(Class<?> eventClass, String targetMethod) {
