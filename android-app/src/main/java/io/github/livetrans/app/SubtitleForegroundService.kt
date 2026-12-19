@@ -390,6 +390,9 @@ class SubtitleForegroundService : Service() {
                 mediaSessionStartedAtMs = SystemClock.elapsedRealtime()
                 firstTranslationLatencyLogged = false
                 geminiRuntimeStatus = "连接中"
+                // beginMedia() enables forwarding for a new epoch; preserve an explicit
+                // user pause across media switches rather than silently resuming audio.
+                if (subtitlesPaused) compositeSource?.setAcceptingAudio(false)
                 overlay?.setRuntimeStatus(audioRuntimeStatus, geminiRuntimeStatus)
             }
             // Clear the visible overlay synchronously at the media-epoch boundary. The
