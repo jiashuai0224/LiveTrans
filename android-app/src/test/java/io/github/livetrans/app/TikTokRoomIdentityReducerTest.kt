@@ -150,4 +150,28 @@ class TikTokRoomIdentityReducerTest {
         assertEquals(initial, activity.state)
         assertEquals(1L, containerEnd.state.epoch)
     }
+    @Test fun stableRoomIdChangeAdvancesEpochWithoutReplacingContainerInstance() {
+        val containerOwner = "com.bytedance.android.livesdk.LiveRoomFragment"
+        val opened = TikTokRoomIdentityReducer.reduce(
+            TikTokRoomIdentityReducer.State(), containerOwner, "onResume",
+            true, 818, false, 1_000L
+        )
+        // A nested LivePlayFragment getter detects the new ID. The receiver forwards
+        // the identity change using the active container instance so endRoom still matches.
+        val roomChanged = TikTokRoomIdentityReducer.reduce(
+            opened.state, containerOwner, "onResume",
+            true, 818, true, 2_000L, stableRoomIdentityChanged = true,
+        )
+        val ended = TikTokRoomIdentityReducer.reduce(
+            roomChanged.state, containerOwner, "endRoom",
+            false, 818, false, 3_000L
+        )
+
+        assertTrue(roomChanged.roomChanged)
+        assertEquals(2L, roomChanged.state.epoch)
+        assertEquals(818, roomChanged.state.activeInstanceId)
+        assertTrue(ended.accepted)
+        assertFalse(ended.state.active)
+    }
+
 }
