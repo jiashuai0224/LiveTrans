@@ -228,7 +228,12 @@ class TikTokRoomEventReceiver : BroadcastReceiver() {
 
         if (type == "TIKTOK_VIDEO_DIAGNOSTIC") {
             val instanceId = intent.getIntExtra("instance_id", 0)
-            val signal = intent.getStringExtra("room_signal").orEmpty().take(1800)
+            val rawSignal = intent.getStringExtra("room_signal").orEmpty()
+            // Preview-owner inventory is deliberately bounded at the Hook to 5.6 KB.
+            // Preserve the complete snapshot here; the old 1.8 KB receiver cap truncated
+            // LiveData payloads and hid the fields needed to identify preview-only state.
+            val signalLimit = if (method == "inlineLivePreviewObject") 6000 else 1800
+            val signal = rawSignal.take(signalLimit)
             val allowedPackage = owner.startsWith("com.ss.android.ugc.aweme.") ||
                 owner.startsWith("com.bytedance.android.") ||
                 (owner == "X.06Zs" &&
@@ -236,7 +241,7 @@ class TikTokRoomEventReceiver : BroadcastReceiver() {
                         "feedVideoCandidate"))
             if (allowedPackage) {
                 DiagnosticLogger.info(context, "TikTokVideoProbe",
-                    "owner=$owner method=$method instance=$instanceId signal=$signal")
+                    "owner=$owner method=$method instance=$instanceId signalChars=${rawSignal.length} signal=$signal")
             } else {
                 DiagnosticLogger.info(context, "TikTokVideoProbe",
                     "Dropped video probe owner=$owner method=$method instance=$instanceId reason=unexpected-package")
