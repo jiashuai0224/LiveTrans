@@ -1,6 +1,13 @@
 package io.github.livetrans.app
 
 import android.Manifest
+import android.animation.ValueAnimator
+import android.graphics.Canvas
+import android.graphics.LinearGradient
+import android.graphics.Paint
+import android.graphics.RectF
+import android.graphics.Shader
+import android.graphics.drawable.Drawable
 import android.content.Intent
 import android.media.projection.MediaProjectionManager
 import android.net.Uri
@@ -29,6 +36,8 @@ class MainActivity : ComponentActivity() {
     private lateinit var status: TextView
     private val vault by lazy { ApiKeyVault(this) }
     private var pendingSettings: String? = null
+    private var navGlassAnimator: ValueAnimator? = null
+    private val navGlassDrawables = mutableListOf<LiquidGlassDrawable>()
 
     private val projectionLauncher = registerForActivityResult(
         ActivityResultContracts.StartActivityForResult()
@@ -111,27 +120,37 @@ class MainActivity : ComponentActivity() {
         fun showPage(name: String) {
             selectedPage = name
             tabs.removeAllViews()
+            navGlassDrawables.clear()
             pageNames.forEach { tab ->
+                val selected = tab == selectedPage
+                val glass = LiquidGlassDrawable(resources.displayMetrics.density, selected)
+                navGlassDrawables += glass
                 tabs.addView(Button(this).apply {
-                    val selected = tab == selectedPage
                     text = tab
                     isAllCaps = false
                     textSize = 13f
-                    setTextColor(if (selected) 0xFF202A3A.toInt() else 0xFF555D6B.toInt())
-                    setPadding(dp(16), dp(4), dp(16), dp(4))
-                    elevation = dp(if (selected) 3 else 1).toFloat()
-                    background = android.graphics.drawable.GradientDrawable(
-                        android.graphics.drawable.GradientDrawable.Orientation.TOP_BOTTOM,
-                        if (selected) intArrayOf(0xEFFFFFFF.toInt(), 0xBFE8F1FF.toInt())
-                        else intArrayOf(0xAFFFFFFF.toInt(), 0x65E7ECF4.toInt())
-                    ).apply {
-                        cornerRadius = dp(24).toFloat()
-                        setStroke(dp(1), if (selected) 0xBFFFFFFF.toInt() else 0x70FFFFFF.toInt())
-                    }
+                    setTextColor(if (selected) 0xFF17263B.toInt() else 0xFF4C5A6D.toInt())
+                    setPadding(dp(17), dp(4), dp(17), dp(4))
+                    minHeight = dp(46)
+                    elevation = dp(if (selected) 5 else 2).toFloat()
+                    stateListAnimator = null
+                    background = glass
                     setOnClickListener { showPage(tab) }
-                }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(44)).apply {
-                    marginEnd = dp(7)
+                }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(46)).apply {
+                    marginEnd = dp(8)
                 })
+            }
+            if (navGlassAnimator == null) {
+                navGlassAnimator = ValueAnimator.ofFloat(0f, 1f).apply {
+                    duration = 5200L
+                    repeatCount = ValueAnimator.INFINITE
+                    repeatMode = ValueAnimator.RESTART
+                    addUpdateListener { animator ->
+                        val phase = animator.animatedValue as Float
+                        navGlassDrawables.forEach { it.setPhase(phase) }
+                    }
+                    start()
+                }
             }
             pageHost.removeAllViews()
             when (name) {
@@ -702,4 +721,72 @@ class MainActivity : ComponentActivity() {
         private const val TAG = "LiveTransPermission"
         private const val OVERLAY_PERMISSION_RECHECK_DELAY_MS = 700L
     }
+}
+
+/** Animated glass surface used by the top-level page navigation. */
+private class LiquidGlassDrawable(
+    density: Float,
+    private val selected: Boolean
+) : Drawable() {
+    private val radius = 26f * density
+    private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val rect = RectF()
+    private var phase = 0f
+
+    fun setPhase(value: Float) {
+        phase = value
+        invalidateSelf()
+    }
+
+    override fun draw(canvas: Canvas) {
+        val b = bounds
+        if (b.isEmpty) return
+        rect.set(b.left + 0.5f, b.top + 0.5f, b.right - 0.5f, b.bottom - 0.5f)
+        val save = canvas.save()
+        val path = android.graphics.Path().apply {
+            addRoundRect(rect, radius, radius, android.graphics.Path.Direction.CW)
+        }
+        canvas.clipPath(path)
+
+        // Layer 1: cool translucent glass body with a subtle vertical color shift.
+        paint.shader = LinearGradient(
+            rect.left, rect.top, rect.left, rect.bottom,
+            if (selected) intArrayOf(0xEAFBFEFF.toInt(), 0xA9DCEBFA.toInt(), 0x8BC8DDF2.toInt())
+            else intArrayOf(0xA8FFFFFF.toInt(), 0x72EAF2FA.toInt(), 0x52BFD1E5.toInt()),
+            null, Shader.TileMode.CLAMP
+        )
+        canvas.drawRoundRect(rect, radius, radius, paint)
+
+        // Layer 2: a moving specular band, clipped to the rounded glass surface.
+        val bandWidth = rect.width() * 0.72f
+        val bandX = rect.left - bandWidth + (rect.width() + bandWidth * 2f) * phase
+        paint.shader = LinearGradient(
+            bandX, rect.top, bandX + bandWidth, rect.bottom,
+            intArrayOf(0x00FFFFFF, if (selected) 0x70FFFFFF else 0x42FFFFFF, 0x00FFFFFF),
+            floatArrayOf(0f, 0.5f, 1f), Shader.TileMode.CLAMP
+        )
+        canvas.drawRoundRect(rect, radius, radius, paint)
+
+        // Layer 3: soft upper reflection and a bright, fine glass rim.
+        paint.shader = LinearGradient(
+            0f, rect.top, 0f, rect.top + rect.height() * 0.48f,
+            intArrayOf(0x55FFFFFF, 0x00FFFFFF), null, Shader.TileMode.CLAMP
+        )
+        canvas.drawRoundRect(rect, radius, radius, paint)
+        paint.shader = null
+        paint.style = Paint.Style.STROKE
+        paint.strokeWidth = 1f * density
+        paint.color = if (selected) 0xDFFFFFFF.toInt() else 0x91FFFFFF.toInt()
+        canvas.drawRoundRect(rect, radius, radius, paint)
+        rect.inset(1.5f * density, 1.5f * density)
+        paint.strokeWidth = 0.65f * density
+        paint.color = if (selected) 0x42FFFFFF else 0x28FFFFFF
+        canvas.drawRoundRect(rect, radius - density, radius - density, paint)
+        paint.style = Paint.Style.FILL
+        canvas.restoreToCount(save)
+    }
+
+    override fun setAlpha(alpha: Int) = Unit
+    override fun setColorFilter(colorFilter: android.graphics.ColorFilter?) = Unit
+    override fun getOpacity(): Int = android.graphics.PixelFormat.TRANSLUCENT
 }
