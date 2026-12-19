@@ -37,6 +37,7 @@ class SubtitleOverlayController(
     private var content: TextView? = null
     private var toolbar: LinearLayout? = null
     private var unlockChip: TextView? = null
+    private var runtimeStatus: TextView? = null
     private var windowParams: WindowManager.LayoutParams? = null
     private var pinnedToBottom = true
     private var locked = false
@@ -186,6 +187,13 @@ class SubtitleOverlayController(
             tool(if (locked) "解锁" else "锁定") { setLocked(!locked) },
             tool("停止") { onStopRequested() },
             tool("收起") { hideToolbar() },
+        ))
+        runtimeStatus = label("音频：等待  ·  Gemini：等待", 10f).apply {
+            setTextColor(0xFFE0E0E0.toInt())
+            setPadding(dp(7), dp(4), dp(7), dp(2))
+        }
+        addView(runtimeStatus, LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
         ))
     }
 
@@ -368,6 +376,11 @@ class SubtitleOverlayController(
         }, REVEAL_DURATION_MS)
     }
 
+    fun setRuntimeStatus(audio: String, gemini: String, detail: String? = null) {
+        val value = "音频：$audio  ·  Gemini：$gemini" + (detail?.takeIf { it.isNotBlank() }?.let { "  ·  $it" } ?: "")
+        runtimeStatus?.post { runtimeStatus?.text = value }
+    }
+
     fun render(snapshot: CoordinatorSnapshot) {
         val current = content ?: return
         val scroller = scroll ?: return
@@ -437,6 +450,7 @@ class SubtitleOverlayController(
         content = null
         toolbar = null
         unlockChip = null
+        runtimeStatus = null
         windowParams = null
         cornerHandles.clear()
     }
