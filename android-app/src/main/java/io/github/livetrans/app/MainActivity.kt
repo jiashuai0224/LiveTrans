@@ -359,6 +359,14 @@ class MainActivity : ComponentActivity() {
                 override fun onStopTrackingTouch(seekBar: SeekBar?) = Unit
             })
         }, matchWidth())
+        displayCard.addView(android.widget.Switch(this).apply {
+            text = "显示识别和翻译用时"
+            textSize = 13f
+            isChecked = appearancePrefs.getBoolean(SubtitleAppearancePrefs.SHOW_TIMING, false)
+            setOnCheckedChangeListener { _, checked ->
+                appearancePrefs.edit().putBoolean(SubtitleAppearancePrefs.SHOW_TIMING, checked).apply()
+            }
+        }, matchWidth())
         displayCard.addView(TextView(this).apply {
             text = "字幕框高度会根据字体大小和当前字幕内容自动调整；内容过多时可在字幕框内滚动查看。"
             textSize = 12f
@@ -391,6 +399,7 @@ class MainActivity : ComponentActivity() {
                     .remove(SubtitleAppearancePrefs.WINDOW_HEIGHT)
                     .putBoolean(SubtitleAppearancePrefs.HEIGHT_MANUAL, false)
                     .putInt(SubtitleAppearancePrefs.RETAIN_COUNT, 10)
+                    .putBoolean(SubtitleAppearancePrefs.SHOW_TIMING, false)
                     .apply()
                 host.removeAllViews()
                 buildSubtitlePage(host)
