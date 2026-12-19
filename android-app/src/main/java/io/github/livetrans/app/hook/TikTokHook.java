@@ -74,6 +74,9 @@ public final class TikTokHook implements IXposedHookLoadPackage {
         hookLiveFragment(lp.classLoader, ROOM_FRAGMENT, new String[] {
             "onResume", "endRoom"
         });
+        // Stable room identity is read from the nested playback Fragment. Hook only
+        // the four verified no-argument room-ID getters; do not discover arbitrary callbacks.
+        hookStableRoomIdGetters(lp.classLoader);
     }
 
 
@@ -1288,6 +1291,72 @@ public final class TikTokHook implements IXposedHookLoadPackage {
             // are disabled: they add unnecessary hooks to TikTok's playback/UI process and
             // are not required for the confirmed room lifecycle events.
         } catch (Throwable t) { XposedBridge.log(TAG + "class unavailable " + className + ": " + t); }
+    }
+
+    /**
+     * Observe only TikTok's known stable room-ID getters on the nested playback Fragment.
+     * These callbacks are identity observations, not independent LIVE-entry signals.
+     */
+    private void hookStableRoomIdGetters(ClassLoader loader) {
+        final String owner = "com.bytedance.android.livesdk.chatroom.ui.LivePlayFragment";
+        final Set<String> getterNames = new HashSet<>(java.util.Arrays.asList(
+            "getRoomId", "getLiveRoomId", "get_room_id", "getLive_room_id"
+        ));
+        try {
+            Class<?> root = XposedHelpers.findClass(owner, loader);
+            Class<?> type = root;
+            int depth = 0;
+            int installed = 0;
+            while (type != null && type != Object.class && depth++ < 4 &&
+                   type.getName().startsWith("com.bytedance.android.livesdk.")) {
+                for (Method method : type.getDeclaredMethods()) {
+                    if (!getterNames.contains(method.getName()) ||
+                        method.getParameterTypes().length != 0 ||
+                        Modifier.isStatic(method.getModifiers()) || method.isSynthetic() ||
+                        method.isBridge()) continue;
+                    Class<?> resultType = method.getReturnType();
+                    if (!(resultType == String.class || resultType == long.class ||
+                          resultType == Long.class || resultType == int.class ||
+                          resultType == Integer.class)) continue;
+                    String signature = type.getName() + "#" + method.getName() +
+                        "():" + resultType.getName();
+                    if (!INSTALLED.add("stable-room-getter:" + signature)) continue;
+                    try {
+                        method.setAccessible(true);
+                        XposedBridge.hookMethod(method, new XC_MethodHook() {
+                            @Override protected void afterHookedMethod(MethodHookParam p) {
+                                try {
+                                    String roomId = normalizeRoomId(p.getResult());
+                                    if (roomId.isEmpty() || p.thisObject == null) return;
+                                    int instanceId = System.identityHashCode(p.thisObject);
+                                    String signal = "stableRoomIdGetter=" + signature +
+                                        ";roomId=" + roomId;
+                                    if (!shouldEmitCandidateDiagnostic(
+                                            "stable-room-id:" + signature + "#" + instanceId, signal)) return;
+                                    emit("LIVE_FRAGMENT_DIAGNOSTIC", owner, method.getName(), false,
+                                        signal, instanceId, false, roomId);
+                                } catch (Throwable callbackError) {
+                                    XposedBridge.log(TAG + "stable room getter callback skipped " +
+                                        signature + ": " + callbackError.getClass().getSimpleName());
+                                }
+                            }
+                        });
+                        installed++;
+                        XposedBridge.log(TAG + "hooked stable room ID getter " + signature);
+                    } catch (Throwable hookError) {
+                        XposedBridge.log(TAG + "stable room ID getter hook failed " + signature +
+                            ": " + hookError.getClass().getSimpleName());
+                    }
+                }
+                type = type.getSuperclass();
+            }
+            XposedBridge.log(TAG + "stable room ID getter hooks installed=" + installed);
+            if (installed == 0) XposedBridge.log(TAG +
+                "WARNING: no verified stable room ID getters found on LivePlayFragment");
+        } catch (Throwable t) {
+            XposedBridge.log(TAG + "LivePlayFragment stable room getter class unavailable: " +
+                t.getClass().getSimpleName());
+        }
     }
 
     private void hookDiscoveredRoomCallbacks(Class<?> root, String owner) {
