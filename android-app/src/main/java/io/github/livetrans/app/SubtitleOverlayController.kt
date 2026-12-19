@@ -363,7 +363,7 @@ class SubtitleOverlayController(
         if (value) showUnlockChip() else {
             handler.removeCallbacks(hideUnlock)
             unlockChip?.visibility = View.GONE
-            cornerHandles.forEach { it.visibility = View.VISIBLE }
+            revealBackground()
         }
     }
 
