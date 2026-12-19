@@ -34,7 +34,12 @@ internal class SubtitleCardView(context: Context) : TextView(context) {
         applyStyle(13f, 0, 78)
     }
 
-    fun applyStyle(sizeSp: Float, paletteIndex: Int, alphaPercent: Int) {
+    fun applyStyle(sizeSp: Float, paletteIndex: Int, alphaPercent: Int, alignment: Int = 1) {
+        gravity = (when (alignment.coerceIn(0, 2)) {
+            0 -> Gravity.LEFT
+            2 -> Gravity.RIGHT
+            else -> Gravity.CENTER_HORIZONTAL
+        }) or Gravity.BOTTOM
         val palette = PALETTES[paletteIndex.coerceIn(PALETTES.indices)]
         setTextSize(TypedValue.COMPLEX_UNIT_SP, sizeSp.coerceIn(5f, 36f))
         setTextColor(palette.foreground)
