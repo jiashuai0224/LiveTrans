@@ -483,7 +483,8 @@ class SubtitleOverlayController(
         val palette = prefs.getInt(SubtitleAppearancePrefs.PALETTE, 0)
             .coerceIn(SubtitleCardView.PALETTES.indices)
         // Match SimulSub's card styling; idle overlay keeps only the text and shadow visible.
-        card.applyStyle(fontSize(), palette, 0)
+        card.applyStyle(fontSize(), palette, 0,
+            prefs.getInt(SubtitleAppearancePrefs.TEXT_ALIGNMENT, 1))
         root?.invalidate()
         root?.post {
             val panel = root ?: return@post
@@ -527,7 +528,8 @@ class SubtitleOverlayController(
         val alpha = prefs.getInt(SubtitleAppearancePrefs.BG_ALPHA, 78).coerceIn(0, 100)
         val palette = prefs.getInt(SubtitleAppearancePrefs.PALETTE, 0)
             .coerceIn(SubtitleCardView.PALETTES.indices)
-        content?.applyStyle(fontSize(), palette, alpha)
+        content?.applyStyle(fontSize(), palette, alpha,
+            prefs.getInt(SubtitleAppearancePrefs.TEXT_ALIGNMENT, 1))
         updateCornerVisibility()
         root?.invalidate()
         handler.postDelayed({
@@ -571,11 +573,11 @@ class SubtitleOverlayController(
         current.post {
             if (renderGeneration.get() != generation || content !== current) return@post
             val retain = prefs.getInt(SubtitleAppearancePrefs.RETAIN_COUNT, MAX_HISTORY_SEGMENTS).coerceIn(1, MAX_HISTORY_SEGMENTS)
-            val lines = buildList {
-                snapshot.committedSegments.takeLast(retain).forEach { add(it.translatedText); add("") }
-                snapshot.liveSegments.forEach { add(it.translatedText) }
-            }
-            current.text = lines.joinToString("\n").trimEnd().ifBlank { EMPTY_OVERLAY_TEXT }
+            // Apply the retention limit to the complete visible history, not only committed
+            // segments. Live segments can also accumulate and previously bypassed the limit.
+            val visibleSegments = (snapshot.committedSegments + snapshot.liveSegments).takeLast(retain)
+            current.text = visibleSegments.joinToString("\n\n") { it.translatedText }
+                .trim().ifBlank { EMPTY_OVERLAY_TEXT }
             if (shouldFollow) scroller.post { scroller.smoothScrollTo(0, (current.height - scroller.height).coerceAtLeast(0)) }
             if (prefs.getBoolean(SubtitleAppearancePrefs.HEIGHT_MANUAL, false)) updateWindowHeight()
             else {
@@ -675,6 +677,7 @@ internal object SubtitleAppearancePrefs {
     const val WINDOW_HEIGHT = "window_height"
     const val HEIGHT_MANUAL = "window_height_manual"
     const val RETAIN_COUNT = "retain_count"
+    const val TEXT_ALIGNMENT = "text_alignment"
     const val SHOW_TIMING = "show_recognition_translation_timing"
     const val POSITION_X = "position_x"
     const val POSITION_Y = "position_y"
