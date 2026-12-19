@@ -1138,8 +1138,9 @@ public final class TikTokHook implements IXposedHookLoadPackage {
 
         boolean previewType = isLivePreviewAweme(aweme);
         if (previewType) {
-            // aweme_type=101 alone is not enough: require the preview-specific structures.
-            if (!hasLivePreviewPayload(aweme)) return;
+            // The resolver must have returned a Boolean, but false is valid for this
+            // preview-specific path when both preview payload structures are present.
+            if (!(result instanceof Boolean) || !hasLivePreviewPayload(aweme)) return;
             String previous;
             synchronized (VIDEO_IDENTITY_LOCK) {
                 previous = lastSelectedLivePreviewAid;
