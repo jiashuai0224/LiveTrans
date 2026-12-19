@@ -285,10 +285,17 @@ class TikTokRoomEventReceiver : BroadcastReceiver() {
                 DiagnosticLogger.info(context, "TikTokRoomEvent",
                     "Confirmed stable room identity change $previousRoomId -> $getterRoomId " +
                         "instance=$instanceId activeInstance=$activeInstance")
+                // The nested playback Fragment supplies the changed room ID, but the
+                // outer LiveRoomFragment owns the active session and its endRoom callback.
+                // Preserve that container instance when advancing the room epoch.
                 val roomChange = Intent(intent)
+                    .putExtra("owner", LIVE_ROOM_FRAGMENT)
+                    .putExtra("method", "onResume")
+                    .putExtra("instance_id", activeInstance)
                     .putExtra("type", "LIVE_FRAGMENT_VISIBLE")
                     .putExtra("force_new_room", true)
                     .putExtra("room_identity_changed", true)
+                    .putExtra("room_signal", signal + ";identitySource=LivePlayFragment#" + method)
                 processValidatedEvent(context, roomChange)
             }
             return
