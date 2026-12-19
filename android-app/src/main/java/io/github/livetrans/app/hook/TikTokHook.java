@@ -338,6 +338,10 @@ public final class TikTokHook implements IXposedHookLoadPackage {
         try {
             Class<?> loaded = XposedHelpers.findClassIfExists(targetClass, appLoader);
             if (loaded != null) installFeedPageStateEventHook(loaded, targetMethod);
+            installInlinePreviewProbeIfLoaded(appLoader,
+                "com.ss.android.ugc.aweme.feed.adapter.widget.player.LivePreviewPlayerVM");
+            installInlinePreviewProbeIfLoaded(appLoader,
+                "com.ss.android.ugc.aweme.feed.adapter.widget.player.LivePreviewPlayerWidget");
             XposedBridge.hookAllMethods(ClassLoader.class, "loadClass", new XC_MethodHook() {
                 @Override protected void afterHookedMethod(MethodHookParam p) {
                     try {
@@ -346,6 +350,11 @@ public final class TikTokHook implements IXposedHookLoadPackage {
                         Class<?> type = (Class<?>) result;
                         if (targetClass.equals(type.getName())) {
                             installFeedPageStateEventHook(type, targetMethod);
+                        }
+                        String loadedName = type.getName();
+                        if ("com.ss.android.ugc.aweme.feed.adapter.widget.player.LivePreviewPlayerVM".equals(loadedName) ||
+                            "com.ss.android.ugc.aweme.feed.adapter.widget.player.LivePreviewPlayerWidget".equals(loadedName)) {
+                            installInlinePreviewObjectProbe(type);
                         }
                     } catch (Throwable t) {
                         XposedBridge.log(TAG + "Feed page-state class-load probe skipped: " +
@@ -361,6 +370,134 @@ public final class TikTokHook implements IXposedHookLoadPackage {
                     t.getClass().getSimpleName(), 0, false);
             XposedBridge.log(TAG + "Feed page-state probe install failed: " + t);
         }
+    }
+
+    /**
+     * Diagnostic-only probe for the exact inline-preview binding path observed in the
+     * 2026-12-18 device trace. Unlike the withdrawn Aweme#getAid stack hook, this hooks
+     * only the two observed owner methods and never changes media/session/subtitle state.
+     */
+    private void installInlinePreviewProbeIfLoaded(ClassLoader loader, String className) {
+        try {
+            Class<?> type = XposedHelpers.findClassIfExists(className, loader);
+            if (type != null) installInlinePreviewObjectProbe(type);
+        } catch (Throwable t) {
+            XposedBridge.log(TAG + "inline preview class lookup skipped: " +
+                t.getClass().getSimpleName());
+        }
+    }
+
+    private void installInlinePreviewObjectProbe(final Class<?> ownerClass) {
+        final String className = ownerClass.getName();
+        final String methodName = className.endsWith("LivePreviewPlayerVM") ? "Vb3" : "h2";
+        final String installKey = "inline-preview-object:" + className + "@" +
+            System.identityHashCode(ownerClass.getClassLoader());
+        if (!INSTALLED.add(installKey)) return;
+        try {
+            Set<XC_MethodHook.Unhook> hooks = XposedBridge.hookAllMethods(
+                ownerClass, methodName, new XC_MethodHook() {
+                    @Override protected void afterHookedMethod(MethodHookParam p) {
+                        try {
+                            int instanceId = p.thisObject == null ? 0 :
+                                System.identityHashCode(p.thisObject);
+                            String signal = describeInlinePreviewObject(p, methodName);
+                            if (shouldEmitCandidateDiagnostic(
+                                    "inline-preview-object:" + className + "#" + instanceId,
+                                    signal)) {
+                                emit("TIKTOK_VIDEO_DIAGNOSTIC", className,
+                                    "inlineLivePreviewObject", false, signal,
+                                    instanceId, false);
+                            }
+                        } catch (Throwable t) {
+                            XposedBridge.log(TAG + "inline preview object probe skipped: " +
+                                t.getClass().getSimpleName());
+                        }
+                    }
+                });
+            int count = hooks == null ? 0 : hooks.size();
+            emit("TIKTOK_PROBE_STATUS", className, methodName, false,
+                "stage=inline-preview-object-hook-installed;count=" + count,
+                0, false);
+            XposedBridge.log(TAG + "inline preview object probe " + className +
+                "#" + methodName + " hooks=" + count);
+        } catch (Throwable t) {
+            emit("TIKTOK_PROBE_STATUS", className, methodName, false,
+                "stage=inline-preview-object-hook-failed;error=" +
+                    t.getClass().getSimpleName(), 0, false);
+            XposedBridge.log(TAG + "inline preview object hook failed: " + t);
+        }
+    }
+
+    /**
+     * Read only a small allow-listed set of direct fields. Object references are logged
+     * as class + identity; only an Aweme reference is queried for its existing getAid().
+     * No recursive object-graph traversal, method enumeration, or state mutation.
+     */
+    private static String describeInlinePreviewObject(
+            XC_MethodHook.MethodHookParam p, String methodName) {
+        StringBuilder out = new StringBuilder("probe=inline-preview-owner;method=")
+            .append(methodName).append(";owner=")
+            .append(p.thisObject == null ? "null" : p.thisObject.getClass().getName())
+            .append(";instance=").append(p.thisObject == null ? 0 :
+                System.identityHashCode(p.thisObject));
+        if (p.args != null) {
+            for (int i = 0; i < Math.min(p.args.length, 4); i++) {
+                Object arg = p.args[i];
+                out.append(";arg").append(i).append("=");
+                if (arg == null) out.append("null");
+                else if (arg instanceof String || arg instanceof Number ||
+                         arg instanceof Boolean || arg instanceof Enum<?>) {
+                    out.append(String.valueOf(arg));
+                } else {
+                    out.append(arg.getClass().getName()).append("@")
+                        .append(System.identityHashCode(arg));
+                    String aid = directAwemeAid(arg);
+                    if (!aid.isEmpty()) out.append(":aid=").append(aid);
+                }
+            }
+        }
+        Object target = p.thisObject;
+        if (target != null) {
+            int inspected = 0;
+            Class<?> type = target.getClass();
+            while (type != null && type != Object.class && inspected < 10) {
+                for (java.lang.reflect.Field field : type.getDeclaredFields()) {
+                    if (inspected >= 10) break;
+                    if (Modifier.isStatic(field.getModifiers()) || field.isSynthetic()) continue;
+                    String raw = field.getName();
+                    String name = raw.toLowerCase(java.util.Locale.ROOT).replace("_", "");
+                    if (!(name.contains("aweme") || name.contains("room") ||
+                          name.contains("live") || name.contains("preview") ||
+                          name.contains("player") || name.contains("model") ||
+                          name.contains("video") || name.equals("aid"))) continue;
+                    inspected++;
+                    try {
+                        field.setAccessible(true);
+                        Object value = field.get(target);
+                        if (value == null) continue;
+                        out.append(";field.").append(raw).append("=");
+                        if (value instanceof String || value instanceof Number ||
+                            value instanceof Boolean || value instanceof Enum<?>) {
+                            String text = String.valueOf(value);
+                            out.append(text.length() > 72 ? text.substring(0, 72) : text);
+                        } else {
+                            out.append(value.getClass().getName()).append("@")
+                                .append(System.identityHashCode(value));
+                            String aid = directAwemeAid(value);
+                            if (!aid.isEmpty()) out.append(":aid=").append(aid);
+                        }
+                    } catch (Throwable ignored) {
+                        out.append("unreadable");
+                    }
+                }
+                type = type.getSuperclass();
+            }
+        }
+        Object result = p.getResult();
+        out.append(";result=").append(result == null ? "null" :
+            result.getClass().getName());
+        String value = out.toString();
+        return value.length() > 1100 ? value.substring(0, 1100) : value;
     }
 
     private void installFeedPageStateEventHook(Class<?> eventClass, String targetMethod) {
