@@ -252,11 +252,7 @@ public final class TikTokHook implements IXposedHookLoadPackage {
                                     // selected-page callback. Hook only explicit selection methods;
                                     // never hook onBind/prepare/preload or generic page/data methods.
                                     String lowerName = name.toLowerCase(java.util.Locale.ROOT);
-                                    boolean selectionCallback =
-                                        lowerName.equals("onpageselected") ||
-                                        lowerName.equals("onviewholderselected") ||
-                                        lowerName.equals("onselected") ||
-                                        lowerName.equals("onpagechange");
+                                    boolean selectionCallback = isPagerSelectionDiagnosticMethod(lowerName);
                                     if (selectionCallback) {
                                         String hookKey = "pager-selection-method:" + methodSignature;
                                         if (INSTALLED.add(hookKey)) {
@@ -1330,6 +1326,102 @@ public final class TikTokHook implements IXposedHookLoadPackage {
         }
     }
 
+    /**
+     * Diagnostic-only callback filter. TikTok's concrete ability may expose an obfuscated
+     * callback name or a delegate name rather than Android's onPageSelected spelling.
+     * Keep this narrow and bounded; none of these callbacks is treated as identity proof.
+     */
+    private static boolean isPagerSelectionDiagnosticMethod(String lowerName) {
+        return lowerName.equals("onpageselected") ||
+            lowerName.equals("onviewholderselected") ||
+            lowerName.equals("onselected") ||
+            lowerName.equals("onpagechange") ||
+            lowerName.contains("pageselected") ||
+            lowerName.contains("viewholderselected") ||
+            lowerName.contains("selectionchanged") ||
+            lowerName.contains("selectpage") ||
+            lowerName.contains("selectitem") ||
+            lowerName.contains("currentpagechanged") ||
+            lowerName.contains("currentitemchanged") ||
+            lowerName.contains("scrollstatechanged");
+    }
+
+    private static String describePagerArgument(Object value) {
+        if (value == null) return "null";
+        StringBuilder out = new StringBuilder(value.getClass().getName())
+            .append("@").append(System.identityHashCode(value));
+        if (value instanceof String || value instanceof Number ||
+            value instanceof Boolean || value instanceof Character) {
+            out.append("=").append(value);
+            return out.toString();
+        }
+        String aid = directAwemeAid(value);
+        if (aid.matches("[0-9]{5,32}")) {
+            out.append(";awemeAid=").append(aid)
+                .append(";livePreviewCandidate=").append(isLivePreviewAweme(value));
+            return out.toString();
+        }
+        if (value instanceof android.view.View) {
+            appendPagerViewState(out, (android.view.View) value);
+            return out.toString();
+        }
+
+        // RecyclerView ViewHolder is not itself a View. Read only its stable positional
+        // accessors and itemView; never walk arbitrary fields or adapter contents.
+        String className = value.getClass().getName();
+        if (className.contains("ViewHolder")) {
+            for (String getter : new String[] {
+                    "getBindingAdapterPosition", "getAbsoluteAdapterPosition",
+                    "getAdapterPosition", "getLayoutPosition", "getItemId"}) {
+                appendNoArgDiagnosticGetter(out, value, getter);
+            }
+            Class<?> type = value.getClass();
+            int depth = 0;
+            while (type != null && type != Object.class && depth++ < 4) {
+                try {
+                    java.lang.reflect.Field field = type.getDeclaredField("itemView");
+                    field.setAccessible(true);
+                    Object itemView = field.get(value);
+                    if (itemView instanceof android.view.View) {
+                        out.append(";itemView=");
+                        appendPagerViewState(out, (android.view.View) itemView);
+                    }
+                    break;
+                } catch (NoSuchFieldException ignored) {
+                    type = type.getSuperclass();
+                } catch (Throwable ignored) {
+                    break;
+                }
+            }
+        }
+        return out.toString();
+    }
+
+    private static void appendNoArgDiagnosticGetter(StringBuilder out, Object target, String name) {
+        try {
+            Method getter = target.getClass().getMethod(name);
+            if (getter.getParameterTypes().length != 0) return;
+            Object result = getter.invoke(target);
+            if (result == null || result instanceof Number || result instanceof Boolean ||
+                result instanceof String) {
+                out.append(";").append(name).append("=").append(result);
+            } else {
+                out.append(";").append(name).append("Type=").append(result.getClass().getName());
+            }
+        } catch (Throwable ignored) { }
+    }
+
+    private static void appendPagerViewState(StringBuilder out, android.view.View view) {
+        try {
+            out.append(";visibility=").append(view.getVisibility())
+                .append(";shown=").append(view.isShown())
+                .append(";attached=").append(view.isAttachedToWindow())
+                .append(";windowVisibility=").append(view.getWindowVisibility())
+                .append(";size=").append(view.getWidth()).append("x").append(view.getHeight())
+                .append(";alpha=").append(view.getAlpha());
+        } catch (Throwable ignored) { }
+    }
+
     private static String describePagerCallback(XC_MethodHook.MethodHookParam p, String signature) {
         StringBuilder out = new StringBuilder("probe=pager-ability-callback;signature=")
             .append(signature).append(";thisClass=")
@@ -1338,19 +1430,12 @@ public final class TikTokHook implements IXposedHookLoadPackage {
             for (int i = 0; i < Math.min(p.args.length, 6); i++) {
                 Object arg = p.args[i];
                 out.append(";arg").append(i).append("=");
-                if (arg == null) out.append("null");
-                else if (arg instanceof String || arg instanceof Number || arg instanceof Boolean ||
-                         arg instanceof Character) out.append(String.valueOf(arg));
-                else out.append("class:").append(arg.getClass().getName());
+                out.append(describePagerArgument(arg));
             }
         }
         Object result = p.getResult();
         out.append(";result=");
-        if (result == null) out.append("null");
-        else if (result instanceof String || result instanceof Number ||
-                 result instanceof Boolean || result instanceof Character)
-            out.append(String.valueOf(result));
-        else out.append("class:").append(result.getClass().getName());
+        out.append(describePagerArgument(result));
         return out.length() > 1700 ? out.substring(0, 1700) : out.toString();
     }
 
