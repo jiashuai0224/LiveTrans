@@ -200,6 +200,13 @@ class SubtitleOverlayController(
     private fun tool(title: String, action: () -> Unit) = label(title, 12f).apply {
         gravity = Gravity.CENTER
         setTextColor(Color.WHITE)
+        setOnTouchListener { _, event ->
+            when (event.actionMasked) {
+                MotionEvent.ACTION_DOWN -> toolbarGeneration++
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> scheduleToolbarHide()
+            }
+            false
+        }
         setOnClickListener {
             action()
             revealBackground()
@@ -376,7 +383,7 @@ class SubtitleOverlayController(
         current.post {
             if (renderGeneration.get() != generation || content !== current) return@post
             current.text = lines.joinToString("\n").trimEnd().ifBlank { EMPTY_OVERLAY_TEXT }
-            if (shouldFollow) scroller.post { scroller.fullScroll(View.FOCUS_DOWN) }
+            if (shouldFollow) scroller.post { scroller.smoothScrollTo(0, (current.height - scroller.height).coerceAtLeast(0)) }
         }
     }
 
