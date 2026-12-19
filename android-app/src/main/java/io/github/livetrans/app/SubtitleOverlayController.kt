@@ -40,6 +40,7 @@ class SubtitleOverlayController(context: Context) : AutoCloseable {
     private var pinnedToBottom = true
     private var revealGeneration = 0
     private val renderGeneration = AtomicLong(0L)
+    private var lastLoggedRenderCounts = ""
 
     private val panelBackground = GradientDrawable().apply {
         setColor(0x00000000)
@@ -168,14 +169,23 @@ class SubtitleOverlayController(context: Context) : AutoCloseable {
         val scroller = scroll ?: return
         val generation = renderGeneration.incrementAndGet()
         val shouldFollow = pinnedToBottom
+        val visibleCommitted = snapshot.committedSegments.takeLast(MAX_HISTORY_SEGMENTS)
+        val visibleLive = snapshot.liveSegments
         val lines = buildList {
-            snapshot.committedSegments.takeLast(MAX_HISTORY_SEGMENTS).forEach {
+            visibleCommitted.forEach {
                 add(it.translatedText)
                 add("")
             }
-            snapshot.liveSegments.forEach {
+            visibleLive.forEach {
                 add(it.translatedText)
             }
+        }
+        val countSummary = "committedTotal=${snapshot.committedSegments.size} " +
+            "committedVisible=${visibleCommitted.size} liveVisible=${visibleLive.size} " +
+            "totalVisible=${visibleCommitted.size + visibleLive.size}"
+        if (countSummary != lastLoggedRenderCounts) {
+            lastLoggedRenderCounts = countSummary
+            DiagnosticLogger.info(appContext, "SubtitleOverlay", "Render counts $countSummary")
         }
         current.post {
             // A delayed render from an ended media epoch must never overwrite a newer blank state.
@@ -190,10 +200,21 @@ class SubtitleOverlayController(context: Context) : AutoCloseable {
     fun clear() {
         val generation = renderGeneration.incrementAndGet()
         val current = content ?: return
-        current.post {
-            if (renderGeneration.get() != generation || content !== current) return@post
-            current.text = EMPTY_OVERLAY_TEXT
-            scroll?.scrollTo(0, 0)
+        val clearVisibleText = {
+            // Media-change events are delivered on the service main thread. Clear immediately
+            // there instead of posting another UI task, so the old subtitle cannot remain visible
+            // while the next media epoch is already active.
+            if (renderGeneration.get() == generation && content === current) {
+                current.text = EMPTY_OVERLAY_TEXT
+                scroll?.scrollTo(0, 0)
+                DiagnosticLogger.info(appContext, "SubtitleOverlay",
+                    "Visible overlay text cleared synchronously generation=$generation")
+            }
+        }
+        if (Looper.myLooper() == Looper.getMainLooper()) {
+            clearVisibleText()
+        } else {
+            current.post { clearVisibleText() }
         }
     }
 
@@ -241,7 +262,7 @@ class SubtitleOverlayController(context: Context) : AutoCloseable {
 
     companion object {
         private const val TAG = "LiveTransOverlay"
-        private const val MAX_HISTORY_SEGMENTS = 200
+        private const val MAX_HISTORY_SEGMENTS = 10
         private const val EMPTY_OVERLAY_TEXT = "LiveTrans 已就绪，等待媒体音频…"
         private const val REVEAL_DURATION_MS = 1_800L
     }

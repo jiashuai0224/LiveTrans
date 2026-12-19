@@ -139,7 +139,13 @@ class Gemini4LiveTranslationEngine : LiveTranslationEngine {
             ParsedMessage.SetupComplete -> {
                 state = State.READY
                 flushPendingAudio(socket ?: return, token)
-                if (state == State.READY) emit(GeminiLiveEvent.Ready(token))
+                if (state == State.READY) emit(GeminiLiveEvent.Ready(
+                    token = token,
+                    targetLanguageCode = activeConfig?.targetLanguageCode ?: "unknown",
+                    instructionChars = activeConfig?.systemInstruction?.length ?: 0,
+                    instructionHasHan = activeConfig?.systemInstruction?.any { it in '\u4E00'..'\u9FFF' } == true,
+                    resumptionRequested = !activeConfig?.resumptionHandle.isNullOrBlank(),
+                ))
             }
             is ParsedMessage.Content -> {
                 // Preserve input timing for diagnostics; GeminiTranscriptPairer ignores this event for subtitles.
