@@ -34,6 +34,11 @@ public final class TikTokHook implements IXposedHookLoadPackage {
     private static final Set<String> AWEME_HOOKED_CLASSES = new HashSet<>();
     private static volatile long lastAwemeStackTraceNanos = 0L;
     private static final Map<String, String> LAST_DIAGNOSTIC_SIGNATURE = new HashMap<>();
+    // Sample only callbacks that already occur on the two exact preview owner methods.
+    // Each owner instance is sampled at most five times, no more often than every 500 ms.
+    private static final Object INLINE_PREVIEW_SAMPLE_LOCK = new Object();
+    private static final Map<String, Integer> INLINE_PREVIEW_SAMPLE_COUNTS = new HashMap<>();
+    private static final Map<String, Long> INLINE_PREVIEW_SAMPLE_TIMES = new HashMap<>();
     private static final Object EVENT_CONTEXT_LOCK = new Object();
     private static final ArrayDeque<Intent> PENDING_EVENTS = new ArrayDeque<>();
     private static volatile Context tikTokApplicationContext;
@@ -400,10 +405,21 @@ public final class TikTokHook implements IXposedHookLoadPackage {
                         try {
                             int instanceId = p.thisObject == null ? 0 :
                                 System.identityHashCode(p.thisObject);
-                            String signal = describeInlinePreviewObject(p, methodName);
+                            String sampleKey = className + "#" + instanceId;
+                            long sampleAtMs = System.currentTimeMillis();
+                            int sampleNo = claimInlinePreviewSample(sampleKey, sampleAtMs);
+                            if (sampleNo == 0) return;
+                            String signal = describeInlinePreviewObject(p, methodName) +
+                                ";sampleNo=" + sampleNo +
+                                ";sampleAtMs=" + sampleAtMs +
+                                ";selectedFeedAid=" + (lastSelectedFeedPageAid.isEmpty()
+                                    ? "unknown" : lastSelectedFeedPageAid) +
+                                ";playerControllerAid=" + (lastPlayerControllerAid.isEmpty()
+                                    ? "unknown" : lastPlayerControllerAid) +
+                                ";stableRoomId=" + (lastObservedRoomId.isEmpty()
+                                    ? "unknown" : lastObservedRoomId);
                             if (shouldEmitCandidateDiagnostic(
-                                    "inline-preview-object:" + className + "#" + instanceId,
-                                    signal)) {
+                                    "inline-preview-object:" + sampleKey, signal)) {
                                 emit("TIKTOK_VIDEO_DIAGNOSTIC", className,
                                     "inlineLivePreviewObject", false, signal,
                                     instanceId, false);
@@ -425,6 +441,31 @@ public final class TikTokHook implements IXposedHookLoadPackage {
                 "stage=inline-preview-object-hook-failed;error=" +
                     t.getClass().getSimpleName(), 0, false);
             XposedBridge.log(TAG + "inline preview object hook failed: " + t);
+        }
+    }
+
+    /**
+     * Returns a one-based sample number for an existing exact preview callback.
+     * A VM/Widget instance is sampled at most five times with a 500 ms minimum interval.
+     * No timer, observer, extra TikTok method hook, or media-state mutation is introduced.
+     */
+    private static int claimInlinePreviewSample(String key, long nowMs) {
+        synchronized (INLINE_PREVIEW_SAMPLE_LOCK) {
+            int count = INLINE_PREVIEW_SAMPLE_COUNTS.containsKey(key)
+                ? INLINE_PREVIEW_SAMPLE_COUNTS.get(key) : 0;
+            long previousAt = INLINE_PREVIEW_SAMPLE_TIMES.containsKey(key)
+                ? INLINE_PREVIEW_SAMPLE_TIMES.get(key) : 0L;
+            if (count >= 5 || (previousAt > 0L && nowMs - previousAt < 500L)) return 0;
+            count++;
+            INLINE_PREVIEW_SAMPLE_COUNTS.put(key, count);
+            INLINE_PREVIEW_SAMPLE_TIMES.put(key, nowMs);
+            if (INLINE_PREVIEW_SAMPLE_COUNTS.size() > 64) {
+                INLINE_PREVIEW_SAMPLE_COUNTS.clear();
+                INLINE_PREVIEW_SAMPLE_TIMES.clear();
+                INLINE_PREVIEW_SAMPLE_COUNTS.put(key, count);
+                INLINE_PREVIEW_SAMPLE_TIMES.put(key, nowMs);
+            }
+            return count;
         }
     }
 
