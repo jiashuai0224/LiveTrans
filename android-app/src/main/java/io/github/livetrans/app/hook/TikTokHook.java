@@ -445,11 +445,12 @@ public final class TikTokHook implements IXposedHookLoadPackage {
                 Object arg = p.args[i];
                 out.append(";arg").append(i).append("=");
                 if (arg == null) out.append("null");
-                else if (arg instanceof String || arg instanceof Number ||
-                         arg instanceof Boolean || arg instanceof Enum<?>) {
-                    String text = String.valueOf(arg);
+                else if (arg instanceof String) {
+                    out.append("String:").append(((String) arg).length()).append("chars");
+                } else if (arg instanceof Number || arg instanceof Boolean ||
+                           arg instanceof Enum<?>) {
                     out.append(arg.getClass().getSimpleName()).append(":")
-                        .append(text.length() > 72 ? text.substring(0, 72) : text);
+                        .append(String.valueOf(arg));
                 } else {
                     out.append(arg.getClass().getName()).append("@")
                         .append(System.identityHashCode(arg));
