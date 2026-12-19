@@ -458,7 +458,7 @@ class SubtitleOverlayController(
         handler.postDelayed({
             if (generation == revealGeneration) {
                 applyAppearance()
-                cornerHandles.forEach { it.visibility = View.GONE }
+                updateCornerVisibility()
             }
         }, REVEAL_DURATION_MS)
     }
