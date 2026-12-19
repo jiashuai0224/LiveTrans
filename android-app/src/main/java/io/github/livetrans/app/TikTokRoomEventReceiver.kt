@@ -238,7 +238,9 @@ class TikTokRoomEventReceiver : BroadcastReceiver() {
                 owner.startsWith("com.bytedance.android.") ||
                 (owner == "X.06Zs" &&
                     method in setOf("fullFeedPageStateIdentity", "feedPageStateResolve",
-                        "feedVideoCandidate"))
+                        "feedVideoCandidate", "livePreviewPageCandidate")) ||
+                (owner == "com.ss.android.ugc.aweme.main.MainActivity" &&
+                    method in setOf("abilityInventory", "pagerSelectionCallback"))
             if (allowedPackage) {
                 DiagnosticLogger.info(context, "TikTokVideoProbe",
                     "owner=$owner method=$method instance=$instanceId signalChars=${rawSignal.length} signal=$signal")
