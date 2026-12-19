@@ -390,7 +390,6 @@ class MainActivity : ComponentActivity() {
                 selectedPalette = 0
                 bgAlpha = 78
                 widthPercent = 92
-                retainCount = 10
                 appearancePrefs.edit()
                     .putString(SubtitleAppearancePrefs.FONT_SIZE, "13")
                     .putInt(SubtitleAppearancePrefs.PALETTE, 0)
