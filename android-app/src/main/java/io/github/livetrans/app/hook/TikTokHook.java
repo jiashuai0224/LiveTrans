@@ -447,7 +447,9 @@ public final class TikTokHook implements IXposedHookLoadPackage {
                 if (arg == null) out.append("null");
                 else if (arg instanceof String || arg instanceof Number ||
                          arg instanceof Boolean || arg instanceof Enum<?>) {
-                    out.append(String.valueOf(arg));
+                    String text = String.valueOf(arg);
+                    out.append(arg.getClass().getSimpleName()).append(":")
+                        .append(text.length() > 72 ? text.substring(0, 72) : text);
                 } else {
                     out.append(arg.getClass().getName()).append("@")
                         .append(System.identityHashCode(arg));
@@ -456,30 +458,47 @@ public final class TikTokHook implements IXposedHookLoadPackage {
                 }
             }
         }
+
+        // Inventory a bounded number of direct instance fields, including obfuscated names.
+        // Unknown String contents are deliberately not logged; field names/types and runtime
+        // classes are enough to compare the three media states without exposing arbitrary data.
         Object target = p.thisObject;
         if (target != null) {
             int inspected = 0;
             Class<?> type = target.getClass();
-            while (type != null && type != Object.class && inspected < 10) {
+            int depth = 0;
+            while (type != null && type != Object.class && depth < 4 && inspected < 24) {
                 for (java.lang.reflect.Field field : type.getDeclaredFields()) {
-                    if (inspected >= 10) break;
+                    if (inspected >= 24) break;
                     if (Modifier.isStatic(field.getModifiers()) || field.isSynthetic()) continue;
-                    String raw = field.getName();
-                    String name = raw.toLowerCase(java.util.Locale.ROOT).replace("_", "");
-                    if (!(name.contains("aweme") || name.contains("room") ||
-                          name.contains("live") || name.contains("preview") ||
-                          name.contains("player") || name.contains("model") ||
-                          name.contains("video") || name.equals("aid"))) continue;
                     inspected++;
+                    String raw = field.getName();
+                    String declared = field.getType().getName();
+                    String normalized = raw.toLowerCase(java.util.Locale.ROOT).replace("_", "");
+                    boolean semanticName = normalized.contains("aweme") ||
+                        normalized.contains("room") || normalized.contains("live") ||
+                        normalized.contains("preview") || normalized.contains("player") ||
+                        normalized.contains("model") || normalized.contains("video") ||
+                        normalized.equals("aid");
+                    out.append(";field").append(inspected).append(".")
+                        .append(raw).append(":").append(declared).append("=");
                     try {
                         field.setAccessible(true);
                         Object value = field.get(target);
-                        if (value == null) continue;
-                        out.append(";field.").append(raw).append("=");
-                        if (value instanceof String || value instanceof Number ||
-                            value instanceof Boolean || value instanceof Enum<?>) {
-                            String text = String.valueOf(value);
-                            out.append(text.length() > 72 ? text.substring(0, 72) : text);
+                        if (value == null) {
+                            out.append("null");
+                        } else if (value instanceof Number || value instanceof Boolean ||
+                                   value instanceof Enum<?>) {
+                            out.append(value.getClass().getSimpleName()).append(":")
+                                .append(String.valueOf(value));
+                        } else if (value instanceof String) {
+                            out.append("String:").append(((String) value).length())
+                                .append("chars");
+                            if (semanticName) {
+                                String text = (String) value;
+                                out.append(":").append(text.length() > 72 ?
+                                    text.substring(0, 72) : text);
+                            }
                         } else {
                             out.append(value.getClass().getName()).append("@")
                                 .append(System.identityHashCode(value));
@@ -491,13 +510,14 @@ public final class TikTokHook implements IXposedHookLoadPackage {
                     }
                 }
                 type = type.getSuperclass();
+                depth++;
             }
         }
         Object result = p.getResult();
         out.append(";result=").append(result == null ? "null" :
             result.getClass().getName());
         String value = out.toString();
-        return value.length() > 1100 ? value.substring(0, 1100) : value;
+        return value.length() > 3600 ? value.substring(0, 3600) : value;
     }
 
     private void installFeedPageStateEventHook(Class<?> eventClass, String targetMethod) {
