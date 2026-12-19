@@ -32,7 +32,8 @@ class SubtitleOverlayController(
     private val handler = Handler(Looper.getMainLooper())
     private val prefs = appContext.getSharedPreferences(SubtitleAppearancePrefs.FILE_NAME, Context.MODE_PRIVATE)
     private val appearanceListener = SharedPreferences.OnSharedPreferenceChangeListener { _, _ -> applyAppearance() }
-    private var root: FrameLayout? = null
+    private var root: LinearLayout? = null
+    private var cardPanel: FrameLayout? = null
     private var scroll: ScrollView? = null
     private var content: SubtitleCardView? = null
     private var toolbar: LinearLayout? = null
@@ -58,7 +59,6 @@ class SubtitleOverlayController(
 
     private enum class Corner { TOP_LEFT, TOP_RIGHT, BOTTOM_LEFT, BOTTOM_RIGHT }
 
-    private val panelBackground = GradientDrawable().apply { cornerRadius = dp(10).toFloat() }
 
     fun show() {
         if (root != null) return
@@ -120,24 +120,34 @@ class SubtitleOverlayController(
             }
         }
 
-        val panel = FrameLayout(appContext).apply {
-            background = panelBackground
+        // SimulSub structure: caption card and toolbar are separate vertical siblings.
+        val card = FrameLayout(appContext).apply {
+            background = GradientDrawable().apply { cornerRadius = dp(12).toFloat() }
             addView(scroller, FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT
             ))
         }
         val tools = buildToolbar()
-        val toolbarParams = FrameLayout.LayoutParams(
-            FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.WRAP_CONTENT,
-            Gravity.TOP
-        ).apply { setMargins(dp(4), dp(4), dp(4), 0) }
-        panel.addView(tools, toolbarParams)
         tools.visibility = View.GONE
+        val panel = LinearLayout(appContext).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.START
+            clipChildren = false
+            clipToPadding = false
+            addView(card, LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                prefs.getInt(SubtitleAppearancePrefs.WINDOW_HEIGHT, dp(180))
+                    .coerceIn(dp(100), (appContext.resources.displayMetrics.heightPixels * 0.65f).toInt())
+            ))
+            addView(tools, LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = dp(6) })
+        }
 
-        addCornerHandle(panel, "↖", Gravity.TOP or Gravity.LEFT, Corner.TOP_LEFT)
-        addCornerHandle(panel, "↗", Gravity.TOP or Gravity.RIGHT, Corner.TOP_RIGHT)
-        addCornerHandle(panel, "↙", Gravity.BOTTOM or Gravity.LEFT, Corner.BOTTOM_LEFT)
-        addCornerHandle(panel, "↘", Gravity.BOTTOM or Gravity.RIGHT, Corner.BOTTOM_RIGHT)
+        addCornerHandle(card, "↖", Gravity.TOP or Gravity.LEFT, Corner.TOP_LEFT)
+        addCornerHandle(card, "↗", Gravity.TOP or Gravity.RIGHT, Corner.TOP_RIGHT)
+        addCornerHandle(card, "↙", Gravity.BOTTOM or Gravity.LEFT, Corner.BOTTOM_LEFT)
+        addCornerHandle(card, "↘", Gravity.BOTTOM or Gravity.RIGHT, Corner.BOTTOM_RIGHT)
 
         val unlock = label("解锁", 11f).apply {
             setPadding(dp(10), dp(5), dp(10), dp(5))
@@ -145,12 +155,12 @@ class SubtitleOverlayController(
             visibility = View.GONE
             setOnClickListener { setLocked(false) }
         }
-        panel.addView(unlock, FrameLayout.LayoutParams(
+        card.addView(unlock, FrameLayout.LayoutParams(
             FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT,
             Gravity.BOTTOM or Gravity.RIGHT
         ).apply { setMargins(0, 0, dp(8), dp(8)) })
 
-        panel.setOnTouchListener { _, event ->
+        card.setOnTouchListener { _, event ->
             if (event.actionMasked == MotionEvent.ACTION_DOWN) {
                 revealBackground()
                 dragRawX = event.rawX
@@ -174,8 +184,7 @@ class SubtitleOverlayController(
             (appContext.resources.displayMetrics.widthPixels * 0.92f).toInt())
         val params = WindowManager.LayoutParams(
             width.coerceIn(dp(160), appContext.resources.displayMetrics.widthPixels),
-            prefs.getInt(SubtitleAppearancePrefs.WINDOW_HEIGHT, dp(180)).coerceIn(dp(100),
-                (appContext.resources.displayMetrics.heightPixels * 0.65f).toInt()),
+            card.layoutParams.height,
             WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL,
             PixelFormat.TRANSLUCENT,
@@ -186,6 +195,7 @@ class SubtitleOverlayController(
         }
         windowManager.addView(panel, params)
         root = panel
+        cardPanel = card
         scroll = scroller
         content = text
         toolbar = tools
@@ -261,7 +271,8 @@ class SubtitleOverlayController(
                         resizeCorner = corner
                         resizeRawX = event.rawX
                         resizeRawY = event.rawY
-                        windowParams?.let { resizeStartWidth = it.width; resizeStartHeight = it.height }
+                        windowParams?.let { resizeStartWidth = it.width }
+                        resizeStartHeight = cardPanel?.layoutParams?.height ?: dp(180)
                         true
                     }
                     MotionEvent.ACTION_MOVE -> {
@@ -291,6 +302,23 @@ class SubtitleOverlayController(
         }
     }
 
+    private fun updateWindowHeight(cardHeight: Int? = null) {
+        val params = windowParams ?: return
+        val card = cardPanel ?: return
+        val height = cardHeight ?: card.layoutParams.height
+        val tools = toolbar
+        if (tools?.visibility == View.VISIBLE) {
+            tools.measure(
+                View.MeasureSpec.makeMeasureSpec(params.width, View.MeasureSpec.AT_MOST),
+                View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED)
+            )
+            params.height = height + tools.measuredHeight + dp(6)
+        } else {
+            params.height = height
+        }
+        root?.let { runCatching { windowManager.updateViewLayout(it, params) } }
+    }
+
     private fun persistWindowPosition() {
         windowParams?.let { params ->
             prefs.edit().putInt(SubtitleAppearancePrefs.POSITION_X, params.x)
@@ -305,14 +333,21 @@ class SubtitleOverlayController(
         val horizontal = if (resizeCorner == Corner.TOP_LEFT || resizeCorner == Corner.BOTTOM_LEFT) -dx else dx
         val vertical = if (resizeCorner == Corner.TOP_LEFT || resizeCorner == Corner.TOP_RIGHT) -dy else dy
         params.width = (resizeStartWidth + horizontal.toInt()).coerceIn(dp(160), maxW)
-        params.height = (resizeStartHeight + vertical.toInt()).coerceIn(dp(100), maxH)
+        val cardHeight = (resizeStartHeight + vertical.toInt()).coerceIn(dp(100), maxH)
+        cardPanel?.layoutParams = cardPanel?.layoutParams?.apply { height = cardHeight }
+        updateWindowHeight(cardHeight)
         root?.let { runCatching { windowManager.updateViewLayout(it, params) } }
     }
 
     private fun toggleToolbar() {
         val tools = toolbar ?: return
+        if (locked) {
+            showUnlockChip()
+            return
+        }
         if (tools.visibility == View.VISIBLE) hideToolbar() else {
             tools.visibility = View.VISIBLE
+            updateWindowHeight()
             scheduleToolbarHide()
         }
     }
@@ -326,6 +361,7 @@ class SubtitleOverlayController(
     private fun hideToolbar() {
         toolbarGeneration++
         toolbar?.visibility = View.GONE
+        updateWindowHeight()
     }
 
     private fun togglePause() {
@@ -456,7 +492,7 @@ class SubtitleOverlayController(
     private fun persistWindowSize() {
         val params = windowParams ?: return
         prefs.edit().putInt(SubtitleAppearancePrefs.WINDOW_WIDTH, params.width)
-            .putInt(SubtitleAppearancePrefs.WINDOW_HEIGHT, params.height)
+            .putInt(SubtitleAppearancePrefs.WINDOW_HEIGHT, cardPanel?.layoutParams?.height ?: params.height)
             .apply()
     }
 
@@ -486,6 +522,7 @@ class SubtitleOverlayController(
         persistWindowPosition()
         runCatching { windowManager.removeView(current) }
         root = null
+        cardPanel = null
         scroll = null
         content = null
         toolbar = null
