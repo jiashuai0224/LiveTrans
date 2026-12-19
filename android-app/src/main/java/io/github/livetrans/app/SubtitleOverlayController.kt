@@ -346,12 +346,19 @@ class SubtitleOverlayController(
             card.measuredHeight
         } else card.layoutParams.height
         val tools = toolbar
+        val timing = timingStatus?.takeIf { it.visibility == View.VISIBLE }
+        timing?.measure(
+            View.MeasureSpec.makeMeasureSpec(params.width, View.MeasureSpec.AT_MOST),
+            View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED)
+        )
         if (tools?.visibility == View.VISIBLE) {
             tools.measure(
                 View.MeasureSpec.makeMeasureSpec(params.width, View.MeasureSpec.AT_MOST),
                 View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED)
             )
-            params.height = height + tools.measuredHeight + dp(6)
+            params.height = height + (timing?.measuredHeight ?: 0) + tools.measuredHeight + dp(6)
+        } else if (timing != null) {
+            params.height = height + timing.measuredHeight
         } else {
             params.height = if (manualHeight) height else WindowManager.LayoutParams.WRAP_CONTENT
         }
