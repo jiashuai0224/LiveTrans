@@ -68,14 +68,11 @@ public final class TikTokHook implements IXposedHookLoadPackage {
         // probes below are the only ordinary-feed identity sources.
         hookFeedPageStateEvent(lp.classLoader);
         hookPlayerControllerProgress(lp.classLoader);
-        // LIVE detection uses only the confirmed visible room container and its
-        // explicit exit callback. Avoid hooking the nested playback Fragment or
-        // speculative room/player callbacks inside TikTok's playback process.
+        // The outer room container owns LIVE entry/exit. The nested playback Fragment
+        // is observed only through its four stable room-ID getters, never broad callbacks.
         hookLiveFragment(lp.classLoader, ROOM_FRAGMENT, new String[] {
             "onResume", "endRoom"
         });
-        // Stable room identity is read from the nested playback Fragment. Hook only
-        // the four verified no-argument room-ID getters; do not discover arbitrary callbacks.
         hookStableRoomIdGetters(lp.classLoader);
     }
 
