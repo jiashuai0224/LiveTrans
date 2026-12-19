@@ -887,6 +887,18 @@ public final class TikTokHook implements IXposedHookLoadPackage {
                                         ? p.args[0] : null;
                                     String resolverAid = directAwemeAid(resolverAweme);
                                     observeFeedVideoCandidate(resolverAid, resolverInstance);
+                                    if (isLivePreviewAweme(resolverAweme)) {
+                                        emit("TIKTOK_VIDEO_DIAGNOSTIC", className,
+                                            "livePreviewPageCandidate", false,
+                                            "awemeType=101;resolverReturn=" + String.valueOf(p.getResult()) +
+                                                ";candidateAid=" + resolverAid +
+                                                ";selectedFeedAid=" + (lastSelectedFeedPageAid.isEmpty()
+                                                    ? "unknown" : lastSelectedFeedPageAid) +
+                                                ";playerControllerAid=" + (lastPlayerControllerAid.isEmpty()
+                                                    ? "unknown" : lastPlayerControllerAid) +
+                                                ";resolverInstance=" + resolverInstance,
+                                            resolverInstance, false);
+                                    }
                                     // LJFF is invoked from onFullFeedFragmentPageStateChangeEvent
                                     // for the page-state item. When its Boolean predicate accepts
                                     // the Aweme, this is a stronger selected-page signal than a
@@ -987,6 +999,19 @@ public final class TikTokHook implements IXposedHookLoadPackage {
         }
         String result = out.toString();
         return result.length() > 3600 ? result.substring(0, 3600) : result;
+    }
+
+    /** Type-only discriminator: this identifies a preview Aweme candidate, not visibility. */
+    private static boolean isLivePreviewAweme(Object value) {
+        if (value == null ||
+            !"com.ss.android.ugc.aweme.feed.model.Aweme".equals(value.getClass().getName())) return false;
+        try {
+            Method getter = value.getClass().getMethod("getAwemeType");
+            Object type = getter.invoke(value);
+            return type instanceof Number && ((Number) type).intValue() == 101;
+        } catch (Throwable ignored) {
+            return false;
+        }
     }
 
     private static void appendAwemeDiagnosticScalar(StringBuilder out, Object value) {
