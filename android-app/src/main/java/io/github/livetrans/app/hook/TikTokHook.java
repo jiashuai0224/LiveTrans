@@ -50,6 +50,9 @@ public final class TikTokHook implements IXposedHookLoadPackage {
     private static volatile int hookedVideoMethodCount = 0;
     private static final Object VIDEO_IDENTITY_LOCK = new Object();
     private static final Map<String, Long> PENDING_FEED_VIDEO_IDS = new HashMap<>();
+    // Resolver-accepted feed items are paired with PlayerController identity to confirm the
+    // initial playing item even when no previous player ID exists yet.
+    private static final Map<String, Long> PENDING_CONFIRMED_FEED_VIDEO_IDS = new HashMap<>();
     private static volatile String lastPlayerControllerAid = "";
     // Last Aweme confirmed by the full-feed page-state callback. This is independent
     // of PlayerController, which can keep reporting the previous player during previews.
@@ -1124,6 +1127,38 @@ public final class TikTokHook implements IXposedHookLoadPackage {
     private void observeSelectedFeedPage(Object aweme, String aid, Object result, int resolverInstance) {
         if (aid == null || !aid.matches("[0-9]{5,32}")) return;
 
+        // The stack check below is not stable on this TikTok build: the page-state subscriber
+        // is obfuscated and the resolver is invoked through an interceptor, so the readable
+        // callback name is absent even for the active item. Pair the positive resolver result
+        // with the current PlayerController aid instead. This is safe for the initial item and
+        // does not promote a preload whose aid is not the currently playing player aid.
+        boolean previewType = isLivePreviewAweme(aweme);
+        if (!previewType && result instanceof Boolean && ((Boolean) result)) {
+            long now = System.currentTimeMillis();
+            String previousSelected = "";
+            boolean confirmedAgainstPlayer = false;
+            synchronized (VIDEO_IDENTITY_LOCK) {
+                PENDING_CONFIRMED_FEED_VIDEO_IDS.entrySet().removeIf(
+                    entry -> now - entry.getValue() > FEED_VIDEO_CANDIDATE_TTL_MS);
+                PENDING_CONFIRMED_FEED_VIDEO_IDS.put(aid, now);
+                if (aid.equals(lastPlayerControllerAid) && !aid.equals(lastSelectedFeedPageAid)) {
+                    previousSelected = lastSelectedFeedPageAid;
+                    lastSelectedFeedPageAid = aid;
+                    lastSelectedLivePreviewAid = "";
+                    PENDING_CONFIRMED_FEED_VIDEO_IDS.remove(aid);
+                    confirmedAgainstPlayer = true;
+                }
+            }
+            if (confirmedAgainstPlayer) {
+                emit("TIKTOK_VIDEO_IDENTITY_CONFIRMED", "X.06Zs", "feedVideoIdentityConfirmed",
+                    false, "source=feed-page-resolver+player-controller-match;resolverResult=true" +
+                        ";previousSelectedAid=" + (previousSelected.isEmpty() ? "unknown" : previousSelected) +
+                        ";selectedAid=" + aid,
+                    resolverInstance, false, aid);
+                return;
+            }
+        }
+
         boolean fromFullFeedPageState = false;
         StackTraceElement[] frames = Thread.currentThread().getStackTrace();
         for (int i = 0; i < frames.length && i < 24; i++) {
@@ -1264,9 +1299,34 @@ public final class TikTokHook implements IXposedHookLoadPackage {
             }
         }
         if (previous.isEmpty()) {
-            emit("TIKTOK_VIDEO_DIAGNOSTIC", "com.ss.android.ugc.aweme.feed.controller.PlayerController",
-                "playerIdentityBaseline", false, "playerAid=" + playerAid,
-                playerInstance, false);
+            Long acceptedAt = null;
+            String previousSelected = "";
+            synchronized (VIDEO_IDENTITY_LOCK) {
+                long now = System.currentTimeMillis();
+                PENDING_CONFIRMED_FEED_VIDEO_IDS.entrySet().removeIf(
+                    entry -> now - entry.getValue() > FEED_VIDEO_CANDIDATE_TTL_MS);
+                acceptedAt = PENDING_CONFIRMED_FEED_VIDEO_IDS.remove(playerAid);
+                if (acceptedAt != null && !playerAid.equals(lastSelectedFeedPageAid)) {
+                    previousSelected = lastSelectedFeedPageAid;
+                    lastSelectedFeedPageAid = playerAid;
+                    lastSelectedLivePreviewAid = "";
+                } else {
+                    acceptedAt = null;
+                }
+            }
+            if (acceptedAt != null) {
+                emit("TIKTOK_VIDEO_IDENTITY_CONFIRMED", "X.06Zs", "feedVideoIdentityConfirmed",
+                    false, "source=feed-resolver+player-controller-initial-baseline" +
+                        ";resolverResult=true;candidateAgeMs=" +
+                        Math.max(0L, System.currentTimeMillis() - acceptedAt) +
+                        ";previousSelectedAid=" + (previousSelected.isEmpty() ? "unknown" : previousSelected) +
+                        ";selectedAid=" + playerAid,
+                    playerInstance, false, playerAid);
+            } else {
+                emit("TIKTOK_VIDEO_DIAGNOSTIC", "com.ss.android.ugc.aweme.feed.controller.PlayerController",
+                    "playerIdentityBaseline", false, "playerAid=" + playerAid,
+                    playerInstance, false);
+            }
             return;
         }
         if (!previous.equals(playerAid) && candidateAt != null) {
