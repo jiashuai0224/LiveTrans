@@ -75,8 +75,12 @@ class SubtitleOverlayController(
         val maxCaptionHeight = (appContext.resources.displayMetrics.heightPixels * 0.4f).toInt()
         val scroller = object : ScrollView(appContext) {
             override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
-                val cappedHeight = View.MeasureSpec.makeMeasureSpec(maxCaptionHeight, View.MeasureSpec.AT_MOST)
-                super.onMeasure(widthMeasureSpec, cappedHeight)
+                if (View.MeasureSpec.getMode(heightMeasureSpec) == View.MeasureSpec.EXACTLY) {
+                    super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+                } else {
+                    val cappedHeight = View.MeasureSpec.makeMeasureSpec(maxCaptionHeight, View.MeasureSpec.AT_MOST)
+                    super.onMeasure(widthMeasureSpec, cappedHeight)
+                }
             }
         }.apply {
             isFillViewport = false
@@ -348,7 +352,7 @@ class SubtitleOverlayController(
     private fun resizeWindow(dx: Float, dy: Float) {
         val params = windowParams ?: return
         val maxW = appContext.resources.displayMetrics.widthPixels
-        val maxH = (appContext.resources.displayMetrics.heightPixels * 0.65f).toInt()
+        val maxH = (appContext.resources.displayMetrics.heightPixels * 0.4f).toInt()
         val horizontal = if (resizeCorner == Corner.TOP_LEFT || resizeCorner == Corner.BOTTOM_LEFT) -dx else dx
         val vertical = if (resizeCorner == Corner.TOP_LEFT || resizeCorner == Corner.TOP_RIGHT) -dy else dy
         params.width = (resizeStartWidth + horizontal.toInt()).coerceIn(dp(160), maxW)
@@ -458,6 +462,14 @@ class SubtitleOverlayController(
         // Match SimulSub's card styling; idle overlay keeps only the text and shadow visible.
         card.applyStyle(fontSize(), palette, 0)
         root?.invalidate()
+        root?.post {
+            val panel = root ?: return@post
+            val params = windowParams ?: return@post
+            if (!prefs.getBoolean(SubtitleAppearancePrefs.HEIGHT_MANUAL, false)) {
+                params.height = WindowManager.LayoutParams.WRAP_CONTENT
+                runCatching { windowManager.updateViewLayout(panel, params) }
+            }
+        }
     }
 
     private fun applyWindowSize() {
@@ -541,6 +553,14 @@ class SubtitleOverlayController(
             if (renderGeneration.get() != generation || content !== current) return@post
             current.text = EMPTY_OVERLAY_TEXT
             scroll?.scrollTo(0, 0)
+            root?.post {
+                val panel = root ?: return@post
+                val params = windowParams ?: return@post
+                if (!prefs.getBoolean(SubtitleAppearancePrefs.HEIGHT_MANUAL, false)) {
+                    params.height = WindowManager.LayoutParams.WRAP_CONTENT
+                    runCatching { windowManager.updateViewLayout(panel, params) }
+                }
+            }
         }
     }
 
