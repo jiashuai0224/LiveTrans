@@ -49,6 +49,7 @@ class SubtitleOverlayController(
     private var dragRawY = 0f
     private var dragStartX = 0
     private var dragStartY = 0
+    private var draggingFromContent = false
     private var resizeRawX = 0f
     private var resizeRawY = 0f
     private var resizeStartWidth = 0
@@ -89,8 +90,44 @@ class SubtitleOverlayController(
             }
             setOnClickListener { revealBackground(); toggleToolbar() }
             setOnTouchListener { _, event ->
-                if (event.actionMasked == MotionEvent.ACTION_DOWN) revealBackground()
-                false
+                when (event.actionMasked) {
+                    MotionEvent.ACTION_DOWN -> {
+                        revealBackground()
+                        if (!locked) {
+                            dragRawX = event.rawX
+                            dragRawY = event.rawY
+                            windowParams?.let { dragStartX = it.x; dragStartY = it.y }
+                            handler.removeCallbacks(startContentDrag)
+                            handler.postDelayed(startContentDrag, LONG_PRESS_DRAG_MS)
+                        }
+                        false
+                    }
+                    MotionEvent.ACTION_MOVE -> {
+                        if (draggingFromContent) {
+                            val params = windowParams
+                            if (params != null) {
+                                params.x = dragStartX + (event.rawX - dragRawX).toInt()
+                                params.y = dragStartY - (event.rawY - dragRawY).toInt()
+                                root?.let { runCatching { windowManager.updateViewLayout(it, params) } }
+                            }
+                            true
+                        } else {
+                            if (kotlin.math.abs(event.rawX - dragRawX) > dp(10) ||
+                                kotlin.math.abs(event.rawY - dragRawY) > dp(10)
+                            ) handler.removeCallbacks(startContentDrag)
+                            false
+                        }
+                    }
+                    MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                        handler.removeCallbacks(startContentDrag)
+                        if (draggingFromContent) {
+                            draggingFromContent = false
+                            persistWindowPosition()
+                            true
+                        } else false
+                    }
+                    else -> false
+                }
             }
         }
 
@@ -257,6 +294,20 @@ class SubtitleOverlayController(
     }
 
     private val cornerHandles = mutableListOf<TextView>()
+
+    private val startContentDrag = Runnable {
+        if (!locked && root != null) {
+            draggingFromContent = true
+            revealBackground()
+        }
+    }
+
+    private fun persistWindowPosition() {
+        windowParams?.let { params ->
+            prefs.edit().putInt(SubtitleAppearancePrefs.POSITION_X, params.x)
+                .putInt(SubtitleAppearancePrefs.POSITION_Y, params.y).apply()
+        }
+    }
 
     private fun resizeWindow(dx: Float, dy: Float) {
         val params = windowParams ?: return
@@ -443,10 +494,7 @@ class SubtitleOverlayController(
         handler.removeCallbacksAndMessages(null)
         prefs.unregisterOnSharedPreferenceChangeListener(appearanceListener)
         val current = root ?: return
-        windowParams?.let {
-            prefs.edit().putInt(SubtitleAppearancePrefs.POSITION_X, it.x)
-                .putInt(SubtitleAppearancePrefs.POSITION_Y, it.y).apply()
-        }
+        persistWindowPosition()
         runCatching { windowManager.removeView(current) }
         root = null
         scroll = null
@@ -473,6 +521,7 @@ class SubtitleOverlayController(
         private const val EMPTY_OVERLAY_TEXT = "LiveTrans 已就绪，等待媒体音频…"
         private const val REVEAL_DURATION_MS = 3_000L
         private const val TOOLBAR_TIMEOUT_MS = 4_000L
+        private const val LONG_PRESS_DRAG_MS = 350L
         private const val UNLOCK_CHIP_TIMEOUT_MS = 3_000L
     }
 }
