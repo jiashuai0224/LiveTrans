@@ -49,7 +49,7 @@ internal class SubtitleCardView(context: Context) : TextView(context) {
             setShadowLayer(0f, 0f, 0f, Color.TRANSPARENT)
         }
         cardBackground.setStroke(
-            dp(0.5f).coerceAtLeast(1).toFloat(),
+            dp(0.5f).coerceAtLeast(1),
             if (palette.shadow && alpha >= 20) 0x1AFFFFFF else Color.TRANSPARENT
         )
         invalidate()
