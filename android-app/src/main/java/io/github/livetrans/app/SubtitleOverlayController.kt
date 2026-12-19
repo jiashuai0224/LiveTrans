@@ -347,6 +347,7 @@ class SubtitleOverlayController(
         }
         if (tools.visibility == View.VISIBLE) hideToolbar() else {
             tools.visibility = View.VISIBLE
+            updateCornerVisibility()
             updateWindowHeight()
             scheduleToolbarHide()
         }
@@ -361,6 +362,7 @@ class SubtitleOverlayController(
     private fun hideToolbar() {
         toolbarGeneration++
         toolbar?.visibility = View.GONE
+        updateCornerVisibility()
         updateWindowHeight()
     }
 
@@ -439,6 +441,11 @@ class SubtitleOverlayController(
         root?.invalidate()
     }
 
+    private fun updateCornerVisibility() {
+        val visible = !locked && toolbar?.visibility == View.VISIBLE
+        cornerHandles.forEach { it.visibility = if (visible) View.VISIBLE else View.GONE }
+    }
+
     private fun revealBackground() {
         revealGeneration++
         val generation = revealGeneration
@@ -446,7 +453,7 @@ class SubtitleOverlayController(
         val palette = prefs.getInt(SubtitleAppearancePrefs.PALETTE, 0)
             .coerceIn(SubtitleCardView.PALETTES.indices)
         content?.applyStyle(fontSize(), palette, alpha)
-        cornerHandles.forEach { it.visibility = if (locked) View.GONE else View.VISIBLE }
+        updateCornerVisibility()
         root?.invalidate()
         handler.postDelayed({
             if (generation == revealGeneration) {
