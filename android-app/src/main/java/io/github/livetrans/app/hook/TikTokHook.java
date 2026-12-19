@@ -242,7 +242,7 @@ public final class TikTokHook implements IXposedHookLoadPackage {
                                     }
                                     signature.append("):").append(method.getReturnType().getName());
                                     String methodSignature = signature.toString();
-                                    emit("TIKTOK_VIDEO_DIAGNOSTIC", className, "abilityInventory",
+                                    emit("TIKTOK_VIDEO_DIAGNOSTIC", owner, "abilityInventory",
                                         false, "abilityClass=" + className +
                                         ";candidateMethod=" + methodSignature,
                                         System.identityHashCode(ability), false);
