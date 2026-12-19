@@ -73,10 +73,14 @@ class SubtitleOverlayController(
             this.text = EMPTY_OVERLAY_TEXT
         }
         val maxCaptionHeight = (appContext.resources.displayMetrics.heightPixels * 0.4f).toInt()
-        val scroller = ScrollView(appContext).apply {
+        val scroller = object : ScrollView(appContext) {
+            override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+                val cappedHeight = View.MeasureSpec.makeMeasureSpec(maxCaptionHeight, View.MeasureSpec.AT_MOST)
+                super.onMeasure(widthMeasureSpec, cappedHeight)
+            }
+        }.apply {
             isFillViewport = false
             isVerticalScrollBarEnabled = true
-            maxHeight = maxCaptionHeight
             overScrollMode = View.OVER_SCROLL_IF_CONTENT_SCROLLS
             addView(text, FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.MATCH_PARENT,
