@@ -67,7 +67,6 @@ public final class TikTokHook implements IXposedHookLoadPackage {
         // probes below are the only ordinary-feed identity sources.
         hookFeedPageStateEvent(lp.classLoader);
         hookPlayerControllerProgress(lp.classLoader);
-        hookLivePreviewIdentity(lp.classLoader);
         hookLiveFragment(lp.classLoader, LIVE_FRAGMENT, new String[] {
             "onResume", "onPause", "onReveal", "onConceal", "startRoom", "endRoom",
             "enterRoom", "onRoomEnter", "onRoomStart", "onRoomChanged"
@@ -585,117 +584,6 @@ public final class TikTokHook implements IXposedHookLoadPackage {
                 ";previousSelectedAid=" + (previous.isEmpty() ? "unknown" : previous) +
                 ";selectedAid=" + aid,
             resolverInstance, false, aid);
-    }
-
-    /**
-     * Detect only the inline LIVE preview binding path observed in TikTok's feed:
-     * LivePreviewPlayerVM#Vb3 -> LivePreviewPlayerWidget#h2 -> Aweme#getAid.
-     * Generic Aweme getter reads remain non-authoritative and never change media identity.
-     */
-    private void hookLivePreviewIdentity(ClassLoader appLoader) {
-        final String expectedClass = "com.ss.android.ugc.aweme.feed.model.Aweme";
-        try {
-            Class<?> loaded = XposedHelpers.findClassIfExists(expectedClass, appLoader);
-            if (loaded != null) installLivePreviewIdentityGetter(loaded);
-
-            // Aweme can be loaded lazily; observe only the exact model class, not arbitrary
-            // methods or objects. This is a single class-load filter, not a class scan.
-            XposedBridge.hookAllMethods(ClassLoader.class, "loadClass", new XC_MethodHook() {
-                @Override protected void afterHookedMethod(MethodHookParam p) {
-                    try {
-                        Object result = p.getResult();
-                        if (result instanceof Class<?> &&
-                            expectedClass.equals(((Class<?>) result).getName())) {
-                            installLivePreviewIdentityGetter((Class<?>) result);
-                        }
-                    } catch (Throwable t) {
-                        XposedBridge.log(TAG + "Live preview class-load probe skipped: " +
-                            t.getClass().getSimpleName());
-                    }
-                }
-            });
-            XposedBridge.log(TAG + "installed exact inline LIVE preview Aweme#getAid probe");
-        } catch (Throwable t) {
-            XposedBridge.log(TAG + "inline LIVE preview identity hook failed: " + t);
-            emit("TIKTOK_PROBE_STATUS", expectedClass, "livePreviewIdentity", false,
-                "stage=live-preview-hook-install-failed;error=" +
-                    t.getClass().getSimpleName(), 0, false);
-        }
-    }
-
-    private void installLivePreviewIdentityGetter(final Class<?> awemeClass) {
-        final String className = awemeClass.getName();
-        synchronized (AWEME_HOOKED_CLASSES) {
-            if (!AWEME_HOOKED_CLASSES.add("live-preview:" + className + "@" +
-                    System.identityHashCode(awemeClass.getClassLoader()))) return;
-        }
-        try {
-            Method method = awemeClass.getDeclaredMethod("getAid");
-            if (method.getParameterTypes().length != 0 ||
-                method.getReturnType() == Void.TYPE) return;
-            method.setAccessible(true);
-            XposedBridge.hookMethod(method, new XC_MethodHook() {
-                @Override protected void afterHookedMethod(MethodHookParam p) {
-                    try {
-                        Object value = p.getResult();
-                        String aid = value == null ? "" : String.valueOf(value).trim();
-                        if (!aid.matches("[0-9]{5,32}")) return;
-
-                        boolean fromInlineLivePreview = false;
-                        boolean sawPreviewVm = false;
-                        boolean sawPreviewWidget = false;
-                        StackTraceElement[] frames = Thread.currentThread().getStackTrace();
-                        for (int i = 0; i < frames.length && i < 32; i++) {
-                            StackTraceElement frame = frames[i];
-                            String owner = frame.getClassName();
-                            String name = frame.getMethodName();
-                            if ("com.ss.android.ugc.aweme.feed.adapter.widget.player.LivePreviewPlayerVM".equals(owner) &&
-                                "Vb3".equals(name)) sawPreviewVm = true;
-                            if ("com.ss.android.ugc.aweme.feed.adapter.widget.player.LivePreviewPlayerWidget".equals(owner) &&
-                                "h2".equals(name)) sawPreviewWidget = true;
-                            if (sawPreviewVm && sawPreviewWidget) {
-                                fromInlineLivePreview = true;
-                                break;
-                            }
-                        }
-                        // TikTok may resolve the preview model in either the VM or
-                        // widget callback, but not necessarily with both frames on the same
-                        // stack (the binding can cross an async/UI callback boundary).
-                        // Both matches are exact class + obfuscated method pairs, so accepting
-                        // either remains scoped to the inline LIVE preview path.
-                        fromInlineLivePreview = sawPreviewVm || sawPreviewWidget;
-                        if (!fromInlineLivePreview) return;
-
-                        String previous;
-                        synchronized (VIDEO_IDENTITY_LOCK) {
-                            previous = lastSelectedFeedPageAid;
-                            if (previous.isEmpty()) previous = lastPlayerControllerAid;
-                            if (aid.equals(previous)) return;
-                            // Share one selected-content baseline so ordinary video -> preview
-                            // -> next video transitions are deduplicated in both directions.
-                            lastSelectedFeedPageAid = aid;
-                        }
-                        int instanceId = p.thisObject == null ? 0 :
-                            System.identityHashCode(p.thisObject);
-                        String signal = "source=LivePreviewPlayerVM#Vb3->LivePreviewPlayerWidget#h2->Aweme#getAid" +
-                            ";previousSelectedAid=" + (previous.isEmpty() ? "unknown" : previous) +
-                            ";previewAid=" + aid;
-                        emit("TIKTOK_LIVE_PREVIEW_IDENTITY_CONFIRMED", className,
-                            "livePreviewIdentityConfirmed", false, signal,
-                            instanceId, false, aid);
-                    } catch (Throwable t) {
-                        XposedBridge.log(TAG + "inline LIVE preview identity probe skipped: " +
-                            t.getClass().getSimpleName());
-                    }
-                }
-            });
-            XposedBridge.log(TAG + "hooked exact inline LIVE preview identity getter class=" +
-                className + " classLoader=" + System.identityHashCode(awemeClass.getClassLoader()));
-        } catch (NoSuchMethodException ignored) {
-            XposedBridge.log(TAG + "inline LIVE preview Aweme#getAid not found");
-        } catch (Throwable t) {
-            XposedBridge.log(TAG + "inline LIVE preview getter hook failed: " + t);
-        }
     }
 
     private void observePlayerControllerVideoIdentity(String playerAid, int playerInstance) {
