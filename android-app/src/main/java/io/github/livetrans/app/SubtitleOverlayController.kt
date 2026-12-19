@@ -33,7 +33,9 @@ class SubtitleOverlayController(
     private val prefs = appContext.getSharedPreferences(SubtitleAppearancePrefs.FILE_NAME, Context.MODE_PRIVATE)
     private val appearanceListener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
         applyAppearance()
-        if (key == SubtitleAppearancePrefs.WINDOW_WIDTH || key == SubtitleAppearancePrefs.WINDOW_HEIGHT) {
+        if (key == SubtitleAppearancePrefs.WINDOW_WIDTH || key == SubtitleAppearancePrefs.WINDOW_HEIGHT ||
+            key == SubtitleAppearancePrefs.HEIGHT_MANUAL
+        ) {
             applyWindowSize()
         }
     }
@@ -70,9 +72,11 @@ class SubtitleOverlayController(
         val text = SubtitleCardView(appContext).apply {
             this.text = EMPTY_OVERLAY_TEXT
         }
+        val maxCaptionHeight = (appContext.resources.displayMetrics.heightPixels * 0.4f).toInt()
         val scroller = ScrollView(appContext).apply {
             isFillViewport = false
             isVerticalScrollBarEnabled = true
+            maxHeight = maxCaptionHeight
             overScrollMode = View.OVER_SCROLL_IF_CONTENT_SCROLLS
             addView(text, FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.MATCH_PARENT,
@@ -141,8 +145,10 @@ class SubtitleOverlayController(
             clipToPadding = false
             addView(card, LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
-                prefs.getInt(SubtitleAppearancePrefs.WINDOW_HEIGHT, dp(180))
-                    .coerceIn(dp(100), (appContext.resources.displayMetrics.heightPixels * 0.65f).toInt())
+                if (prefs.getBoolean(SubtitleAppearancePrefs.HEIGHT_MANUAL, false))
+                    prefs.getInt(SubtitleAppearancePrefs.WINDOW_HEIGHT, dp(180))
+                        .coerceIn(dp(100), (appContext.resources.displayMetrics.heightPixels * 0.4f).toInt())
+                else LinearLayout.LayoutParams.WRAP_CONTENT
             ))
             addView(tools, LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
@@ -189,7 +195,8 @@ class SubtitleOverlayController(
             (appContext.resources.displayMetrics.widthPixels * 0.92f).toInt())
         val params = WindowManager.LayoutParams(
             width.coerceIn(dp(160), appContext.resources.displayMetrics.widthPixels),
-            card.layoutParams.height,
+            if (prefs.getBoolean(SubtitleAppearancePrefs.HEIGHT_MANUAL, false))
+                card.layoutParams.height else WindowManager.LayoutParams.WRAP_CONTENT,
             WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL,
             PixelFormat.TRANSLUCENT,
@@ -455,12 +462,15 @@ class SubtitleOverlayController(
             SubtitleAppearancePrefs.WINDOW_WIDTH,
             (metrics.widthPixels * 0.92f).toInt()
         ).coerceIn(dp(160), metrics.widthPixels)
-        val height = prefs.getInt(
+        val manualHeight = prefs.getBoolean(SubtitleAppearancePrefs.HEIGHT_MANUAL, false)
+        val height = if (manualHeight) prefs.getInt(
             SubtitleAppearancePrefs.WINDOW_HEIGHT, dp(180)
-        ).coerceIn(dp(100), (metrics.heightPixels * 0.65f).toInt())
+        ).coerceIn(dp(100), (metrics.heightPixels * 0.4f).toInt())
+        else LinearLayout.LayoutParams.WRAP_CONTENT
         params.width = width
         card.layoutParams = card.layoutParams.apply { this.height = height }
-        updateWindowHeight(height)
+        params.height = if (manualHeight) height else WindowManager.LayoutParams.WRAP_CONTENT
+        if (toolbar?.visibility == View.VISIBLE) updateWindowHeight(if (manualHeight) height else card.measuredHeight)
         runCatching { windowManager.updateViewLayout(panel, params) }
     }
 
@@ -496,17 +506,24 @@ class SubtitleOverlayController(
         val scroller = scroll ?: return
         val generation = renderGeneration.incrementAndGet()
         val shouldFollow = pinnedToBottom
-        val lines = buildList {
-            snapshot.committedSegments.takeLast(MAX_HISTORY_SEGMENTS).forEach {
-                add(it.translatedText)
-                add("")
-            }
-            snapshot.liveSegments.forEach { add(it.translatedText) }
-        }
+        
         current.post {
             if (renderGeneration.get() != generation || content !== current) return@post
+            val retain = prefs.getInt(SubtitleAppearancePrefs.RETAIN_COUNT, MAX_HISTORY_SEGMENTS).coerceIn(1, MAX_HISTORY_SEGMENTS)
+            val lines = buildList {
+                snapshot.committedSegments.takeLast(retain).forEach { add(it.translatedText); add("") }
+                snapshot.liveSegments.forEach { add(it.translatedText) }
+            }
             current.text = lines.joinToString("\n").trimEnd().ifBlank { EMPTY_OVERLAY_TEXT }
             if (shouldFollow) scroller.post { scroller.smoothScrollTo(0, (current.height - scroller.height).coerceAtLeast(0)) }
+            if (prefs.getBoolean(SubtitleAppearancePrefs.HEIGHT_MANUAL, false)) updateWindowHeight()
+            else {
+                cardPanel?.layoutParams = cardPanel?.layoutParams?.apply { height = LinearLayout.LayoutParams.WRAP_CONTENT }
+                windowParams?.let { params ->
+                    params.height = WindowManager.LayoutParams.WRAP_CONTENT
+                    root?.let { runCatching { windowManager.updateViewLayout(it, params) } }
+                }
+            }
         }
     }
 
@@ -522,8 +539,10 @@ class SubtitleOverlayController(
 
     private fun persistWindowSize() {
         val params = windowParams ?: return
+        val height = cardPanel?.layoutParams?.height ?: params.height
         prefs.edit().putInt(SubtitleAppearancePrefs.WINDOW_WIDTH, params.width)
-            .putInt(SubtitleAppearancePrefs.WINDOW_HEIGHT, cardPanel?.layoutParams?.height ?: params.height)
+            .putInt(SubtitleAppearancePrefs.WINDOW_HEIGHT, height)
+            .putBoolean(SubtitleAppearancePrefs.HEIGHT_MANUAL, true)
             .apply()
     }
 
@@ -583,6 +602,8 @@ internal object SubtitleAppearancePrefs {
     const val PALETTE = "palette"
     const val WINDOW_WIDTH = "window_width"
     const val WINDOW_HEIGHT = "window_height"
+    const val HEIGHT_MANUAL = "window_height_manual"
+    const val RETAIN_COUNT = "retain_count"
     const val POSITION_X = "position_x"
     const val POSITION_Y = "position_y"
     const val LOCKED = "window_locked"
