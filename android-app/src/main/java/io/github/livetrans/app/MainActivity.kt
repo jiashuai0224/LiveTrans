@@ -15,6 +15,7 @@ import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.AdapterView
 import android.widget.Spinner
+import android.widget.SeekBar
 import android.widget.TextView
 import android.widget.Toast
 import android.util.Log
@@ -135,15 +136,36 @@ class MainActivity : ComponentActivity() {
         }, matchWidth())
         val appearancePrefs = getSharedPreferences(SubtitleAppearancePrefs.FILE_NAME, MODE_PRIVATE)
         root.addView(TextView(this).apply {
-            text = "字幕外观"
+            text = "字幕外观设置与预览"
             textSize = 18f
             setPadding(0, dp(18), 0, dp(6))
         }, matchWidth())
-        root.addView(TextView(this).apply {
-            text = "字体大小"
-            textSize = 13f
-        }, matchWidth())
-        val fontSizes = listOf("14", "16", "18", "20", "22", "24")
+
+        val preview = TextView(this).apply {
+            text = "实时中文翻译预览"
+            gravity = Gravity.CENTER
+            setPadding(dp(12), dp(16), dp(12), dp(16))
+            background = android.graphics.drawable.GradientDrawable().apply {
+                cornerRadius = dp(10).toFloat()
+                setColor(android.graphics.Color.BLACK)
+            }
+        }
+        fun refreshPreview() {
+            val palette = appearancePrefs.getInt(SubtitleAppearancePrefs.PALETTE, 0).coerceIn(0, 6)
+            val foregrounds = listOf("#FFFFFF", "#FFFFFF", "#FFE66D", "#8CFFB0", "#70DFFF", "#FFB8D2", "#000000")
+            val backgrounds = listOf("#000000", "#303030", "#000000", "#102820", "#102530", "#301020", "#FFFFFF")
+            preview.textSize = appearancePrefs.getString(SubtitleAppearancePrefs.FONT_SIZE, "16")?.toFloatOrNull() ?: 16f
+            preview.setTextColor(android.graphics.Color.parseColor(foregrounds[palette]))
+            val alpha = appearancePrefs.getInt(SubtitleAppearancePrefs.BG_ALPHA, 65).coerceIn(0, 100)
+            val bg = android.graphics.Color.parseColor(backgrounds[palette])
+            (preview.background as android.graphics.drawable.GradientDrawable).setColor(
+                android.graphics.Color.argb(alpha * 255 / 100, android.graphics.Color.red(bg),
+                    android.graphics.Color.green(bg), android.graphics.Color.blue(bg))
+            )
+        }
+        root.addView(preview, matchWidth())
+        root.addView(TextView(this).apply { text = "字体大小"; textSize = 13f }, matchWidth())
+        val fontSizes = (5..36).map { it.toString() }
         val fontSpinner = Spinner(this).apply {
             adapter = ArrayAdapter(this@MainActivity, android.R.layout.simple_spinner_item, fontSizes).also {
                 it.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item)
@@ -153,34 +175,44 @@ class MainActivity : ComponentActivity() {
                 override fun onNothingSelected(parent: AdapterView<*>?) = Unit
                 override fun onItemSelected(parent: AdapterView<*>?, view: android.view.View?, position: Int, id: Long) {
                     appearancePrefs.edit().putString(SubtitleAppearancePrefs.FONT_SIZE, fontSizes[position]).apply()
+                    refreshPreview()
                 }
             }
         }
         root.addView(fontSpinner, matchWidth())
-        root.addView(TextView(this).apply {
-            text = "字体颜色"
-            textSize = 13f
-        }, matchWidth())
-        val colorOptions = listOf(
-            "白色" to "#FFFFFF",
-            "暖黄色" to "#FFE66D",
-            "青色" to "#70E1FF",
-            "绿色" to "#8CFF9A",
-        )
-        val colorSpinner = Spinner(this).apply {
-            adapter = ArrayAdapter(this@MainActivity, android.R.layout.simple_spinner_item, colorOptions.map { it.first }).also {
+        root.addView(TextView(this).apply { text = "主题配色"; textSize = 13f }, matchWidth())
+        val palettes = listOf("墨色", "经典白", "影院黄", "薄荷绿", "天空蓝", "樱花粉", "白底黑字")
+        val paletteSpinner = Spinner(this).apply {
+            adapter = ArrayAdapter(this@MainActivity, android.R.layout.simple_spinner_item, palettes).also {
                 it.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item)
             }
-            val savedColor = appearancePrefs.getString(SubtitleAppearancePrefs.FONT_COLOR, "#FFFFFF")
-            setSelection(colorOptions.indexOfFirst { it.second.equals(savedColor, ignoreCase = true) }.coerceAtLeast(0))
+            setSelection(appearancePrefs.getInt(SubtitleAppearancePrefs.PALETTE, 0).coerceIn(0, palettes.lastIndex))
             onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
                 override fun onNothingSelected(parent: AdapterView<*>?) = Unit
                 override fun onItemSelected(parent: AdapterView<*>?, view: android.view.View?, position: Int, id: Long) {
-                    appearancePrefs.edit().putString(SubtitleAppearancePrefs.FONT_COLOR, colorOptions[position].second).apply()
+                    appearancePrefs.edit().putInt(SubtitleAppearancePrefs.PALETTE, position).apply()
+                    refreshPreview()
                 }
             }
         }
-        root.addView(colorSpinner, matchWidth())
+        root.addView(paletteSpinner, matchWidth())
+        root.addView(TextView(this).apply { text = "背景透明度"; textSize = 13f }, matchWidth())
+        val alphaSeek = SeekBar(this).apply {
+            max = 100
+            progress = appearancePrefs.getInt(SubtitleAppearancePrefs.BG_ALPHA, 65).coerceIn(0, 100)
+            setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+                override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) {
+                    if (fromUser) {
+                        appearancePrefs.edit().putInt(SubtitleAppearancePrefs.BG_ALPHA, progress).apply()
+                        refreshPreview()
+                    }
+                }
+                override fun onStartTrackingTouch(seekBar: SeekBar?) = Unit
+                override fun onStopTrackingTouch(seekBar: SeekBar?) = Unit
+            })
+        }
+        root.addView(alphaSeek, matchWidth())
+        refreshPreview()
         root.addView(TextView(this).apply {
             text = "媒体切换会建立新的隔离会话；已完成字幕在重连时保留，切换媒体时按规则清理。音频只在检测到活动媒体会话后送入模型。"
             textSize = 12f
