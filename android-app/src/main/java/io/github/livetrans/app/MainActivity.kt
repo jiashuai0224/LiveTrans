@@ -203,20 +203,14 @@ class MainActivity : ComponentActivity() {
         var widthPercent = (appearancePrefs.getInt(
             SubtitleAppearancePrefs.WINDOW_WIDTH, (screenWidth * 0.92f).toInt()
         ) * 100f / screenWidth).toInt().coerceIn(40, 100)
-        var cardHeight = appearancePrefs.getInt(
-            SubtitleAppearancePrefs.WINDOW_HEIGHT, dp(180)
-        ).coerceIn(dp(100), (screenHeight * 0.65f).toInt())
-        var heightPercent = (cardHeight * 100f / screenHeight).toInt().coerceIn(10, 65)
+        var retainCount = appearancePrefs.getInt(SubtitleAppearancePrefs.RETAIN_COUNT, 10).coerceIn(1, 10)
 
         fun updatePreview() {
             preview.applyStyle(fontSize, selectedPalette, bgAlpha)
             val previewWidth = ((screenWidth * 0.82f) * widthPercent / 100f).toInt()
             preview.layoutParams = (preview.layoutParams as FrameLayout.LayoutParams).apply {
                 width = previewWidth.coerceAtLeast(dp(120))
-                height = (dp(132) * heightPercent / 65f).toInt().coerceIn(dp(34), dp(108))
-            }
-            previewStage.layoutParams = previewStage.layoutParams.apply {
-                height = (dp(132) + dp(12) * (heightPercent / 65f)).toInt()
+                height = FrameLayout.LayoutParams.WRAP_CONTENT
             }
             preview.requestLayout()
         }
@@ -344,28 +338,37 @@ class MainActivity : ComponentActivity() {
                 override fun onStopTrackingTouch(seekBar: SeekBar?) = Unit
             })
         }, matchWidth())
-        val heightLabel = settingLabel("字幕高度  $heightPercent%")
-        sizeCard.addView(heightLabel, matchWidth())
-        sizeCard.addView(SeekBar(this).apply {
-            max = 55
-            progress = heightPercent - 10
-            contentDescription = "字幕高度"
+        host.addView(sizeCard, matchWidth())
+
+        host.addView(sectionTitle("字幕显示"), matchWidth())
+        val displayCard = cardBox()
+        val retainLabel = settingLabel("保留句数  $retainCount 句")
+        displayCard.addView(retainLabel, matchWidth())
+        displayCard.addView(SeekBar(this).apply {
+            max = 9
+            progress = retainCount - 1
+            contentDescription = "保留句数"
             setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
                 override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) {
                     if (!fromUser) return
-                    heightPercent = progress + 10
-                    cardHeight = (screenHeight * heightPercent / 100f).toInt()
-                    appearancePrefs.edit().putInt(SubtitleAppearancePrefs.WINDOW_HEIGHT, cardHeight).apply()
-                    heightLabel.text = "字幕高度  $heightPercent%"
+                    retainCount = progress + 1
+                    appearancePrefs.edit().putInt(SubtitleAppearancePrefs.RETAIN_COUNT, retainCount).apply()
+                    retainLabel.text = "保留句数  $retainCount 句"
                 }
                 override fun onStartTrackingTouch(seekBar: SeekBar?) = Unit
                 override fun onStopTrackingTouch(seekBar: SeekBar?) = Unit
             })
         }, matchWidth())
-        host.addView(sizeCard, matchWidth())
+        displayCard.addView(TextView(this).apply {
+            text = "字幕框高度会根据字体大小和当前字幕内容自动调整；内容过多时可在字幕框内滚动查看。"
+            textSize = 12f
+            setTextColor(0xFF777780.toInt())
+            setPadding(dp(2), dp(8), dp(2), dp(4))
+        }, matchWidth())
+        host.addView(displayCard, matchWidth())
 
         host.addView(TextView(this).apply {
-            text = "悬浮字幕只显示中文译文，最多保留最近10段。切换视频或直播时，按 LiveTrans 现有媒体会话规则清空字幕。"
+            text = "悬浮字幕只显示中文译文，最多保留最近 $retainCount 段。切换视频或直播时，按 LiveTrans 现有媒体会话规则清空字幕。"
             textSize = 12f
             setTextColor(0xFF777780.toInt())
             setPadding(dp(6), dp(12), dp(6), dp(18))
@@ -379,14 +382,15 @@ class MainActivity : ComponentActivity() {
                 selectedPalette = 0
                 bgAlpha = 78
                 widthPercent = 92
-                cardHeight = dp(180)
-                heightPercent = (cardHeight * 100f / screenHeight).toInt().coerceIn(10, 65)
+                retainCount = 10
                 appearancePrefs.edit()
                     .putString(SubtitleAppearancePrefs.FONT_SIZE, "13")
                     .putInt(SubtitleAppearancePrefs.PALETTE, 0)
                     .putInt(SubtitleAppearancePrefs.BG_ALPHA, 78)
                     .putInt(SubtitleAppearancePrefs.WINDOW_WIDTH, (screenWidth * 0.92f).toInt())
-                    .putInt(SubtitleAppearancePrefs.WINDOW_HEIGHT, cardHeight)
+                    .remove(SubtitleAppearancePrefs.WINDOW_HEIGHT)
+                    .putBoolean(SubtitleAppearancePrefs.HEIGHT_MANUAL, false)
+                    .putInt(SubtitleAppearancePrefs.RETAIN_COUNT, 10)
                     .apply()
                 host.removeAllViews()
                 buildSubtitlePage(host)
