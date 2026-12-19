@@ -435,7 +435,7 @@ class SubtitleForegroundService : Service() {
                     val capturedAt = bridge?.latestCaptureTimestampMs() ?: 0L
                     if (capturedAt > 0L) {
                         recognitionResponseLatencyMs =
-                            ((System.nanoTime() / 1_000_000L) - capturedAt).coerceAtLeast(0L)
+                            (SystemClock.elapsedRealtime() - capturedAt).coerceAtLeast(0L)
                         overlay?.setTimingMetrics(recognitionResponseLatencyMs, translationResponseLatencyMs)
                         DiagnosticLogger.info(this@SubtitleForegroundService, "TranslationTiming",
                             "Input transcription response latency from latest captured audio=${recognitionResponseLatencyMs}ms")
