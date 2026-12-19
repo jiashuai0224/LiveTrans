@@ -58,8 +58,9 @@ public final class TikTokHook implements IXposedHookLoadPackage {
         currentProcessName = lp.processName;
         XposedBridge.log(TAG + "loaded in TikTok process " + lp.processName + "; pid=" + android.os.Process.myPid());
         hookApplicationContextCapture();
-        HookPcmSocketClient.start();
-        hookAudioTrackWrites();
+        // AudioTrack.write interception is disabled: LiveTrans uses Android Playback Capture
+        // as its primary TikTok audio source. Do not add per-write work inside TikTok's playback
+        // thread when Hook PCM is not selected by the receiver.
         // Keep only narrowly targeted identity/lifecycle hooks. Generic pager-method discovery,
         // global Fragment lifecycle probes, Activity instrumentation, and Aweme getter tracing
         // were diagnostic-only; they added work to TikTok's UI/class-loading paths and are not
