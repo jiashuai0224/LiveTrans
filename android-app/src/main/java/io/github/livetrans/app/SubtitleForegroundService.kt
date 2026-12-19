@@ -413,7 +413,7 @@ class SubtitleForegroundService : Service() {
                 }
                 is GeminiLiveEvent.Failed -> {
                     geminiRuntimeStatus = "故障"
-                    overlay?.setRuntimeStatus(audioRuntimeStatus, geminiRuntimeStatus, event.cause?.javaClass?.simpleName)
+                    overlay?.setRuntimeStatus(audioRuntimeStatus, geminiRuntimeStatus, event.category)
                 }
                 is GeminiLiveEvent.Closed -> {
                     geminiRuntimeStatus = "已断开"
