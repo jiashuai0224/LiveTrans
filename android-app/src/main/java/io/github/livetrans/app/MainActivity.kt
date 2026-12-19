@@ -203,7 +203,6 @@ class MainActivity : ComponentActivity() {
         var widthPercent = (appearancePrefs.getInt(
             SubtitleAppearancePrefs.WINDOW_WIDTH, (screenWidth * 0.92f).toInt()
         ) * 100f / screenWidth).toInt().coerceIn(40, 100)
-        var retainCount = appearancePrefs.getInt(SubtitleAppearancePrefs.RETAIN_COUNT, 10).coerceIn(1, 10)
         var textAlignment = appearancePrefs.getInt(SubtitleAppearancePrefs.TEXT_ALIGNMENT, 1).coerceIn(0, 2)
 
         fun updatePreview() {
@@ -366,23 +365,6 @@ class MainActivity : ComponentActivity() {
 
         host.addView(sectionTitle("字幕显示"), matchWidth())
         val displayCard = cardBox()
-        val retainLabel = settingLabel("保留句数  $retainCount 句")
-        displayCard.addView(retainLabel, matchWidth())
-        displayCard.addView(SeekBar(this).apply {
-            max = 9
-            progress = retainCount - 1
-            contentDescription = "保留句数"
-            setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
-                override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) {
-                    if (!fromUser) return
-                    retainCount = progress + 1
-                    appearancePrefs.edit().putInt(SubtitleAppearancePrefs.RETAIN_COUNT, retainCount).apply()
-                    retainLabel.text = "保留句数  $retainCount 句"
-                }
-                override fun onStartTrackingTouch(seekBar: SeekBar?) = Unit
-                override fun onStopTrackingTouch(seekBar: SeekBar?) = Unit
-            })
-        }, matchWidth())
         displayCard.addView(android.widget.Switch(this).apply {
             text = "显示识别和翻译用时"
             textSize = 13f
@@ -391,16 +373,10 @@ class MainActivity : ComponentActivity() {
                 appearancePrefs.edit().putBoolean(SubtitleAppearancePrefs.SHOW_TIMING, checked).apply()
             }
         }, matchWidth())
-        displayCard.addView(TextView(this).apply {
-            text = "字幕框高度会根据字体大小和当前字幕内容自动调整；内容过多时可在字幕框内滚动查看。"
-            textSize = 12f
-            setTextColor(0xFF777780.toInt())
-            setPadding(dp(2), dp(8), dp(2), dp(4))
-        }, matchWidth())
         host.addView(displayCard, matchWidth())
 
         host.addView(TextView(this).apply {
-            text = "悬浮字幕只显示中文译文，最多保留最近 $retainCount 段。切换视频或直播时，按 LiveTrans 现有媒体会话规则清空字幕。"
+            text = "悬浮字幕只显示中文译文，最多保留最近 10 段。切换视频或直播时，按 LiveTrans 现有媒体会话规则清空字幕。"
             textSize = 12f
             setTextColor(0xFF777780.toInt())
             setPadding(dp(6), dp(12), dp(6), dp(18))
