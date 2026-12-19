@@ -67,6 +67,16 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         DiagnosticLogger.info(this, "MainActivity", "Application opened sdk=" + Build.VERSION.SDK_INT + " package=" + packageName)
+        apiKeyInput = EditText(this).apply {
+            hint = "粘贴 Gemini API Key"
+            inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
+            setSingleLine(true)
+            setText(vault.read().orEmpty())
+        }
+        status = TextView(this).apply {
+            text = "填写 API Key 后，授权媒体音频采集即可开始。"
+            textSize = 13f
+        }
 
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -90,7 +100,7 @@ class MainActivity : ComponentActivity() {
         val pageHost = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         val pageScroll = android.widget.ScrollView(this).apply {
             isFillViewport = true
-            addView(pageHost, android.widget.ScrollView.LayoutParams(
+            addView(pageHost, ViewGroup.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
             ))
         }
@@ -210,18 +220,9 @@ class MainActivity : ComponentActivity() {
             text = "Gemini API Key"
             textSize = 14f
         }, matchWidth())
-        apiKeyInput = EditText(this).apply {
-            hint = "粘贴 Gemini API Key"
-            inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
-            setSingleLine(true)
-            setText(vault.read().orEmpty())
-        }
         host.addView(apiKeyInput, matchWidth())
-        status = TextView(this).apply {
-            text = if (SubtitleForegroundService.running) "LiveTrans 正在运行" else "填写 API Key 后，授权媒体音频采集即可开始。"
-            textSize = 13f
-            setPadding(0, dp(12), 0, dp(12))
-        }
+        status.text = if (SubtitleForegroundService.running) "LiveTrans 正在运行" else "填写 API Key 后，授权媒体音频采集即可开始。"
+        status.setPadding(0, dp(12), 0, dp(12))
         host.addView(status, matchWidth())
         host.addView(Button(this).apply {
             text = "授权并开始翻译"
