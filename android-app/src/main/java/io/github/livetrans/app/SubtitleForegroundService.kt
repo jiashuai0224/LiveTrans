@@ -71,6 +71,9 @@ class SubtitleForegroundService : Service() {
                 "Heartbeat runtime=" + runtimeStarted + " sessionActive=" + (session != null) +
                     " media=" + (session?.mediaKey?.value ?: "none") + " hookMediaActive=" + hookMediaActive +
                     " playbackTimestamp=" + playbackAt + " hookTimestamp=" + hookAt +
+                    " elapsedRealtimeMs=" + SystemClock.elapsedRealtime() +
+                    " monotonicMs=" + (System.nanoTime() / 1_000_000L) +
+                    " clockOffsetMs=" + (SystemClock.elapsedRealtime() - System.nanoTime() / 1_000_000L) +
                     " hookFrameAgeMs=" + hookAge + " selectedSource=" + (compositeSource?.selectedSourceKind()?.name ?: "unknown"))
             diagnosticHandler.postDelayed(this, 15_000L)
         }
@@ -435,7 +438,7 @@ class SubtitleForegroundService : Service() {
                     val capturedAt = bridge?.latestCaptureTimestampMs() ?: 0L
                     if (capturedAt > 0L) {
                         recognitionResponseLatencyMs =
-                            (SystemClock.elapsedRealtime() - capturedAt).coerceAtLeast(0L)
+                            (audioClockNowMs() - capturedAt).coerceAtLeast(0L)
                         overlay?.setTimingMetrics(recognitionResponseLatencyMs, translationResponseLatencyMs)
                         DiagnosticLogger.info(this@SubtitleForegroundService, "TranslationTiming",
                             "Input transcription response latency from latest captured audio=${recognitionResponseLatencyMs}ms")
@@ -444,7 +447,7 @@ class SubtitleForegroundService : Service() {
                 is GeminiLiveEvent.OutputTranscript -> {
                     val capturedAt = bridge?.latestCaptureTimestampMs() ?: 0L
                     if (capturedAt > 0L) {
-                        val totalResponse = (SystemClock.elapsedRealtime() - capturedAt).coerceAtLeast(0L)
+                        val totalResponse = (audioClockNowMs() - capturedAt).coerceAtLeast(0L)
                         translationResponseLatencyMs = totalResponse
                         overlay?.setTimingMetrics(recognitionResponseLatencyMs, translationResponseLatencyMs)
                         if (!firstTranslationLatencyLogged && mediaSessionStartedAtMs > 0L) {
@@ -485,6 +488,17 @@ class SubtitleForegroundService : Service() {
                     "Cleared floating subtitle overlay after session stop media=${previous.mediaKey.value}")
             }
         }
+    }
+
+    /**
+     * Capture timestamps use source-specific monotonic clocks:
+     * Android AudioRecord timestamps use TIMEBASE_MONOTONIC (System.nanoTime),
+     * while the LSPosed producer timestamps use SystemClock.elapsedRealtime.
+     */
+    private fun audioClockNowMs(): Long = when (compositeSource?.selectedSourceKind()) {
+        AudioSourceKind.ANDROID_PLAYBACK -> System.nanoTime() / 1_000_000L
+        AudioSourceKind.LSPOSED_HOOK -> SystemClock.elapsedRealtime()
+        null -> SystemClock.elapsedRealtime()
     }
 
     private fun applyEffects(effects: List<CoordinatorEffect>) {
