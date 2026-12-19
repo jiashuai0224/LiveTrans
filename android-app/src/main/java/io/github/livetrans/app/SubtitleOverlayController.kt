@@ -552,14 +552,7 @@ class SubtitleOverlayController(
             val recognition = recognitionLatencyMs?.let { "${it}ms" } ?: "等待"
             val translation = translationLatencyMs?.let { "${it}ms" } ?: "等待"
             view.text = "识别用时：$recognition  ·  翻译用时：$translation"
-            root?.post {
-                val panel = root ?: return@post
-                val params = windowParams ?: return@post
-                if (!prefs.getBoolean(SubtitleAppearancePrefs.HEIGHT_MANUAL, false)) {
-                    params.height = WindowManager.LayoutParams.WRAP_CONTENT
-                    runCatching { windowManager.updateViewLayout(panel, params) }
-                }
-            }
+            root?.post { updateWindowHeight() }
         }
     }
 
