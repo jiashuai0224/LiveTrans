@@ -90,6 +90,8 @@ class MainActivity : ComponentActivity() {
 
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
+            clipChildren = false
+            clipToPadding = false
             setPadding(dp(16), dp(18), dp(16), dp(12))
         }
         root.addView(TextView(this).apply {
@@ -107,9 +109,15 @@ class MainActivity : ComponentActivity() {
             isHorizontalScrollBarEnabled = false
         }
         val tabs = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        val pageHost = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        val pageHost = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            clipChildren = false
+            clipToPadding = false
+        }
         val pageScroll = android.widget.ScrollView(this).apply {
             isFillViewport = true
+            clipChildren = false
+            clipToPadding = false
             addView(pageHost, ViewGroup.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
             ))
@@ -166,7 +174,10 @@ class MainActivity : ComponentActivity() {
         root.addView(navigation, matchWidth())
         root.addView(pageScroll, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f
-        ))
+        ).apply {
+            // Extend the scrolling content viewport through the root's right inset.
+            marginEnd = -dp(16)
+        })
         setContentView(root)
         showPage(selectedPage)
     }
@@ -199,7 +210,7 @@ class MainActivity : ComponentActivity() {
         ).apply {
             // card content starts 14dp inside its edge; root content has a 16dp inset.
             // A -30dp end margin carries the track to the physical screen edge.
-            marginEnd = -dp(30)
+            marginEnd = -dp(14)
             bottomMargin = dp(10)
         }
 
