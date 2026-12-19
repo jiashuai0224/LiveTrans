@@ -254,7 +254,7 @@ class SubtitleOverlayController(
 
     private fun addCornerHandle(panel: FrameLayout, glyph: String, gravity: Int, corner: Corner) {
         val handle = label(glyph, 20f).apply {
-            gravity = Gravity.CENTER
+            this.gravity = Gravity.CENTER
             setTextColor(Color.WHITE)
             setPadding(dp(7), dp(2), dp(7), dp(2))
             visibility = View.GONE
