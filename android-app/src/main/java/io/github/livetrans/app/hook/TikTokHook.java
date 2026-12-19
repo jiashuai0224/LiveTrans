@@ -604,6 +604,7 @@ public final class TikTokHook implements IXposedHookLoadPackage {
                                             if (nestedAid.matches("[0-9]{5,32}")) {
                                                 out.append(":awemeAid=").append(nestedAid);
                                             }
+                                            appendPreviewCollectionSummary(out, nestedValue);
                                         }
                                     } catch (Throwable ignored) {
                                         out.append("unreadable");
@@ -626,6 +627,71 @@ public final class TikTokHook implements IXposedHookLoadPackage {
             type = type.getSuperclass();
         }
         out.append(";").append(wantedField).append("Snapshot=not-found");
+    }
+
+    /**
+     * Summarize only bounded Map/Set contents reachable from the two named preview-owner
+     * references. Values are represented by safe scalar/type metadata; no arbitrary toString()
+     * calls, recursive traversal, callbacks, or mutation are performed.
+     */
+    private static void appendPreviewCollectionSummary(StringBuilder out, Object value) {
+        if (value instanceof Map<?, ?>) {
+            Map<?, ?> map = (Map<?, ?>) value;
+            out.append(":mapSize=").append(map.size()).append(":mapEntries=");
+            int count = 0;
+            try {
+                for (Map.Entry<?, ?> entry : map.entrySet()) {
+                    if (count >= 6) break;
+                    if (count > 0) out.append(",");
+                    appendPreviewCollectionItem(out, entry.getKey(), true);
+                    out.append("->");
+                    appendPreviewCollectionItem(out, entry.getValue(), false);
+                    count++;
+                }
+            } catch (Throwable t) {
+                out.append("unavailable:").append(t.getClass().getSimpleName());
+            }
+            if (map.size() > count) out.append(",...");
+        } else if (value instanceof Set<?>) {
+            Set<?> set = (Set<?>) value;
+            out.append(":setSize=").append(set.size()).append(":setItems=");
+            int count = 0;
+            try {
+                for (Object item : set) {
+                    if (count >= 6) break;
+                    if (count > 0) out.append(",");
+                    appendPreviewCollectionItem(out, item, false);
+                    count++;
+                }
+            } catch (Throwable t) {
+                out.append("unavailable:").append(t.getClass().getSimpleName());
+            }
+            if (set.size() > count) out.append(",...");
+        }
+    }
+
+    private static void appendPreviewCollectionItem(StringBuilder out, Object item,
+                                                     boolean key) {
+        if (item == null) {
+            out.append("null");
+        } else if (item instanceof Boolean || item instanceof Number ||
+                item instanceof Enum<?>) {
+            out.append(item.getClass().getSimpleName()).append(":").append(item);
+        } else if (item instanceof String) {
+            String text = (String) item;
+            out.append("String(").append(text.length()).append(")");
+            String lower = text.toLowerCase(java.util.Locale.ROOT);
+            if (key || lower.contains("id") || lower.contains("room") ||
+                    lower.contains("live") || lower.contains("preview") ||
+                    lower.contains("type") || lower.contains("state")) {
+                if (text.length() <= 64) out.append(":").append(text);
+            }
+        } else {
+            out.append(item.getClass().getName()).append("@")
+                .append(System.identityHashCode(item));
+            String aid = directAwemeAid(item);
+            if (aid.matches("[0-9]{5,32}")) out.append(":awemeAid=").append(aid);
+        }
     }
 
     private static void appendPreviewDiagnosticValue(StringBuilder out, String fieldName,
