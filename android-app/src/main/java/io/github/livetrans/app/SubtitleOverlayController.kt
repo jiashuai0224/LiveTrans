@@ -38,6 +38,7 @@ class SubtitleOverlayController(
         ) {
             applyWindowSize()
         }
+        if (key == SubtitleAppearancePrefs.RETAIN_COUNT) latestSnapshot?.let(::render)
     }
     private var root: LinearLayout? = null
     private var cardPanel: FrameLayout? = null
@@ -47,6 +48,7 @@ class SubtitleOverlayController(
     private var unlockChip: TextView? = null
     private var runtimeStatus: TextView? = null
     private var windowParams: WindowManager.LayoutParams? = null
+    private var latestSnapshot: CoordinatorSnapshot? = null
     private var pinnedToBottom = true
     private var locked = false
     private var paused = false
@@ -521,6 +523,7 @@ class SubtitleOverlayController(
     }
 
     fun render(snapshot: CoordinatorSnapshot) {
+        latestSnapshot = snapshot
         val current = content ?: return
         val scroller = scroll ?: return
         val generation = renderGeneration.incrementAndGet()
@@ -548,6 +551,7 @@ class SubtitleOverlayController(
 
     fun clear() {
         val generation = renderGeneration.incrementAndGet()
+        latestSnapshot = null
         val current = content ?: return
         current.post {
             if (renderGeneration.get() != generation || content !== current) return@post
