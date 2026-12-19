@@ -1159,8 +1159,10 @@ public final class TikTokHook implements IXposedHookLoadPackage {
                     else XposedBridge.log(TAG + "hooked " + key + " x" + hooks.size());
                 } catch (Throwable t) { XposedBridge.log(TAG + "hook failed " + key + ": " + t); }
             }
-            hookDiscoveredRoomCallbacks(type, className);
-            hookCandidateCallbacks(type, className);
+            // Keep only the explicitly named LIVE lifecycle callbacks above.
+            // Runtime method discovery and reflective hooks across the LIVE class hierarchy
+            // are disabled: they add unnecessary hooks to TikTok's playback/UI process and
+            // are not required for the confirmed room lifecycle events.
         } catch (Throwable t) { XposedBridge.log(TAG + "class unavailable " + className + ": " + t); }
     }
 
