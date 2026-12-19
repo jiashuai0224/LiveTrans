@@ -142,72 +142,255 @@ class MainActivity : ComponentActivity() {
 
     private fun buildSubtitlePage(host: LinearLayout) {
         val appearancePrefs = getSharedPreferences(SubtitleAppearancePrefs.FILE_NAME, MODE_PRIVATE)
-        fun label(value: String) = TextView(this).apply {
+        val density = resources.displayMetrics.density
+        fun dp(value: Int) = (value * density).toInt()
+        fun sectionTitle(value: String) = TextView(this).apply {
             text = value
-            textSize = 14f
-            setPadding(dp(2), dp(12), dp(2), dp(4))
+            textSize = 15f
+            setTypeface(typeface, android.graphics.Typeface.BOLD)
+            setPadding(dp(4), dp(18), dp(4), dp(8))
         }
-        val preview = SubtitleCardView(this).apply { text = "实时中文翻译预览" }
-        fun refreshPreview() {
-            val palette = appearancePrefs.getInt(SubtitleAppearancePrefs.PALETTE, 0)
-                .coerceIn(SubtitleCardView.PALETTES.indices)
-            val size = appearancePrefs.getString(SubtitleAppearancePrefs.FONT_SIZE, "13")?.toFloatOrNull() ?: 13f
-            val alpha = appearancePrefs.getInt(SubtitleAppearancePrefs.BG_ALPHA, 78).coerceIn(0, 100)
-            preview.applyStyle(size, palette, alpha)
+        fun settingLabel(value: String) = TextView(this).apply {
+            text = value
+            textSize = 13f
+            setPadding(dp(2), dp(12), dp(2), dp(2))
         }
-        host.addView(label("字幕样式预览"), matchWidth())
-        host.addView(preview, matchWidth())
-        host.addView(label("字体大小"), matchWidth())
-        val fontSizes = (5..36).map { it.toString() }
-        host.addView(Spinner(this).apply {
-            adapter = ArrayAdapter(this@MainActivity, android.R.layout.simple_spinner_item, fontSizes).also {
-                it.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item)
+        fun cardBox(): LinearLayout = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(14), dp(12), dp(14), dp(12))
+            background = android.graphics.drawable.GradientDrawable().apply {
+                setColor(0xFFF4F4F6.toInt())
+                cornerRadius = dp(14).toFloat()
+                setStroke(dp(1), 0xFFE2E2E6.toInt())
             }
-            setSelection(fontSizes.indexOf(appearancePrefs.getString(SubtitleAppearancePrefs.FONT_SIZE, "13")).coerceAtLeast(0))
-            onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
-                override fun onNothingSelected(parent: AdapterView<*>?) = Unit
-                override fun onItemSelected(parent: AdapterView<*>?, view: android.view.View?, position: Int, id: Long) {
-                    appearancePrefs.edit().putString(SubtitleAppearancePrefs.FONT_SIZE, fontSizes[position]).apply()
-                    refreshPreview()
+        }
+
+        // SimulSub-style preview stage: the sample subtitle is anchored to the bottom
+        // of a dimmed video-like frame and updates with every setting below.
+        val previewStage = FrameLayout(this).apply {
+            minimumHeight = dp(132)
+            background = android.graphics.drawable.GradientDrawable(
+                android.graphics.drawable.GradientDrawable.Orientation.TOP_BOTTOM,
+                intArrayOf(0xFF55555E.toInt(), 0xFF25252B.toInt())
+            ).apply { cornerRadius = dp(10).toFloat() }
+        }
+        val previewHolder = FrameLayout(this).apply {
+            setPadding(dp(8), 0, dp(8), 0)
+        }
+        previewStage.addView(previewHolder, FrameLayout.LayoutParams(
+            FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.WRAP_CONTENT,
+            Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
+        ).apply { setMargins(0, dp(10), 0, dp(12)) })
+        val preview = SubtitleCardView(this).apply {
+            text = "这是一段实时中文翻译\n字幕效果预览"
+            gravity = Gravity.CENTER
+        }
+        previewHolder.addView(preview, FrameLayout.LayoutParams(
+            (resources.displayMetrics.widthPixels * 0.82f).toInt(),
+            FrameLayout.LayoutParams.WRAP_CONTENT,
+            Gravity.CENTER_HORIZONTAL
+        ))
+
+        val palettes = SubtitleCardView.PALETTES
+        var selectedPalette = appearancePrefs.getInt(SubtitleAppearancePrefs.PALETTE, 0)
+            .coerceIn(palettes.indices)
+        var fontSize = (appearancePrefs.getString(SubtitleAppearancePrefs.FONT_SIZE, "13")
+            ?.toFloatOrNull() ?: 13f).coerceIn(5f, 36f)
+        var bgAlpha = appearancePrefs.getInt(SubtitleAppearancePrefs.BG_ALPHA, 78).coerceIn(0, 100)
+        val screenWidth = resources.displayMetrics.widthPixels
+        val screenHeight = resources.displayMetrics.heightPixels
+        var widthPercent = (appearancePrefs.getInt(
+            SubtitleAppearancePrefs.WINDOW_WIDTH, (screenWidth * 0.92f).toInt()
+        ) * 100f / screenWidth).toInt().coerceIn(40, 100)
+        var cardHeight = appearancePrefs.getInt(
+            SubtitleAppearancePrefs.WINDOW_HEIGHT, dp(180)
+        ).coerceIn(dp(100), (screenHeight * 0.65f).toInt())
+        var heightPercent = (cardHeight * 100f / screenHeight).toInt().coerceIn(10, 65)
+
+        fun updatePreview() {
+            preview.applyStyle(fontSize, selectedPalette, bgAlpha)
+            val previewWidth = ((screenWidth * 0.82f) * widthPercent / 100f).toInt()
+            preview.layoutParams = (preview.layoutParams as FrameLayout.LayoutParams).apply {
+                width = previewWidth.coerceAtLeast(dp(120))
+            }
+            preview.requestLayout()
+        }
+
+        host.addView(sectionTitle("外观"), matchWidth())
+        val appearanceCard = cardBox()
+        appearanceCard.addView(previewStage, LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT, dp(132)
+        ))
+
+        appearanceCard.addView(settingLabel("字幕配色"), matchWidth())
+        val paletteScroll = android.widget.HorizontalScrollView(this).apply {
+            isHorizontalScrollBarEnabled = false
+            clipToPadding = false
+        }
+        val paletteRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        fun renderPalettes() {
+            paletteRow.removeAllViews()
+            palettes.forEachIndexed { index, palette ->
+                val chosen = index == selectedPalette
+                val chip = LinearLayout(this).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    gravity = Gravity.CENTER_VERTICAL
+                    setPadding(dp(10), dp(7), dp(12), dp(7))
+                    background = android.graphics.drawable.GradientDrawable().apply {
+                        cornerRadius = dp(22).toFloat()
+                        setColor(0xFFFFFFFF.toInt())
+                        setStroke(dp(if (chosen) 2 else 1), if (chosen) 0xFF33333A.toInt() else 0xFFD8D8DE.toInt())
+                    }
+                    contentDescription = palette.name + if (chosen) "，已选" else ""
+                    addView(TextView(this@MainActivity).apply {
+                        text = "字"
+                        gravity = Gravity.CENTER
+                        textSize = 12f
+                        setTypeface(typeface, android.graphics.Typeface.BOLD)
+                        setTextColor(palette.foreground)
+                        background = android.graphics.drawable.GradientDrawable().apply {
+                            shape = android.graphics.drawable.GradientDrawable.OVAL
+                            setColor(palette.background)
+                        }
+                    }, LinearLayout.LayoutParams(dp(28), dp(28)))
+                    addView(TextView(this@MainActivity).apply {
+                        text = palette.name
+                        textSize = 13f
+                        setTextColor(0xFF24242A.toInt())
+                    }, LinearLayout.LayoutParams(
+                        LinearLayout.LayoutParams.WRAP_CONTENT,
+                        LinearLayout.LayoutParams.WRAP_CONTENT
+                    ).apply { marginStart = dp(7) })
+                    setOnClickListener {
+                        selectedPalette = index
+                        appearancePrefs.edit().putInt(SubtitleAppearancePrefs.PALETTE, index).apply()
+                        renderPalettes()
+                        updatePreview()
+                    }
                 }
+                paletteRow.addView(chip, LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT
+                ).apply { marginEnd = dp(8) })
             }
-        }, matchWidth())
-        host.addView(label("主题配色"), matchWidth())
-        val palettes = listOf("墨色", "经典白", "影院黄", "薄荷绿", "天空蓝", "樱花粉", "白底黑字")
-        host.addView(Spinner(this).apply {
-            adapter = ArrayAdapter(this@MainActivity, android.R.layout.simple_spinner_item, palettes).also {
-                it.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item)
-            }
-            setSelection(appearancePrefs.getInt(SubtitleAppearancePrefs.PALETTE, 0).coerceIn(0, palettes.lastIndex))
-            onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
-                override fun onNothingSelected(parent: AdapterView<*>?) = Unit
-                override fun onItemSelected(parent: AdapterView<*>?, view: android.view.View?, position: Int, id: Long) {
-                    appearancePrefs.edit().putInt(SubtitleAppearancePrefs.PALETTE, position).apply()
-                    refreshPreview()
-                }
-            }
-        }, matchWidth())
-        host.addView(label("背景透明度"), matchWidth())
-        host.addView(SeekBar(this).apply {
-            max = 100
-            progress = appearancePrefs.getInt(SubtitleAppearancePrefs.BG_ALPHA, 78).coerceIn(0, 100)
+        }
+        paletteScroll.addView(paletteRow)
+        appearanceCard.addView(paletteScroll, matchWidth())
+
+        val fontLabel = settingLabel("文字大小  ${fontSize.toInt()} sp")
+        appearanceCard.addView(fontLabel, matchWidth())
+        appearanceCard.addView(SeekBar(this).apply {
+            max = 31
+            progress = fontSize.toInt() - 5
+            contentDescription = "文字大小"
             setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
                 override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) {
-                    if (fromUser) {
-                        appearancePrefs.edit().putInt(SubtitleAppearancePrefs.BG_ALPHA, progress).apply()
-                        refreshPreview()
-                    }
+                    if (!fromUser) return
+                    fontSize = (progress + 5).toFloat()
+                    appearancePrefs.edit().putString(SubtitleAppearancePrefs.FONT_SIZE, fontSize.toInt().toString()).apply()
+                    fontLabel.text = "文字大小  ${fontSize.toInt()} sp"
+                    updatePreview()
                 }
                 override fun onStartTrackingTouch(seekBar: SeekBar?) = Unit
                 override fun onStopTrackingTouch(seekBar: SeekBar?) = Unit
             })
         }, matchWidth())
-        host.addView(TextView(this).apply {
-            text = "悬浮字幕保留最近10段中文译文。字幕位置、大小和锁定操作在悬浮字幕框内进行。"
-            textSize = 12f
-            setPadding(0, dp(14), 0, dp(18))
+
+        val alphaLabel = settingLabel("背景浓淡  $bgAlpha%")
+        appearanceCard.addView(alphaLabel, matchWidth())
+        appearanceCard.addView(SeekBar(this).apply {
+            max = 100
+            progress = bgAlpha
+            contentDescription = "背景浓淡"
+            setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+                override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) {
+                    if (!fromUser) return
+                    bgAlpha = progress
+                    appearancePrefs.edit().putInt(SubtitleAppearancePrefs.BG_ALPHA, bgAlpha).apply()
+                    alphaLabel.text = "背景浓淡  $bgAlpha%"
+                    updatePreview()
+                }
+                override fun onStartTrackingTouch(seekBar: SeekBar?) = Unit
+                override fun onStopTrackingTouch(seekBar: SeekBar?) = Unit
+            })
         }, matchWidth())
-        refreshPreview()
+        host.addView(appearanceCard, matchWidth())
+
+        host.addView(sectionTitle("字幕框大小"), matchWidth())
+        val sizeCard = cardBox()
+        val widthLabel = settingLabel("字幕宽度  $widthPercent%")
+        sizeCard.addView(widthLabel, matchWidth())
+        sizeCard.addView(SeekBar(this).apply {
+            max = 60
+            progress = widthPercent - 40
+            contentDescription = "字幕宽度"
+            setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+                override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) {
+                    if (!fromUser) return
+                    widthPercent = progress + 40
+                    appearancePrefs.edit().putInt(SubtitleAppearancePrefs.WINDOW_WIDTH,
+                        (screenWidth * widthPercent / 100f).toInt()).apply()
+                    widthLabel.text = "字幕宽度  $widthPercent%"
+                    updatePreview()
+                }
+                override fun onStartTrackingTouch(seekBar: SeekBar?) = Unit
+                override fun onStopTrackingTouch(seekBar: SeekBar?) = Unit
+            })
+        }, matchWidth())
+        val heightLabel = settingLabel("字幕高度  $heightPercent%")
+        sizeCard.addView(heightLabel, matchWidth())
+        sizeCard.addView(SeekBar(this).apply {
+            max = 55
+            progress = heightPercent - 10
+            contentDescription = "字幕高度"
+            setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+                override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) {
+                    if (!fromUser) return
+                    heightPercent = progress + 10
+                    cardHeight = (screenHeight * heightPercent / 100f).toInt()
+                    appearancePrefs.edit().putInt(SubtitleAppearancePrefs.WINDOW_HEIGHT, cardHeight).apply()
+                    heightLabel.text = "字幕高度  $heightPercent%"
+                }
+                override fun onStartTrackingTouch(seekBar: SeekBar?) = Unit
+                override fun onStopTrackingTouch(seekBar: SeekBar?) = Unit
+            })
+        }, matchWidth())
+        host.addView(sizeCard, matchWidth())
+
+        host.addView(TextView(this).apply {
+            text = "悬浮字幕只显示中文译文，最多保留最近10段。切换视频或直播时，按 LiveTrans 现有媒体会话规则清空字幕。"
+            textSize = 12f
+            setTextColor(0xFF777780.toInt())
+            setPadding(dp(6), dp(12), dp(6), dp(18))
+        }, matchWidth())
+
+        host.addView(android.widget.Button(this).apply {
+            text = "恢复默认"
+            isAllCaps = false
+            setOnClickListener {
+                fontSize = 13f
+                selectedPalette = 0
+                bgAlpha = 78
+                widthPercent = 92
+                cardHeight = dp(180)
+                heightPercent = (cardHeight * 100f / screenHeight).toInt().coerceIn(10, 65)
+                appearancePrefs.edit()
+                    .putString(SubtitleAppearancePrefs.FONT_SIZE, "13")
+                    .putInt(SubtitleAppearancePrefs.PALETTE, 0)
+                    .putInt(SubtitleAppearancePrefs.BG_ALPHA, 78)
+                    .putInt(SubtitleAppearancePrefs.WINDOW_WIDTH, (screenWidth * 0.92f).toInt())
+                    .putInt(SubtitleAppearancePrefs.WINDOW_HEIGHT, cardHeight)
+                    .apply()
+                buildSubtitlePage(host)
+            }
+        }, LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.WRAP_CONTENT, dp(48)
+        ).apply { gravity = Gravity.END })
+
+        renderPalettes()
+        updatePreview()
     }
 
     private fun buildTranslationPage(host: LinearLayout) {
