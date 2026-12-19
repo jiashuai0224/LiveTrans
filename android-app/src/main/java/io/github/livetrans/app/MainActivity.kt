@@ -204,9 +204,10 @@ class MainActivity : ComponentActivity() {
             SubtitleAppearancePrefs.WINDOW_WIDTH, (screenWidth * 0.92f).toInt()
         ) * 100f / screenWidth).toInt().coerceIn(40, 100)
         var retainCount = appearancePrefs.getInt(SubtitleAppearancePrefs.RETAIN_COUNT, 10).coerceIn(1, 10)
+        var textAlignment = appearancePrefs.getInt(SubtitleAppearancePrefs.TEXT_ALIGNMENT, 1).coerceIn(0, 2)
 
         fun updatePreview() {
-            preview.applyStyle(fontSize, selectedPalette, bgAlpha)
+            preview.applyStyle(fontSize, selectedPalette, bgAlpha, textAlignment)
             val previewWidth = (((screenWidth - dp(56)) * widthPercent / 100f) - dp(16)).toInt()
             preview.layoutParams = (preview.layoutParams as FrameLayout.LayoutParams).apply {
                 width = previewWidth.coerceAtLeast(dp(120))
@@ -296,6 +297,29 @@ class MainActivity : ComponentActivity() {
                 override fun onStopTrackingTouch(seekBar: SeekBar?) = Unit
             })
         }, matchWidth())
+
+        appearanceCard.addView(settingLabel("文字对齐方式"), matchWidth())
+        val alignmentGroup = android.widget.RadioGroup(this).apply {
+            orientation = android.widget.RadioGroup.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            listOf("左对齐", "居中", "右对齐").forEachIndexed { index, title ->
+                addView(android.widget.RadioButton(this@MainActivity).apply {
+                    id = index
+                    text = title
+                    textSize = 13f
+                    setPadding(0, 0, dp(8), 0)
+                }, android.widget.RadioGroup.LayoutParams(0, dp(44), 1f))
+            }
+            check(textAlignment)
+            setOnCheckedChangeListener { _, checkedId ->
+                if (checkedId in 0..2) {
+                    textAlignment = checkedId
+                    appearancePrefs.edit().putInt(SubtitleAppearancePrefs.TEXT_ALIGNMENT, textAlignment).apply()
+                    updatePreview()
+                }
+            }
+        }
+        appearanceCard.addView(alignmentGroup, matchWidth())
 
         val alphaLabel = settingLabel("背景浓淡  $bgAlpha%")
         appearanceCard.addView(alphaLabel, matchWidth())
@@ -399,6 +423,7 @@ class MainActivity : ComponentActivity() {
                     .remove(SubtitleAppearancePrefs.WINDOW_HEIGHT)
                     .putBoolean(SubtitleAppearancePrefs.HEIGHT_MANUAL, false)
                     .putInt(SubtitleAppearancePrefs.RETAIN_COUNT, 10)
+                    .putInt(SubtitleAppearancePrefs.TEXT_ALIGNMENT, 1)
                     .putBoolean(SubtitleAppearancePrefs.SHOW_TIMING, false)
                     .apply()
                 host.removeAllViews()
