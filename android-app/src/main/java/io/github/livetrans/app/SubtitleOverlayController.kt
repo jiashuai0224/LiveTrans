@@ -39,6 +39,7 @@ class SubtitleOverlayController(
             applyWindowSize()
         }
         if (key == SubtitleAppearancePrefs.RETAIN_COUNT) latestSnapshot?.let(::render)
+        if (key == SubtitleAppearancePrefs.SHOW_TIMING) updateTimingStatus()
     }
     private var root: LinearLayout? = null
     private var cardPanel: FrameLayout? = null
@@ -47,6 +48,9 @@ class SubtitleOverlayController(
     private var toolbar: LinearLayout? = null
     private var unlockChip: TextView? = null
     private var runtimeStatus: TextView? = null
+    private var timingStatus: TextView? = null
+    private var recognitionLatencyMs: Long? = null
+    private var translationLatencyMs: Long? = null
     private var windowParams: WindowManager.LayoutParams? = null
     private var latestSnapshot: CoordinatorSnapshot? = null
     private var pinnedToBottom = true
@@ -146,6 +150,11 @@ class SubtitleOverlayController(
                 FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT
             ))
         }
+        val timing = label("", 10f).apply {
+            setTextColor(0xFFE0E0E0.toInt())
+            setPadding(dp(5), dp(3), dp(5), dp(2))
+            visibility = View.GONE
+        }
         val tools = buildToolbar()
         tools.visibility = View.GONE
         val panel = LinearLayout(appContext).apply {
@@ -159,6 +168,9 @@ class SubtitleOverlayController(
                     prefs.getInt(SubtitleAppearancePrefs.WINDOW_HEIGHT, dp(180))
                         .coerceIn(dp(100), (appContext.resources.displayMetrics.heightPixels * 0.4f).toInt())
                 else LinearLayout.LayoutParams.WRAP_CONTENT
+            ))
+            addView(timing, LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
             ))
             addView(tools, LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
@@ -222,10 +234,12 @@ class SubtitleOverlayController(
         content = text
         toolbar = tools
         unlockChip = unlock
+        timingStatus = timing
         windowParams = params
         locked = prefs.getBoolean(SubtitleAppearancePrefs.LOCKED, false)
         appearancePrefsRegister()
         applyAppearance()
+        updateTimingStatus()
         if (locked) showUnlockChip()
     }
 
@@ -517,6 +531,31 @@ class SubtitleOverlayController(
         }, REVEAL_DURATION_MS)
     }
 
+    fun setTimingMetrics(recognitionMs: Long?, translationMs: Long?) {
+        recognitionLatencyMs = recognitionMs
+        translationLatencyMs = translationMs
+        timingStatus?.post { updateTimingStatus() }
+    }
+
+    private fun updateTimingStatus() {
+        val view = timingStatus ?: return
+        val enabled = prefs.getBoolean(SubtitleAppearancePrefs.SHOW_TIMING, false)
+        view.visibility = if (enabled) View.VISIBLE else View.GONE
+        if (enabled) {
+            val recognition = recognitionLatencyMs?.let { "${it}ms" } ?: "等待"
+            val translation = translationLatencyMs?.let { "${it}ms" } ?: "等待"
+            view.text = "识别用时：$recognition  ·  翻译用时：$translation"
+            root?.post {
+                val panel = root ?: return@post
+                val params = windowParams ?: return@post
+                if (!prefs.getBoolean(SubtitleAppearancePrefs.HEIGHT_MANUAL, false)) {
+                    params.height = WindowManager.LayoutParams.WRAP_CONTENT
+                    runCatching { windowManager.updateViewLayout(panel, params) }
+                }
+            }
+        }
+    }
+
     fun setRuntimeStatus(audio: String, gemini: String, detail: String? = null) {
         val value = "音频：$audio  ·  Gemini：$gemini" + (detail?.takeIf { it.isNotBlank() }?.let { "  ·  $it" } ?: "")
         runtimeStatus?.post { runtimeStatus?.text = value }
@@ -609,6 +648,7 @@ class SubtitleOverlayController(
         toolbar = null
         unlockChip = null
         runtimeStatus = null
+        timingStatus = null
         windowParams = null
         cornerHandles.clear()
     }
@@ -635,6 +675,7 @@ internal object SubtitleAppearancePrefs {
     const val WINDOW_HEIGHT = "window_height"
     const val HEIGHT_MANUAL = "window_height_manual"
     const val RETAIN_COUNT = "retain_count"
+    const val SHOW_TIMING = "show_recognition_translation_timing"
     const val POSITION_X = "position_x"
     const val POSITION_Y = "position_y"
     const val LOCKED = "window_locked"
