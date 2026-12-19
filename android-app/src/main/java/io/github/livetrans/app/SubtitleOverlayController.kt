@@ -446,7 +446,6 @@ class SubtitleOverlayController(
         val palette = prefs.getInt(SubtitleAppearancePrefs.PALETTE, 0)
             .coerceIn(SubtitleCardView.PALETTES.indices)
         content?.applyStyle(fontSize(), palette, alpha)
-        panelBackground.setColor(Color.TRANSPARENT)
         cornerHandles.forEach { it.visibility = if (locked) View.GONE else View.VISIBLE }
         root?.invalidate()
         handler.postDelayed({
