@@ -338,10 +338,9 @@ class SubtitleOverlayController(
         text.textSize = fontSize().coerceIn(5f, 36f)
         val palette = PALETTES[prefs.getInt(SubtitleAppearancePrefs.PALETTE, 0).coerceIn(PALETTES.indices)]
         text.setTextColor(palette.foreground)
-        panelBackground.setColor(Color.argb(
-            (prefs.getInt(SubtitleAppearancePrefs.BG_ALPHA, 65).coerceIn(0, 100) * 255 / 100),
-            Color.red(palette.background), Color.green(palette.background), Color.blue(palette.background)
-        ))
+        // Keep the panel fully transparent while idle; the saved alpha is used only
+        // during the temporary touch/reveal state.
+        panelBackground.setColor(Color.TRANSPARENT)
         root?.invalidate()
     }
 
@@ -349,7 +348,9 @@ class SubtitleOverlayController(
         revealGeneration++
         val generation = revealGeneration
         val alpha = prefs.getInt(SubtitleAppearancePrefs.BG_ALPHA, 65).coerceIn(0, 100)
-        panelBackground.setColor(Color.argb(alpha * 255 / 100, 24, 24, 24))
+        val palette = PALETTES[prefs.getInt(SubtitleAppearancePrefs.PALETTE, 0).coerceIn(PALETTES.indices)]
+        panelBackground.setColor(Color.argb(alpha * 255 / 100,
+            Color.red(palette.background), Color.green(palette.background), Color.blue(palette.background)))
         cornerHandles.forEach { it.visibility = if (locked) View.GONE else View.VISIBLE }
         root?.invalidate()
         handler.postDelayed({
