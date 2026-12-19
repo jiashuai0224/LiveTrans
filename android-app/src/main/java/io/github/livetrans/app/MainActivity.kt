@@ -141,27 +141,16 @@ class MainActivity : ComponentActivity() {
             setPadding(0, dp(18), 0, dp(6))
         }, matchWidth())
 
-        val preview = TextView(this).apply {
+        val preview = SubtitleCardView(this).apply {
             text = "实时中文翻译预览"
-            gravity = Gravity.CENTER
-            setPadding(dp(12), dp(16), dp(12), dp(16))
-            background = android.graphics.drawable.GradientDrawable().apply {
-                cornerRadius = dp(10).toFloat()
-                setColor(android.graphics.Color.BLACK)
-            }
         }
         fun refreshPreview() {
-            val palette = appearancePrefs.getInt(SubtitleAppearancePrefs.PALETTE, 0).coerceIn(0, 6)
-            val foregrounds = listOf("#FFFFFF", "#FFFFFF", "#FFE66D", "#8CFFB0", "#70DFFF", "#FFB8D2", "#000000")
-            val backgrounds = listOf("#000000", "#303030", "#000000", "#102820", "#102530", "#301020", "#FFFFFF")
-            preview.textSize = appearancePrefs.getString(SubtitleAppearancePrefs.FONT_SIZE, "16")?.toFloatOrNull() ?: 16f
-            preview.setTextColor(android.graphics.Color.parseColor(foregrounds[palette]))
-            val alpha = appearancePrefs.getInt(SubtitleAppearancePrefs.BG_ALPHA, 65).coerceIn(0, 100)
-            val bg = android.graphics.Color.parseColor(backgrounds[palette])
-            (preview.background as android.graphics.drawable.GradientDrawable).setColor(
-                android.graphics.Color.argb(alpha * 255 / 100, android.graphics.Color.red(bg),
-                    android.graphics.Color.green(bg), android.graphics.Color.blue(bg))
-            )
+            val palette = appearancePrefs.getInt(SubtitleAppearancePrefs.PALETTE, 0)
+                .coerceIn(SubtitleCardView.PALETTES.indices)
+            val size = appearancePrefs.getString(SubtitleAppearancePrefs.FONT_SIZE, "13")
+                ?.toFloatOrNull() ?: 13f
+            val alpha = appearancePrefs.getInt(SubtitleAppearancePrefs.BG_ALPHA, 78).coerceIn(0, 100)
+            preview.applyStyle(size, palette, alpha)
         }
         root.addView(preview, matchWidth())
         root.addView(TextView(this).apply { text = "字体大小"; textSize = 13f }, matchWidth())
@@ -170,7 +159,7 @@ class MainActivity : ComponentActivity() {
             adapter = ArrayAdapter(this@MainActivity, android.R.layout.simple_spinner_item, fontSizes).also {
                 it.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item)
             }
-            setSelection(fontSizes.indexOf(appearancePrefs.getString(SubtitleAppearancePrefs.FONT_SIZE, "16")).coerceAtLeast(0))
+            setSelection(fontSizes.indexOf(appearancePrefs.getString(SubtitleAppearancePrefs.FONT_SIZE, "13")).coerceAtLeast(0))
             onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
                 override fun onNothingSelected(parent: AdapterView<*>?) = Unit
                 override fun onItemSelected(parent: AdapterView<*>?, view: android.view.View?, position: Int, id: Long) {
@@ -199,7 +188,7 @@ class MainActivity : ComponentActivity() {
         root.addView(TextView(this).apply { text = "背景透明度"; textSize = 13f }, matchWidth())
         val alphaSeek = SeekBar(this).apply {
             max = 100
-            progress = appearancePrefs.getInt(SubtitleAppearancePrefs.BG_ALPHA, 65).coerceIn(0, 100)
+            progress = appearancePrefs.getInt(SubtitleAppearancePrefs.BG_ALPHA, 78).coerceIn(0, 100)
             setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
                 override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) {
                     if (fromUser) {
