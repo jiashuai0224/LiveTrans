@@ -853,7 +853,7 @@ private class LiquidGlassDrawable(
             intArrayOf(
                 0xF8FFFFFF.toInt(),
                 if (selected) 0xD8FFFFFF.toInt() else 0xB5FFFFFF.toInt(),
-                0xA078B5D8
+                0xA078B5D8.toInt()
             ),
             null,
             Shader.TileMode.CLAMP
