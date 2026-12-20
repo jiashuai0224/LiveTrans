@@ -40,6 +40,8 @@ class MainActivity : ComponentActivity() {
     private var pendingSettings: String? = null
     private var projectionResultCode: Int? = null
     private var projectionData: Intent? = null
+    private var pendingStartApiKey: String? = null
+    private var showingSavedKeyMask = false
     private var apiKeyTestRunning = false
     private val permissionStatusViews = mutableMapOf<String, TextView>()
     private val mainHandler = Handler(Looper.getMainLooper())
@@ -51,11 +53,18 @@ class MainActivity : ComponentActivity() {
         if (result.resultCode == RESULT_OK && data != null) {
             projectionResultCode = result.resultCode
             projectionData = data
-            status.text = "系统音频采集已授权。确认其他权限后，点击“开始翻译”。"
+            val key = pendingStartApiKey
+            pendingStartApiKey = null
+            if (key != null) {
+                startTranslationService(key)
+            } else {
+                status.text = "系统音频采集已授权"
+            }
             refreshPermissionStatus()
         } else {
             projectionResultCode = null
             projectionData = null
+            pendingStartApiKey = null
             status.text = "未授予系统音频采集权限"
             refreshPermissionStatus()
         }
@@ -79,11 +88,20 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         DiagnosticLogger.info(this, "MainActivity", "Application opened sdk=" + Build.VERSION.SDK_INT + " package=" + packageName)
         apiKeyInput = EditText(this).apply {
-            hint = "粘贴 Gemini API Key"
+            hint = "Gemini API Key"
             inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
             setSingleLine(true)
-            hint = if (vault.read().isNullOrBlank()) "粘贴 Gemini API Key（输入内容已隐藏）" else "已保存 API Key；输入新 Key 可替换"
-            // Never decrypt a saved key into the visible editor.
+            // Show only password dots for an existing encrypted key, never the key itself.
+            if (!vault.read().isNullOrBlank()) {
+                setText("••••••••")
+                showingSavedKeyMask = true
+            }
+            setOnFocusChangeListener { _, hasFocus ->
+                if (hasFocus && showingSavedKeyMask) {
+                    setText("")
+                    showingSavedKeyMask = false
+                }
+            }
         }
         status = TextView(this).apply {
             text = "填写 API Key 后，授权媒体音频采集即可开始。"
@@ -516,6 +534,29 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun buildTranslationPage(host: LinearLayout) {
+        fun actionButton(
+            label: String,
+            accent: Boolean = false,
+            onClick: () -> Unit,
+        ): Button = Button(this).apply {
+            text = label
+            isAllCaps = false
+            textSize = 14f
+            minHeight = dp(48)
+            setPadding(dp(14), dp(8), dp(14), dp(8))
+            elevation = 0f
+            translationZ = 0f
+            stateListAnimator = null
+            backgroundTintList = null
+            background = android.graphics.drawable.GradientDrawable().apply {
+                cornerRadius = dp(16).toFloat()
+                setColor(if (accent) 0xFF5145E5.toInt() else 0xFFF0F1F4.toInt())
+                if (!accent) setStroke(dp(1), 0xFFE0E3E8.toInt())
+            }
+            setTextColor(if (accent) 0xFFFFFFFF.toInt() else 0xFF202A35.toInt())
+            setOnClickListener { onClick() }
+        }
+
         host.addView(TextView(this).apply {
             text = "Gemini 4 Live Translate"
             textSize = 18f
@@ -526,61 +567,88 @@ class MainActivity : ComponentActivity() {
             textSize = 14f
             setTypeface(typeface, android.graphics.Typeface.BOLD)
         }, matchWidth())
+        apiKeyInput.background = android.graphics.drawable.GradientDrawable().apply {
+            cornerRadius = dp(14).toFloat()
+            setColor(0xFFF1F2F5.toInt())
+            setStroke(dp(1), 0xFFE0E3E8.toInt())
+        }
+        apiKeyInput.setPadding(dp(14), dp(12), dp(14), dp(12))
         host.addView(apiKeyInput, matchWidth())
 
         val keyActions = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.END or Gravity.CENTER_VERTICAL
+            gravity = Gravity.CENTER_VERTICAL
         }
-        keyActions.addView(Button(this).apply {
-            text = "保存"
-            isAllCaps = false
-            setOnClickListener {
-                val key = apiKeyInput.text?.toString()?.trim().orEmpty()
-                if (key.isBlank()) {
-                    status.text = "请输入要保存的 API Key"
+        keyActions.addView(actionButton("保存") {
+            val key = apiKeyInput.text?.toString()?.trim().orEmpty()
+            if (key.isBlank()) {
+                if (!vault.read().isNullOrBlank()) {
+                    apiKeyInput.setText("••••••••")
+                    showingSavedKeyMask = true
+                    status.text = "API Key 已保存"
                 } else {
-                    runCatching { vault.save(key) }
-                        .onSuccess {
-                            apiKeyInput.setText("")
-                            apiKeyInput.hint = "API Key 已加密保存；输入新 Key 可替换"
-                            status.text = "API Key 已通过 Android Keystore 加密保存"
-                        }
-                        .onFailure { status.text = "保存失败：" + (it.message ?: "未知错误") }
+                    status.text = "请先输入 API Key"
                 }
+            } else {
+                runCatching { vault.save(key) }
+                    .onSuccess {
+                        apiKeyInput.setText("••••••••")
+                        showingSavedKeyMask = true
+                        status.text = "API Key 已保存"
+                    }
+                    .onFailure { status.text = "保存失败：" + (it.message ?: "未知错误") }
             }
-        }, LinearLayout.LayoutParams(0, dp(44), 1f).apply { marginEnd = dp(6) })
-        keyActions.addView(Button(this).apply {
-            text = "清除"
-            isAllCaps = false
-            setOnClickListener {
-                vault.clear()
-                apiKeyInput.setText("")
-                apiKeyInput.hint = "粘贴 Gemini API Key（输入内容已隐藏）"
-                status.text = "已清除本机保存的 API Key"
-            }
-        }, LinearLayout.LayoutParams(0, dp(44), 1f).apply { marginEnd = dp(6) })
-        keyActions.addView(Button(this).apply {
-            text = "测试连接"
-            isAllCaps = false
-            setOnClickListener { testGeminiConnection() }
-        }, LinearLayout.LayoutParams(0, dp(44), 1f))
+        }, LinearLayout.LayoutParams(0, dp(48), 1f).apply { marginEnd = dp(6) })
+        keyActions.addView(actionButton("清除") {
+            vault.clear()
+            apiKeyInput.setText("")
+            showingSavedKeyMask = false
+            status.text = "API Key 已清除"
+        }, LinearLayout.LayoutParams(0, dp(48), 1f).apply { marginEnd = dp(6) })
+        keyActions.addView(actionButton("测试连接") {
+            testGeminiConnection()
+        }, LinearLayout.LayoutParams(0, dp(48), 1f))
         host.addView(keyActions, matchWidth())
 
-        status.text = if (SubtitleForegroundService.running) {
-            "LiveTrans 正在运行"
-        } else {
-            "API Key 保存在 Android Keystore 加密存储中。测试连接不会启动音频采集。"
-        }
-        status.setPadding(0, dp(10), 0, dp(12))
+        host.addView(actionButton(
+            if (SubtitleForegroundService.running) "正在翻译" else "开始翻译",
+            accent = true
+        ) {
+            onStartButtonClicked()
+        }, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, dp(54)
+        ).apply {
+            topMargin = dp(10)
+            bottomMargin = dp(6)
+        })
+        host.addView(actionButton("停止翻译") {
+            startService(Intent(this@MainActivity, SubtitleForegroundService::class.java)
+                .setAction(SubtitleForegroundService.ACTION_STOP))
+            status.text = "已发送停止指令"
+        }, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, dp(48)
+        ).apply { bottomMargin = dp(10) })
+
+        status.text = if (SubtitleForegroundService.running) "LiveTrans 正在运行" else ""
+        status.setPadding(0, dp(2), 0, dp(4))
         host.addView(status, matchWidth())
 
         host.addView(TextView(this).apply {
-            text = "权限授权"
+            text = "权限授予"
             textSize = 15f
             setTypeface(typeface, android.graphics.Typeface.BOLD)
-            setPadding(0, dp(16), 0, dp(8))
+            setPadding(0, dp(12), 0, dp(8))
         }, matchWidth())
+
+        val permissionCard = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(12), dp(4), dp(12), dp(4))
+            background = android.graphics.drawable.GradientDrawable().apply {
+                cornerRadius = dp(18).toFloat()
+                setColor(0xFFFFFFFF.toInt())
+                setStroke(dp(1), 0xFFE0E3E8.toInt())
+            }
+        }
 
         fun addPermissionRow(
             key: String,
@@ -590,69 +658,73 @@ class MainActivity : ComponentActivity() {
             action: () -> Unit,
         ) {
             val row = LinearLayout(this).apply {
-                orientation = LinearLayout.VERTICAL
-                setPadding(dp(12), dp(10), dp(12), dp(10))
-                background = android.graphics.drawable.GradientDrawable().apply {
-                    cornerRadius = dp(12).toFloat()
-                    setColor(0xFFF4F6F8.toInt())
-                    setStroke(dp(1), 0xFFE0E6EB.toInt())
-                }
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(dp(4), dp(10), dp(2), dp(10))
             }
-            row.addView(TextView(this).apply {
+            val textColumn = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+            }
+            textColumn.addView(TextView(this).apply {
                 text = title
                 textSize = 14f
                 setTypeface(typeface, android.graphics.Typeface.BOLD)
+                setTextColor(0xFF202A35.toInt())
             }, matchWidth())
-            row.addView(TextView(this).apply {
+            textColumn.addView(TextView(this).apply {
                 text = description
                 textSize = 12f
                 setTextColor(0xFF687887.toInt())
-                setPadding(0, dp(3), 0, dp(5))
+                setPadding(0, dp(3), 0, dp(4))
             }, matchWidth())
-            val actionRow = LinearLayout(this).apply {
-                orientation = LinearLayout.HORIZONTAL
-                gravity = Gravity.CENTER_VERTICAL
-            }
             val stateView = TextView(this).apply {
-                textSize = 12f
+                textSize = 11f
                 setTextColor(0xFF687887.toInt())
             }
             permissionStatusViews[key] = stateView
-            actionRow.addView(stateView, LinearLayout.LayoutParams(0, dp(40), 1f))
-            actionRow.addView(Button(this).apply {
-                text = actionTitle
-                isAllCaps = false
-                setOnClickListener { action() }
-            }, LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT, dp(40)
+            textColumn.addView(stateView, matchWidth())
+            row.addView(textColumn, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+                .apply { marginEnd = dp(8) })
+            row.addView(actionButton(actionTitle, onClick = action), LinearLayout.LayoutParams(
+                dp(104), dp(44)
             ))
-            row.addView(actionRow, matchWidth())
-            host.addView(row, LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
-            ).apply { bottomMargin = dp(8) })
+            permissionCard.addView(row, matchWidth())
+            if (key != "notifications") {
+                permissionCard.addView(android.view.View(this).apply {
+                    setBackgroundColor(0xFFE9ECF0.toInt())
+                }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(1)))
+            }
         }
 
         addPermissionRow(
-            "overlay", "悬浮窗权限", "允许 LiveTrans 在其他应用上方显示翻译字幕。", "去授权"
-        ) {
-            startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName")))
-        }
-        addPermissionRow(
-            "notification_listener", "媒体通知访问", "读取当前播放应用的媒体会话，用于识别播放内容变化。", "去授权"
-        ) {
-            startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
-        }
-        addPermissionRow(
-            "audio", "录音权限", "Android 音频采集流程所需权限；仅用于当前翻译会话。", "去授权"
+            "audio", "音频采集权限",
+            "允许捕获手机中 App 播放的声音，不使用麦克风。",
+            "去授权"
         ) {
             if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) == android.content.pm.PackageManager.PERMISSION_GRANTED) {
-                status.text = "录音权限已经授权"
+                status.text = "音频采集权限已满足"
             } else {
                 audioPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
             }
         }
         addPermissionRow(
-            "notifications", "通知权限", "用于显示前台服务通知，避免翻译服务被系统停止。", "去授权"
+            "overlay", "悬浮窗权限",
+            "允许翻译字幕显示在其他 App 上方。",
+            "去授权"
+        ) {
+            startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName")))
+        }
+        addPermissionRow(
+            "notification_listener", "媒体通知访问",
+            "读取当前播放应用的媒体会话，识别播放内容变化。",
+            "去授权"
+        ) {
+            startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
+        }
+        addPermissionRow(
+            "notifications", "通知权限（可选）",
+            "在通知栏显示运行状态和停止按钮。",
+            "去授权"
         ) {
             if (Build.VERSION.SDK_INT >= 33 &&
                 checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED
@@ -662,38 +734,7 @@ class MainActivity : ComponentActivity() {
                 status.text = "通知权限已经满足要求"
             }
         }
-        addPermissionRow(
-            "projection", "系统音频采集授权", "由 Android 系统弹窗确认本次屏幕/应用音频采集；授权仅用于本次启动。", "请求授权"
-        ) {
-            requestProjection()
-        }
-
-        host.addView(TextView(this).apply {
-            text = "翻译控制"
-            textSize = 15f
-            setTypeface(typeface, android.graphics.Typeface.BOLD)
-            setPadding(0, dp(16), 0, dp(8))
-        }, matchWidth())
-        host.addView(Button(this).apply {
-            text = "开始翻译"
-            isAllCaps = false
-            setOnClickListener { onStartButtonClicked() }
-        }, matchWidth())
-        host.addView(Button(this).apply {
-            text = "停止翻译"
-            isAllCaps = false
-            setOnClickListener {
-                startService(Intent(this@MainActivity, SubtitleForegroundService::class.java)
-                    .setAction(SubtitleForegroundService.ACTION_STOP))
-                status.text = "已发送停止指令"
-            }
-        }, matchWidth())
-        host.addView(TextView(this).apply {
-            text = "LiveTrans 使用 Gemini 4 Live Translate 完成语音理解与中文翻译。测试连接只验证 Gemini 会话能否建立，不采集或发送音频。"
-            textSize = 12f
-            setTextColor(0xFF687887.toInt())
-            setPadding(0, dp(12), 0, dp(18))
-        }, matchWidth())
+        host.addView(permissionCard, matchWidth())
         refreshPermissionStatus()
     }
 
@@ -705,7 +746,10 @@ class MainActivity : ComponentActivity() {
                 setTextColor(if (granted) 0xFF23834B.toInt() else 0xFFB56A18.toInt())
             }
         }
-        update("overlay", OverlayPermissionCompat.hasPermission(this))
+        update(
+            "overlay",
+            OverlayPermissionCompat.hasPermission(this)
+        )
         update("notification_listener", hasNotificationListenerAccess())
         update(
             "audio",
@@ -714,18 +758,11 @@ class MainActivity : ComponentActivity() {
         val notificationsGranted = Build.VERSION.SDK_INT < 33 ||
             checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == android.content.pm.PackageManager.PERMISSION_GRANTED
         update("notifications", notificationsGranted)
-        update(
-            "projection",
-            projectionResultCode != null && projectionData != null,
-            "本次已授权",
-            "待系统确认"
-        )
     }
 
     private fun testGeminiConnection() {
         if (apiKeyTestRunning) return
-        val enteredKey = apiKeyInput.text?.toString()?.trim().orEmpty()
-        val key = enteredKey.ifBlank { vault.read().orEmpty() }
+        val key = apiKeyForUse()
         if (key.isBlank()) {
             status.text = "请先输入或保存 Gemini API Key"
             return
@@ -765,6 +802,7 @@ class MainActivity : ComponentActivity() {
             }
         }, "LiveTrans-ApiKey-Test").start()
     }
+
 
     private fun buildPageInfo(host: LinearLayout) {
         host.addView(TextView(this).apply {
@@ -867,7 +905,8 @@ class MainActivity : ComponentActivity() {
             status.text = "LiveTrans 已经在运行，无需重复授权。"
             return
         }
-        val key = apiKeyInput.text?.toString()?.trim().orEmpty().ifBlank { vault.read().orEmpty() }
+        val enteredKey = apiKeyInput.text?.toString()?.trim().orEmpty()
+        val key = if (showingSavedKeyMask || enteredKey.isBlank()) vault.read().orEmpty() else enteredKey
         if (key.isBlank()) {
             status.text = "请先输入或保存 Gemini API Key"
             return
@@ -890,7 +929,7 @@ class MainActivity : ComponentActivity() {
             return
         }
         val enteredKey = apiKeyInput.text?.toString()?.trim().orEmpty()
-        val key = enteredKey.ifBlank { vault.read().orEmpty() }
+        val key = if (showingSavedKeyMask || enteredKey.isBlank()) vault.read().orEmpty() else enteredKey
         if (key.isBlank()) {
             status.text = "请先输入或保存 Gemini API Key"
             return
@@ -901,8 +940,8 @@ class MainActivity : ComponentActivity() {
                     status.text = "API Key 加密保存失败：" + (it.message ?: "未知错误")
                     return
                 }
-            apiKeyInput.setText("")
-            apiKeyInput.hint = "API Key 已加密保存；输入新 Key 可替换"
+            apiKeyInput.setText("••••••••")
+            showingSavedKeyMask = true
         }
         val overlayAllowed = OverlayPermissionCompat.hasPermission(this)
         val listenerAllowed = hasNotificationListenerAccess()
@@ -913,14 +952,15 @@ class MainActivity : ComponentActivity() {
         DiagnosticLogger.info(this, "Permissions", "Start requested overlayAllowed=$overlayAllowed notificationListenerAllowed=$listenerAllowed audioPermission=$audioAllowed notificationPermission=$notificationsAllowed")
         refreshPermissionStatus()
         when {
-            !overlayAllowed -> status.text = "请先在下方单独开启“悬浮窗权限”"
-            !listenerAllowed -> status.text = "请先在下方单独开启“媒体通知访问”"
-            !audioAllowed -> status.text = "请先在下方单独授予“录音权限”"
-            !notificationsAllowed -> status.text = "请先在下方单独授予“通知权限”"
-            projectionData == null || projectionResultCode == null -> {
-                status.text = "请先在下方单独完成“系统音频采集授权”"
+            !audioAllowed -> status.text = "请先授予下方的音频采集权限"
+            !overlayAllowed -> status.text = "请先授予下方的悬浮窗权限"
+            !listenerAllowed -> status.text = "请先授予下方的媒体通知访问权限"
+            !notificationsAllowed -> status.text = "请先授予下方的通知权限（可选；也可以在系统设置中关闭此提示）"
+            else -> {
+                pendingStartApiKey = key
+                status.text = "请在系统弹窗中允许 LiveTrans 捕获 App 播放的音频"
+                requestProjection()
             }
-            else -> startTranslationService(key)
         }
     }
 
@@ -948,6 +988,11 @@ class MainActivity : ComponentActivity() {
 
     private fun continueStartFlow() {
         beginStartFlow()
+    }
+
+    private fun apiKeyForUse(): String {
+        val entered = apiKeyInput.text?.toString()?.trim().orEmpty()
+        return if (showingSavedKeyMask || entered.isBlank()) vault.read().orEmpty() else entered
     }
 
     private fun hasNotificationListenerAccess(): Boolean {
