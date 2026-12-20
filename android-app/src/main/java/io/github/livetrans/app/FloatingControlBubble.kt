@@ -23,6 +23,7 @@ internal class FloatingControlBubble(
 ) : AutoCloseable {
     private val app = context.applicationContext
     private val wm = app.getSystemService(Context.WINDOW_SERVICE) as WindowManager
+    private val prefs = app.getSharedPreferences(SubtitleAppearancePrefs.FILE_NAME, Context.MODE_PRIVATE)
     private val density = app.resources.displayMetrics.density
     private fun dp(value: Int) = (value * density).toInt()
     private var root: LinearLayout? = null
@@ -94,7 +95,15 @@ internal class FloatingControlBubble(
                             }
                         }
                         MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
-                            if (moved) return true
+                            if (moved) {
+                                params?.let {
+                                    prefs.edit()
+                                        .putInt(SubtitleAppearancePrefs.BUBBLE_POSITION_X, it.x)
+                                        .putInt(SubtitleAppearancePrefs.BUBBLE_POSITION_Y, it.y)
+                                        .apply()
+                                }
+                                return true
+                            }
                         }
                     }
                     return false
@@ -121,8 +130,11 @@ internal class FloatingControlBubble(
             // Anchor to the right edge so the expanded control row opens inward,
             // instead of being pushed off-screen on narrow phones.
             gravity = Gravity.TOP or Gravity.RIGHT
-            x = dp(8)
-            y = app.resources.displayMetrics.heightPixels / 2
+            x = prefs.getInt(SubtitleAppearancePrefs.BUBBLE_POSITION_X, dp(8)).coerceAtLeast(0)
+            y = prefs.getInt(
+                SubtitleAppearancePrefs.BUBBLE_POSITION_Y,
+                app.resources.displayMetrics.heightPixels / 2
+            ).coerceAtLeast(0)
         }
         runCatching { wm.addView(container, window) }.onSuccess {
             root = container
