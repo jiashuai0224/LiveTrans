@@ -92,8 +92,24 @@ class MainActivity : ComponentActivity() {
             orientation = LinearLayout.VERTICAL
             clipChildren = false
             clipToPadding = false
-            setPadding(dp(16), dp(18), dp(16), dp(12))
+            setPadding(0, dp(8), 0, dp(12))
         }
+        val header = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(20), 0, dp(20), 0)
+        }
+        header.addView(TextView(this).apply {
+            text = "LiveTrans"
+            textSize = 26f
+            setTextColor(0xFF172B42.toInt())
+            setPadding(dp(4), dp(2), 0, dp(2))
+        }, matchWidth())
+        header.addView(TextView(this).apply {
+            text = "Gemini 4 实时语音翻译"
+            textSize = 13f
+            setTextColor(0xFF60758A.toInt())
+            setPadding(dp(4), 0, 0, dp(10))
+        }, matchWidth())
         val navigation = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -111,6 +127,9 @@ class MainActivity : ComponentActivity() {
         }
         val pageScroll = android.widget.ScrollView(this).apply {
             isFillViewport = true
+            isVerticalScrollBarEnabled = true
+            verticalScrollbarPosition = android.view.View.SCROLLBAR_POSITION_RIGHT
+            scrollBarStyle = android.view.View.SCROLLBARS_OUTSIDE_OVERLAY
             clipChildren = false
             clipToPadding = false
             addView(pageHost, ViewGroup.LayoutParams(
@@ -159,18 +178,6 @@ class MainActivity : ComponentActivity() {
                 }
             }
             pageHost.removeAllViews()
-            pageHost.addView(TextView(this).apply {
-                text = "LiveTrans"
-                textSize = 26f
-                setTextColor(0xFF172B42.toInt())
-                setPadding(dp(4), dp(8), 0, dp(4))
-            }, matchWidth())
-            pageHost.addView(TextView(this).apply {
-                text = "Gemini 4 实时语音翻译"
-                textSize = 13f
-                setTextColor(0xFF60758A.toInt())
-                setPadding(dp(4), 0, 0, dp(18))
-            }, matchWidth())
             pageScroll.post { pageScroll.scrollTo(0, 0) }
             when (name) {
                 "字幕" -> buildSubtitlePage(pageHost)
@@ -183,10 +190,16 @@ class MainActivity : ComponentActivity() {
         navigation.addView(tabs, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, dp(50)
         ))
-        root.addView(navigation, matchWidth())
+        root.addView(header, matchWidth())
+        root.addView(navigation, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, dp(50)
+        ).apply {
+            setMargins(dp(16), dp(2), dp(16), dp(8))
+        })
+        pageHost.setPadding(dp(16), 0, dp(16), 0)
         root.addView(pageScroll, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f
-        ).apply { topMargin = dp(8) })
+        ))
         setContentView(root)
         showPage(selectedPage)
     }
@@ -801,7 +814,7 @@ private class LiquidGlassDrawable(
         // A soft floating shadow gives the glass a lifted, separated edge.
         paint.shader = null
         paint.style = Paint.Style.FILL
-        paint.color = if (selected) 0xFF8FC9E8.toInt() else 0xFF9ABBD4.toInt()
+        paint.color = if (selected) 0xFFE8F4FC.toInt() else 0xFFF1F6FA.toInt()
         paint.setShadowLayer(
             (if (selected) 7f else 4.5f) * density,
             0f,
@@ -822,9 +835,9 @@ private class LiquidGlassDrawable(
         paint.shader = LinearGradient(
             rect.left, rect.top, rect.left, rect.bottom,
             if (selected) intArrayOf(
-                0xF2F5FDFF.toInt(), 0xDDE8F8FF.toInt(), 0xB9B8D8F0.toInt()
+                0xFFFFFFFF.toInt(), 0xF8FFFFFF.toInt(), 0xF0F5FAFF.toInt()
             ) else intArrayOf(
-                0xDFFFFFFF.toInt(), 0xBFE1F2FC.toInt(), 0x9FB1D1E8.toInt()
+                0xFFFFFFFF.toInt(), 0xFCFFFFFF.toInt(), 0xF4F8FCFF.toInt()
             ),
             floatArrayOf(0f, 0.48f, 1f),
             Shader.TileMode.CLAMP
@@ -835,7 +848,7 @@ private class LiquidGlassDrawable(
         paint.shader = LinearGradient(
             rect.left, rect.top + rect.height() * 0.34f,
             rect.right, rect.bottom,
-            intArrayOf(0x00A9DDFB, if (selected) 0x8881BDEB.toInt() else 0x6676A9D5),
+            intArrayOf(0x00FFFFFF, if (selected) 0x24DCEBFA else 0x16EAF2F8),
             null,
             Shader.TileMode.CLAMP
         )
