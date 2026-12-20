@@ -932,12 +932,16 @@ class MainActivity : ComponentActivity() {
                     })
                 },
                 onPause = {
-                    app.startService(Intent(app, SubtitleForegroundService::class.java)
-                        .setAction(SubtitleForegroundService.ACTION_TOGGLE_PAUSE))
+                    if (SubtitleForegroundService.running) {
+                        app.startService(Intent(app, SubtitleForegroundService::class.java)
+                            .setAction(SubtitleForegroundService.ACTION_TOGGLE_PAUSE))
+                    }
                 },
                 onStop = {
-                    app.startService(Intent(app, SubtitleForegroundService::class.java)
-                        .setAction(SubtitleForegroundService.ACTION_STOP))
+                    if (SubtitleForegroundService.running) {
+                        app.startService(Intent(app, SubtitleForegroundService::class.java)
+                            .setAction(SubtitleForegroundService.ACTION_STOP))
+                    }
                 },
                 onHome = {
                     app.startActivity(Intent(app, MainActivity::class.java).apply {
