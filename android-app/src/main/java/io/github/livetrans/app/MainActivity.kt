@@ -959,7 +959,6 @@ class MainActivity : ComponentActivity() {
             !audioAllowed -> status.text = "请先授予下方的音频采集权限"
             !overlayAllowed -> status.text = "请先授予下方的悬浮窗权限"
             !listenerAllowed -> status.text = "请先授予下方的媒体通知访问权限"
-            !notificationsAllowed -> status.text = "请先授予下方的通知权限（可选；也可以在系统设置中关闭此提示）"
             else -> {
                 pendingStartApiKey = key
                 status.text = "请在系统弹窗中允许 LiveTrans 捕获 App 播放的音频"
