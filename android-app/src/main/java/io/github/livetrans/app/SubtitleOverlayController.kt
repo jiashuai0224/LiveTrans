@@ -687,4 +687,6 @@ internal object SubtitleAppearancePrefs {
     const val PAGE_BACKGROUND_URI = "page_background_uri"
     const val BUBBLE_POSITION_X = "floating_bubble_position_x"
     const val BUBBLE_POSITION_Y = "floating_bubble_position_y"
+    const val BUBBLE_RUNNING = "floating_bubble_running"
+    const val BUBBLE_PAUSED = "floating_bubble_paused"
 }
