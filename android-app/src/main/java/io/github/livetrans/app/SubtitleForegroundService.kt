@@ -92,6 +92,16 @@ class SubtitleForegroundService : Service() {
                 if (!runtimeStarted) startRuntime(intent)
                 return START_STICKY
             }
+            ACTION_TOGGLE_PAUSE -> {
+                if (runtimeStarted) {
+                    subtitlesPaused = !subtitlesPaused
+                    compositeSource?.setAcceptingAudio(!subtitlesPaused)
+                    audioRuntimeStatus = if (subtitlesPaused) "已暂停" else "采集中"
+                    overlay?.setRuntimeStatus(audioRuntimeStatus, geminiRuntimeStatus)
+                    DiagnosticLogger.info(this, "Service", "Audio forwarding toggled from app bubble paused=$subtitlesPaused")
+                }
+                return START_STICKY
+            }
             ACTION_HOOK_MEDIA_CHANGED -> {
                 handleHookMediaEvent(intent)
                 return START_STICKY
@@ -601,6 +611,7 @@ class SubtitleForegroundService : Service() {
 
         const val ACTION_START = "io.github.livetrans.app.action.START"
         const val ACTION_STOP = "io.github.livetrans.app.action.STOP"
+        const val ACTION_TOGGLE_PAUSE = "io.github.livetrans.app.action.TOGGLE_PAUSE"
         const val ACTION_HOOK_MEDIA_CHANGED = "io.github.livetrans.app.action.HOOK_MEDIA_CHANGED_INTERNAL"
         const val EXTRA_RESULT_CODE = "projection_result_code"
         const val EXTRA_PROJECTION_DATA = "projection_data"
