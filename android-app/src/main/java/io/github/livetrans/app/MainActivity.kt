@@ -533,11 +533,6 @@ class MainActivity : ComponentActivity() {
             gravity = Gravity.END or Gravity.CENTER_VERTICAL
         }
         keyActions.addView(Button(this).apply {
-            text = "测试连接"
-            isAllCaps = false
-            setOnClickListener { testGeminiConnection() }
-        }, LinearLayout.LayoutParams(0, dp(44), 1f).apply { marginEnd = dp(6) })
-        keyActions.addView(Button(this).apply {
             text = "保存"
             isAllCaps = false
             setOnClickListener {
@@ -564,6 +559,11 @@ class MainActivity : ComponentActivity() {
                 apiKeyInput.hint = "粘贴 Gemini API Key（输入内容已隐藏）"
                 status.text = "已清除本机保存的 API Key"
             }
+        }, LinearLayout.LayoutParams(0, dp(44), 1f).apply { marginEnd = dp(6) })
+        keyActions.addView(Button(this).apply {
+            text = "测试连接"
+            isAllCaps = false
+            setOnClickListener { testGeminiConnection() }
         }, LinearLayout.LayoutParams(0, dp(44), 1f))
         host.addView(keyActions, matchWidth())
 
