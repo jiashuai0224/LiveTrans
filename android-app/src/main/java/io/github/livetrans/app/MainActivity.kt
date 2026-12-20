@@ -205,9 +205,9 @@ class MainActivity : ComponentActivity() {
             ViewGroup.LayoutParams.MATCH_PARENT,
             dp(40)
         ).apply {
-            // Keep the cards inset from the screen edge, while extending only the
-            // slider track through the card's 14dp right padding and the root's 16dp inset.
-            marginEnd = -dp(30)
+            // Extend only the slider toward the screen edge, leaving a small
+            // right-side gap instead of running flush to the physical edge.
+            marginEnd = -dp(20)
             bottomMargin = dp(10)
         }
 
