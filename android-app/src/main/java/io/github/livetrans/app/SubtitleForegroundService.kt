@@ -279,6 +279,10 @@ class SubtitleForegroundService : Service() {
             monitor?.start()
             runtimeStarted = true
             running = true
+            getSharedPreferences(SubtitleAppearancePrefs.FILE_NAME, MODE_PRIVATE).edit()
+                .putBoolean(SubtitleAppearancePrefs.BUBBLE_RUNNING, true)
+                .putBoolean(SubtitleAppearancePrefs.BUBBLE_PAUSED, false)
+                .apply()
             DiagnosticLogger.info(this, "Service", "Runtime started; 15-second health heartbeat enabled")
             diagnosticHandler.removeCallbacks(diagnosticHeartbeat)
             diagnosticHandler.post(diagnosticHeartbeat)
@@ -571,6 +575,10 @@ class SubtitleForegroundService : Service() {
     private fun stopRuntime() {
         if (!runtimeStarted && bridge == null && projection == null) return
         running = false
+        getSharedPreferences(SubtitleAppearancePrefs.FILE_NAME, MODE_PRIVATE).edit()
+            .putBoolean(SubtitleAppearancePrefs.BUBBLE_RUNNING, false)
+            .putBoolean(SubtitleAppearancePrefs.BUBBLE_PAUSED, false)
+            .apply()
         diagnosticHandler.removeCallbacks(diagnosticHeartbeat)
         DiagnosticLogger.info(this, "Service", "Runtime stopping")
         monitor?.stop()
