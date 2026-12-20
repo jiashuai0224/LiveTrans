@@ -889,7 +889,7 @@ class MainActivity : ComponentActivity() {
         host.addView(section("悬浮球"), matchWidth())
         val bubbleCard = card()
         bubbleCard.addView(android.widget.Switch(this).apply {
-            text = "启用悬浮控制球"
+            text = "显示悬浮球"
             textSize = 14f
             isChecked = prefs.getBoolean(SubtitleAppearancePrefs.BUBBLE_ENABLED, true)
             setOnCheckedChangeListener { _, enabled ->
