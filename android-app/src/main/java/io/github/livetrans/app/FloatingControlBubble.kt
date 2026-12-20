@@ -63,14 +63,12 @@ internal class FloatingControlBubble(
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
             visibility = View.GONE
-            background = rounded(0xEFFFFFFF.toInt(), dp(22).toFloat())
-            setPadding(dp(3), dp(3), dp(3), dp(3))
-            elevation = dp(2).toFloat()
+            // AZ-style floating controls: separate circular buttons, no shared capsule.
         }
         controlPanel = panel
         rebuildControlPanel()
 
-        val orb = BubbleIconView(app, "home", dp(42)).apply {
+        val orb = BubbleIconView(app, "camera").apply {
             contentDescription = "LiveTrans 悬浮控制"
             elevation = dp(3).toFloat()
             setOnTouchListener { _, event ->
@@ -132,7 +130,7 @@ internal class FloatingControlBubble(
             addView(panel, LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT
             ).apply { marginEnd = dp(6) })
-            addView(orb, LinearLayout.LayoutParams(dp(42), dp(42)))
+            addView(orb, LinearLayout.LayoutParams(dp(40), dp(40)))
         }
         val window = WindowManager.LayoutParams(
             WindowManager.LayoutParams.WRAP_CONTENT, WindowManager.LayoutParams.WRAP_CONTENT,
@@ -160,12 +158,12 @@ internal class FloatingControlBubble(
         val running = prefs.getBoolean(SubtitleAppearancePrefs.BUBBLE_RUNNING, false)
         val paused = prefs.getBoolean(SubtitleAppearancePrefs.BUBBLE_PAUSED, false)
         fun addAction(icon: String, label: String, action: () -> Unit) {
-            panel.addView(BubbleIconView(app, icon, dp(38)).apply {
+            panel.addView(BubbleIconView(app, icon).apply {
                 contentDescription = label
                 setOnClickListener { action() }
             }, LinearLayout.LayoutParams(dp(38), dp(38)).apply {
-                topMargin = dp(2)
-                bottomMargin = dp(2)
+                topMargin = dp(3)
+                bottomMargin = dp(3)
             })
         }
         if (!running) {
@@ -186,9 +184,9 @@ internal class FloatingControlBubble(
         val running = prefs.getBoolean(SubtitleAppearancePrefs.BUBBLE_RUNNING, false)
         val paused = prefs.getBoolean(SubtitleAppearancePrefs.BUBBLE_PAUSED, false)
         orbView?.apply {
-            icon = if (!running) "home" else if (paused) "play" else "pause"
-            accentColor = if (running) 0xFFFFFFFF.toInt() else 0xFFEF5146.toInt()
-            fillColor = if (running) 0xFFEF5146.toInt() else 0xFFFFFFFF.toInt()
+            icon = "camera"
+            accentColor = 0xFFFFFFFF.toInt()
+            fillColor = 0xFFEF5146.toInt()
             contentDescription = if (!running) "LiveTrans 主页" else if (paused) "翻译已暂停" else "翻译运行中"
             invalidate()
         }
@@ -218,12 +216,10 @@ internal class FloatingControlBubble(
 
     private class BubbleIconView(
         context: Context,
-        var icon: String,
-        sizePx: Int
+        var icon: String
     ) : View(context) {
         var fillColor: Int = 0xFFFFFFFF.toInt()
         var accentColor: Int = 0xFFEF5146.toInt()
-        private val density = resources.displayMetrics.density
         private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
         init { contentDescription = icon }
         override fun onDraw(canvas: Canvas) {
@@ -234,34 +230,52 @@ internal class FloatingControlBubble(
             paint.color = fillColor
             canvas.drawCircle(cx, cy, radius, paint)
             paint.color = accentColor
-            val unit = radius * 0.52f
+            val unit = radius * 0.55f
             when (icon) {
-                "home" -> {
-                    val path = Path().apply {
-                        moveTo(cx - unit, cy - unit * 0.05f)
-                        lineTo(cx, cy - unit * 0.88f)
-                        lineTo(cx + unit, cy - unit * 0.05f)
-                        lineTo(cx + unit * 0.78f, cy - unit * 0.05f)
-                        lineTo(cx + unit * 0.78f, cy + unit * 0.82f)
-                        lineTo(cx - unit * 0.78f, cy + unit * 0.82f)
-                        lineTo(cx - unit * 0.78f, cy - unit * 0.05f)
+                "camera" -> {
+                    // AZ's signature floating button: white camcorder glyph on an orange-red disc.
+                    canvas.drawRoundRect(
+                        cx - unit * 0.82f, cy - unit * 0.52f,
+                        cx + unit * 0.35f, cy + unit * 0.52f,
+                        unit * 0.12f, unit * 0.12f, paint
+                    )
+                    canvas.drawPath(Path().apply {
+                        moveTo(cx + unit * 0.35f, cy - unit * 0.30f)
+                        lineTo(cx + unit * 0.95f, cy - unit * 0.65f)
+                        lineTo(cx + unit * 0.95f, cy + unit * 0.65f)
+                        lineTo(cx + unit * 0.35f, cy + unit * 0.30f)
                         close()
+                    }, paint)
+                }
+                "home" -> {
+                    // Four-square launcher mark, matching AZ's menu button language.
+                    val cell = unit * 0.52f
+                    val gap = unit * 0.20f
+                    for (row in 0..1) for (column in 0..1) {
+                        val left = cx - cell - gap / 2f + column * (cell + gap)
+                        val top = cy - cell - gap / 2f + row * (cell + gap)
+                        canvas.drawRoundRect(left, top, left + cell, top + cell, cell * 0.12f, cell * 0.12f, paint)
                     }
-                    canvas.drawPath(path, paint)
-                    paint.color = fillColor
-                    canvas.drawRect(cx - unit * 0.2f, cy + unit * 0.25f, cx + unit * 0.2f, cy + unit * 0.82f, paint)
                 }
-                "play" -> canvas.drawPath(Path().apply {
-                    moveTo(cx - unit * 0.55f, cy - unit * 0.9f)
-                    lineTo(cx + unit * 0.85f, cy)
-                    lineTo(cx - unit * 0.55f, cy + unit * 0.9f)
-                    close()
-                }, paint)
+                "play" -> {
+                    canvas.drawRoundRect(
+                        cx - unit * 0.82f, cy - unit * 0.52f,
+                        cx + unit * 0.35f, cy + unit * 0.52f,
+                        unit * 0.12f, unit * 0.12f, paint
+                    )
+                    canvas.drawPath(Path().apply {
+                        moveTo(cx + unit * 0.35f, cy - unit * 0.30f)
+                        lineTo(cx + unit * 0.95f, cy - unit * 0.65f)
+                        lineTo(cx + unit * 0.95f, cy + unit * 0.65f)
+                        lineTo(cx + unit * 0.35f, cy + unit * 0.30f)
+                        close()
+                    }, paint)
+                }
                 "pause" -> {
-                    canvas.drawRoundRect(cx - unit * 0.72f, cy - unit * 0.85f, cx - unit * 0.12f, cy + unit * 0.85f, unit * 0.12f, unit * 0.12f, paint)
-                    canvas.drawRoundRect(cx + unit * 0.12f, cy - unit * 0.85f, cx + unit * 0.72f, cy + unit * 0.85f, unit * 0.12f, unit * 0.12f, paint)
+                    canvas.drawRoundRect(cx - unit * 0.62f, cy - unit * 0.82f, cx - unit * 0.12f, cy + unit * 0.82f, unit * 0.10f, unit * 0.10f, paint)
+                    canvas.drawRoundRect(cx + unit * 0.12f, cy - unit * 0.82f, cx + unit * 0.62f, cy + unit * 0.82f, unit * 0.10f, unit * 0.10f, paint)
                 }
-                "stop" -> canvas.drawRoundRect(cx - unit * 0.68f, cy - unit * 0.68f, cx + unit * 0.68f, cy + unit * 0.68f, unit * 0.12f, unit * 0.12f, paint)
+                "stop" -> canvas.drawRoundRect(cx - unit * 0.62f, cy - unit * 0.62f, cx + unit * 0.62f, cy + unit * 0.62f, unit * 0.08f, unit * 0.08f, paint)
             }
         }
     }
