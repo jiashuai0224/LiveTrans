@@ -45,6 +45,24 @@ class MainActivity : ComponentActivity() {
     private var apiKeyTestRunning = false
     private val permissionStatusViews = mutableMapOf<String, TextView>()
     private val mainHandler = Handler(Looper.getMainLooper())
+    private var appRoot: LinearLayout? = null
+
+    private val pageBackgroundPicker = registerForActivityResult(
+        ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) {
+            runCatching {
+                contentResolver.takePersistableUriPermission(
+                    uri, Intent.FLAG_GRANT_READ_URI_PERMISSION
+                )
+                getSharedPreferences(SubtitleAppearancePrefs.FILE_NAME, MODE_PRIVATE)
+                    .edit().putString(SubtitleAppearancePrefs.PAGE_BACKGROUND_URI, uri.toString()).apply()
+                applyPageAppearance()
+            }.onFailure {
+                Toast.makeText(this, "背景图片设置失败：" + (it.message ?: "未知错误"), Toast.LENGTH_LONG).show()
+            }
+        }
+    }
 
     private val projectionLauncher = registerForActivityResult(
         ActivityResultContracts.StartActivityForResult()
@@ -211,7 +229,9 @@ class MainActivity : ComponentActivity() {
         root.addView(pageScroll, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f
         ))
+        appRoot = root
         setContentView(root)
+        applyPageAppearance()
         showPage(selectedPage)
     }
 
@@ -809,16 +829,109 @@ class MainActivity : ComponentActivity() {
 
 
     private fun buildPageInfo(host: LinearLayout) {
-        host.addView(TextView(this).apply {
-            text = "页面与悬浮窗"
-            textSize = 18f
-            setPadding(0, dp(12), 0, dp(8))
-        }, matchWidth())
-        host.addView(TextView(this).apply {
-            text = "LiveTrans 通过 Android 悬浮窗显示实时中文译文。开始翻译前需要允许悬浮窗、媒体通知访问和系统音频采集权限。\n\n字幕框支持拖动、四角缩放、锁定/解锁、暂停和停止。切换视频或直播会按现有媒体会话规则处理字幕，不在此页面增加新的媒体识别逻辑。"
+        val prefs = getSharedPreferences(SubtitleAppearancePrefs.FILE_NAME, MODE_PRIVATE)
+        fun section(title: String) = TextView(this).apply {
+            text = title
+            textSize = 16f
+            setTypeface(typeface, android.graphics.Typeface.BOLD)
+            setPadding(0, dp(16), 0, dp(9))
+        }
+        fun card() = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(14), dp(10), dp(14), dp(10))
+            background = android.graphics.drawable.GradientDrawable().apply {
+                cornerRadius = dp(18).toFloat()
+                setColor(0xFFFFFFFF.toInt())
+                setStroke(dp(1), 0xFFE0E3E8.toInt())
+            }
+        }
+        fun actionButton(label: String, action: () -> Unit) = Button(this).apply {
+            text = label
+            isAllCaps = false
+            minHeight = dp(46)
+            backgroundTintList = null
+            background = android.graphics.drawable.GradientDrawable().apply {
+                cornerRadius = dp(16).toFloat()
+                setColor(0xFFF0F1F4.toInt())
+                setStroke(dp(1), 0xFFE0E3E8.toInt())
+            }
+            setTextColor(0xFF202A35.toInt())
+            setOnClickListener { action() }
+        }
+
+        host.addView(section("页面颜色"), matchWidth())
+        val colorCard = card()
+        val colorMode = android.widget.RadioGroup(this).apply {
+            orientation = android.widget.RadioGroup.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            listOf("白天", "夜间").forEachIndexed { index, label ->
+                addView(android.widget.RadioButton(this@MainActivity).apply {
+                    id = index
+                    text = label
+                    textSize = 14f
+                }, android.widget.RadioGroup.LayoutParams(0, dp(48), 1f))
+            }
+            check(if (prefs.getString(SubtitleAppearancePrefs.PAGE_MODE, "day") == "night") 1 else 0)
+            setOnCheckedChangeListener { _, checkedId ->
+                prefs.edit().putString(
+                    SubtitleAppearancePrefs.PAGE_MODE,
+                    if (checkedId == 1) "night" else "day"
+                ).apply()
+                applyPageAppearance()
+            }
+        }
+        colorCard.addView(colorMode, matchWidth())
+        host.addView(colorCard, matchWidth())
+
+        host.addView(section("页面背景"), matchWidth())
+        val backgroundCard = card()
+        val backgroundActions = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        backgroundActions.addView(actionButton("加载图片") {
+            pageBackgroundPicker.launch(arrayOf("image/*"))
+        }, LinearLayout.LayoutParams(0, dp(48), 1f).apply { marginEnd = dp(6) })
+        backgroundActions.addView(actionButton("清除背景") {
+            prefs.edit().remove(SubtitleAppearancePrefs.PAGE_BACKGROUND_URI).apply()
+            applyPageAppearance()
+        }, LinearLayout.LayoutParams(0, dp(48), 1f))
+        backgroundCard.addView(backgroundActions, matchWidth())
+        host.addView(backgroundCard, matchWidth())
+
+        host.addView(section("悬浮球"), matchWidth())
+        val bubbleCard = card()
+        bubbleCard.addView(android.widget.Switch(this).apply {
+            text = "启用悬浮控制球"
             textSize = 14f
-            setPadding(dp(2), dp(4), dp(2), dp(18))
+            isChecked = prefs.getBoolean(SubtitleAppearancePrefs.BUBBLE_ENABLED, true)
+            setOnCheckedChangeListener { _, enabled ->
+                prefs.edit().putBoolean(SubtitleAppearancePrefs.BUBBLE_ENABLED, enabled).apply()
+            }
         }, matchWidth())
+        host.addView(bubbleCard, matchWidth())
+    }
+
+    private fun applyPageAppearance() {
+        val root = appRoot ?: return
+        val prefs = getSharedPreferences(SubtitleAppearancePrefs.FILE_NAME, MODE_PRIVATE)
+        val night = prefs.getString(SubtitleAppearancePrefs.PAGE_MODE, "day") == "night"
+        val uriText = prefs.getString(SubtitleAppearancePrefs.PAGE_BACKGROUND_URI, null)
+        val imageBackground = uriText?.let { raw ->
+            runCatching {
+                val uri = Uri.parse(raw)
+                val source = android.graphics.ImageDecoder.createSource(contentResolver, uri)
+                android.graphics.ImageDecoder.decodeDrawable(source) { decoder, _, _ ->
+                    decoder.setTargetSampleSize(3)
+                }.apply {
+                    if (this is android.graphics.drawable.BitmapDrawable) gravity = Gravity.FILL
+                }
+            }.getOrNull()
+        }
+        root.background = imageBackground ?: android.graphics.drawable.GradientDrawable().apply {
+            setColor(if (night) 0xFF171B23.toInt() else 0xFFF4F4F6.toInt())
+        }
+        root.setBackgroundTintList(null)
     }
 
     private fun buildRecordsPage(host: LinearLayout) {
