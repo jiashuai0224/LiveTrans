@@ -235,6 +235,10 @@ class MainActivity : ComponentActivity() {
         setContentView(root)
         showPage(selectedPage)
         applyPageAppearance()
+        if (intent?.getBooleanExtra(EXTRA_BUBBLE_EXIT, false) == true) {
+            finishAndRemoveTask()
+            return
+        }
         showAppControlBubble()
         if (intent?.getBooleanExtra(EXTRA_BUBBLE_START, false) == true) {
             window.decorView.post { beginStartFlow() }
@@ -948,6 +952,12 @@ class MainActivity : ComponentActivity() {
                         addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)
                     })
                 },
+                onExit = {
+                    app.startActivity(Intent(app, MainActivity::class.java).apply {
+                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+                        putExtra(EXTRA_BUBBLE_EXIT, true)
+                    })
+                },
             )
         }
         appControlBubble?.show()
@@ -1071,6 +1081,10 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
+        if (intent.getBooleanExtra(EXTRA_BUBBLE_EXIT, false)) {
+            finishAndRemoveTask()
+            return
+        }
         if (intent.getBooleanExtra(EXTRA_BUBBLE_START, false)) {
             intent.removeExtra(EXTRA_BUBBLE_START)
             window.decorView.post { beginStartFlow() }
@@ -1224,6 +1238,7 @@ class MainActivity : ComponentActivity() {
     companion object {
         private const val TAG = "LiveTransPermission"
         private const val EXTRA_BUBBLE_START = "livetrans_bubble_start_translation"
+        private const val EXTRA_BUBBLE_EXIT = "livetrans_bubble_exit_app"
         private const val OVERLAY_PERMISSION_RECHECK_DELAY_MS = 700L
     }
 }
