@@ -86,7 +86,7 @@ internal class FloatingControlBubble(
                             if (kotlin.math.abs(dx) > dp(5) || kotlin.math.abs(dy) > dp(5)) moved = true
                             if (moved) {
                                 params?.let {
-                                    it.x = (startX + dx.toInt()).coerceAtLeast(0)
+                                    it.x = (startX - dx.toInt()).coerceAtLeast(0)
                                     it.y = (startY + dy.toInt()).coerceAtLeast(0)
                                     root?.let { v -> runCatching { wm.updateViewLayout(v, it) } }
                                 }
@@ -118,8 +118,10 @@ internal class FloatingControlBubble(
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL,
             PixelFormat.TRANSLUCENT
         ).apply {
-            gravity = Gravity.TOP or Gravity.START
-            x = app.resources.displayMetrics.widthPixels - dp(60)
+            // Anchor to the right edge so the expanded control row opens inward,
+            // instead of being pushed off-screen on narrow phones.
+            gravity = Gravity.TOP or Gravity.RIGHT
+            x = dp(8)
             y = app.resources.displayMetrics.heightPixels / 2
         }
         runCatching { wm.addView(container, window) }.onSuccess {
