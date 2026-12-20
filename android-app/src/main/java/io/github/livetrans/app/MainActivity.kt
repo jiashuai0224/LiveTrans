@@ -174,10 +174,7 @@ class MainActivity : ComponentActivity() {
         root.addView(navigation, matchWidth())
         root.addView(pageScroll, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f
-        ).apply {
-            // Extend the scrolling content viewport through the root's right inset.
-            marginEnd = -dp(16)
-        })
+        ))
         setContentView(root)
         showPage(selectedPage)
     }
@@ -208,9 +205,9 @@ class MainActivity : ComponentActivity() {
             ViewGroup.LayoutParams.MATCH_PARENT,
             dp(40)
         ).apply {
-            // card content starts 14dp inside its edge; root content has a 16dp inset.
-            // A -30dp end margin carries the track to the physical screen edge.
-            marginEnd = -dp(14)
+            // Keep the cards inset from the screen edge, while extending only the
+            // slider track through the card's 14dp right padding and the root's 16dp inset.
+            marginEnd = -dp(30)
             bottomMargin = dp(10)
         }
 
