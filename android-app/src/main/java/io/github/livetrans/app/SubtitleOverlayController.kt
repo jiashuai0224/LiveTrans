@@ -40,10 +40,8 @@ class SubtitleOverlayController(
         }
         if (key == SubtitleAppearancePrefs.RETAIN_COUNT) latestSnapshot?.let(::render)
         if (key == SubtitleAppearancePrefs.SHOW_TIMING) updateTimingStatus()
-        if (key == SubtitleAppearancePrefs.BUBBLE_ENABLED) updateControlBubble()
     }
     private var root: LinearLayout? = null
-    private var controlBubble: FloatingControlBubble? = null
     private var cardPanel: FrameLayout? = null
     private var scroll: ScrollView? = null
     private var content: SubtitleCardView? = null
@@ -243,23 +241,6 @@ class SubtitleOverlayController(
         applyAppearance()
         updateTimingStatus()
         if (locked) showUnlockChip()
-        updateControlBubble()
-    }
-
-    private fun updateControlBubble() {
-        if (prefs.getBoolean(SubtitleAppearancePrefs.BUBBLE_ENABLED, true)) {
-            if (controlBubble == null) {
-                controlBubble = FloatingControlBubble(
-                    appContext,
-                    onStart = { onPauseChanged(false); paused = false; rebuildToolbarLabels() },
-                    onPause = { onPauseChanged(true); paused = true; rebuildToolbarLabels() },
-                    onStop = onStopRequested,
-                ).also { it.show() }
-            }
-        } else {
-            controlBubble?.close()
-            controlBubble = null
-        }
     }
 
     private fun buildToolbar(): LinearLayout = LinearLayout(appContext).apply {
@@ -659,8 +640,6 @@ class SubtitleOverlayController(
         toolbarGeneration++
         handler.removeCallbacksAndMessages(null)
         prefs.unregisterOnSharedPreferenceChangeListener(appearanceListener)
-        controlBubble?.close()
-        controlBubble = null
         val current = root ?: return
         persistWindowPosition()
         runCatching { windowManager.removeView(current) }
