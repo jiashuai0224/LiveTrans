@@ -1,0 +1,89 @@
+2026-12-20 08:33:21.584 I/Diagnostics [main] Diagnostic log reset and verified for new runtime
+2026-12-20 08:33:21.641 I/OverlayPermission [main] Overlay check package=io.github.livetrans.app uid=10258 sdk=33 settingsCanDrawOverlays=true appOp=not_queried result=true
+2026-12-20 08:33:21.642 I/Permissions [main] Start requested overlayAllowed=true notificationListenerAllowed=true audioPermission=true notificationPermission=true
+2026-12-20 08:33:21.644 I/OverlayPermission [main] Overlay check package=io.github.livetrans.app uid=10258 sdk=33 settingsCanDrawOverlays=true appOp=not_queried result=true
+2026-12-20 08:33:22.861 I/OverlayPermission [main] Overlay check package=io.github.livetrans.app uid=10258 sdk=33 settingsCanDrawOverlays=true appOp=not_queried result=true
+2026-12-20 08:33:22.864 I/OverlayPermission [main] Overlay check package=io.github.livetrans.app uid=10258 sdk=33 settingsCanDrawOverlays=true appOp=not_queried result=true
+2026-12-20 08:33:22.866 I/OverlayPermission [main] Overlay check package=io.github.livetrans.app uid=10258 sdk=33 settingsCanDrawOverlays=true appOp=not_queried result=true
+2026-12-20 08:33:22.867 I/OverlayPermission [main] Overlay check package=io.github.livetrans.app uid=10258 sdk=33 settingsCanDrawOverlays=true appOp=not_queried result=true
+2026-12-20 08:33:22.868 I/OverlayPermission [main] Overlay check package=io.github.livetrans.app uid=10258 sdk=33 settingsCanDrawOverlays=true appOp=not_queried result=true
+2026-12-20 08:33:22.873 I/OverlayPermission [main] Overlay check package=io.github.livetrans.app uid=10258 sdk=33 settingsCanDrawOverlays=true appOp=not_queried result=true
+2026-12-20 08:33:22.873 I/Service [main] Runtime startup sdk=33 projectionDataPresent=true apiKeyPresent=true overlayAllowed=true
+2026-12-20 08:33:22.874 I/OverlayPermission [main] Overlay check package=io.github.livetrans.app uid=10258 sdk=33 settingsCanDrawOverlays=true appOp=not_queried result=true
+2026-12-20 08:33:22.885 I/OverlayPermission [main] Overlay check package=io.github.livetrans.app uid=10258 sdk=33 settingsCanDrawOverlays=true appOp=not_queried result=true
+2026-12-20 08:33:23.151 I/PlaybackPCM [main] Playback AudioRecord started state=1 recordingState=3 sampleRate=16000 minBuffer=1280 configuredBuffer=12800
+2026-12-20 08:33:23.152 I/HookPCM [main] Hook PCM socket bind starting name=livetrans_hook_pcm_v1
+2026-12-20 08:33:23.153 I/HookPCM [main] Hook PCM socket startup failed name=livetrans_hook_pcm_v1 exception=IOException message=Address already in use
+2026-12-20 08:33:23.211 I/HookPCM [main] Hook PCM socket closed name=livetrans_hook_pcm_v1 wasRunning=false
+2026-12-20 08:33:23.212 E/AudioCapture [main] Unable to start audio capture sources; runtime cleanup requested | IOException: Address already in use
+2026-12-20 08:33:23.214 I/Service [main] Runtime stopping
+2026-12-20 08:33:23.215 I/PlaybackPCM [main] Playback capture forwarding gate=false running=false recordingState=null
+2026-12-20 08:33:23.216 I/HookPCM [main] Hook PCM receiver acceptingAudio=false connectedClients=0
+2026-12-20 08:33:23.217 I/PlaybackPCM [main] Playback capture forwarding gate=false running=false recordingState=null
+2026-12-20 08:33:23.217 I/HookPCM [main] Hook PCM receiver acceptingAudio=false connectedClients=0
+2026-12-20 08:33:23.218 I/PlaybackPCM [main] Playback capture forwarding gate=false running=false recordingState=null
+2026-12-20 08:33:23.219 I/HookPCM [main] Hook PCM receiver acceptingAudio=false connectedClients=0
+2026-12-20 08:33:23.219 I/HookPCM [main] Hook PCM socket closed name=livetrans_hook_pcm_v1 wasRunning=false
+2026-12-20 08:33:23.222 I/Service [main] Runtime stopped
+2026-12-20 08:33:38.501 I/OverlayPermission [main] Overlay check package=io.github.livetrans.app uid=10258 sdk=33 settingsCanDrawOverlays=true appOp=not_queried result=true
+2026-12-20 08:33:39.274 I/Service [main] Stop action received
+2026-12-20 08:33:42.087 I/OverlayPermission [main] Overlay check package=io.github.livetrans.app uid=10258 sdk=33 settingsCanDrawOverlays=true appOp=not_queried result=true
+2026-12-20 08:33:42.088 I/OverlayPermission [main] Overlay check package=io.github.livetrans.app uid=10258 sdk=33 settingsCanDrawOverlays=true appOp=not_queried result=true
+2026-12-20 08:33:42.089 I/OverlayPermission [main] Overlay check package=io.github.livetrans.app uid=10258 sdk=33 settingsCanDrawOverlays=true appOp=not_queried result=true
+2026-12-20 08:33:42.142 I/OverlayPermission [main] Overlay check package=io.github.livetrans.app uid=10258 sdk=33 settingsCanDrawOverlays=true appOp=not_queried result=true
+2026-12-20 08:33:42.143 I/Permissions [main] Start requested overlayAllowed=true notificationListenerAllowed=true audioPermission=true notificationPermission=true
+2026-12-20 08:33:42.145 I/OverlayPermission [main] Overlay check package=io.github.livetrans.app uid=10258 sdk=33 settingsCanDrawOverlays=true appOp=not_queried result=true
+2026-12-20 08:33:43.270 I/OverlayPermission [main] Overlay check package=io.github.livetrans.app uid=10258 sdk=33 settingsCanDrawOverlays=true appOp=not_queried result=true
+2026-12-20 08:33:43.272 I/OverlayPermission [main] Overlay check package=io.github.livetrans.app uid=10258 sdk=33 settingsCanDrawOverlays=true appOp=not_queried result=true
+2026-12-20 08:33:43.274 I/OverlayPermission [main] Overlay check package=io.github.livetrans.app uid=10258 sdk=33 settingsCanDrawOverlays=true appOp=not_queried result=true
+2026-12-20 08:33:43.275 I/OverlayPermission [main] Overlay check package=io.github.livetrans.app uid=10258 sdk=33 settingsCanDrawOverlays=true appOp=not_queried result=true
+2026-12-20 08:33:43.276 I/OverlayPermission [main] Overlay check package=io.github.livetrans.app uid=10258 sdk=33 settingsCanDrawOverlays=true appOp=not_queried result=true
+2026-12-20 08:33:43.280 I/OverlayPermission [main] Overlay check package=io.github.livetrans.app uid=10258 sdk=33 settingsCanDrawOverlays=true appOp=not_queried result=true
+2026-12-20 08:33:43.281 I/Service [main] Runtime startup sdk=33 projectionDataPresent=true apiKeyPresent=true overlayAllowed=true
+2026-12-20 08:33:43.282 I/OverlayPermission [main] Overlay check package=io.github.livetrans.app uid=10258 sdk=33 settingsCanDrawOverlays=true appOp=not_queried result=true
+2026-12-20 08:33:43.299 I/OverlayPermission [main] Overlay check package=io.github.livetrans.app uid=10258 sdk=33 settingsCanDrawOverlays=true appOp=not_queried result=true
+2026-12-20 08:33:43.552 I/PlaybackPCM [main] Playback AudioRecord started state=1 recordingState=3 sampleRate=16000 minBuffer=1280 configuredBuffer=12800
+2026-12-20 08:33:43.553 I/HookPCM [main] Hook PCM socket bind starting name=livetrans_hook_pcm_v1
+2026-12-20 08:33:43.554 I/HookPCM [main] Hook PCM socket startup failed name=livetrans_hook_pcm_v1 exception=IOException message=Address already in use
+2026-12-20 08:33:43.614 I/HookPCM [main] Hook PCM socket closed name=livetrans_hook_pcm_v1 wasRunning=false
+2026-12-20 08:33:43.615 E/AudioCapture [main] Unable to start audio capture sources; runtime cleanup requested | IOException: Address already in use
+2026-12-20 08:33:43.617 I/Service [main] Runtime stopping
+2026-12-20 08:33:43.618 I/PlaybackPCM [main] Playback capture forwarding gate=false running=false recordingState=null
+2026-12-20 08:33:43.619 I/HookPCM [main] Hook PCM receiver acceptingAudio=false connectedClients=0
+2026-12-20 08:33:43.620 I/PlaybackPCM [main] Playback capture forwarding gate=false running=false recordingState=null
+2026-12-20 08:33:43.620 I/HookPCM [main] Hook PCM receiver acceptingAudio=false connectedClients=0
+2026-12-20 08:33:43.621 I/PlaybackPCM [main] Playback capture forwarding gate=false running=false recordingState=null
+2026-12-20 08:33:43.622 I/HookPCM [main] Hook PCM receiver acceptingAudio=false connectedClients=0
+2026-12-20 08:33:43.622 I/HookPCM [main] Hook PCM socket closed name=livetrans_hook_pcm_v1 wasRunning=false
+2026-12-20 08:33:43.624 I/Service [main] Runtime stopped
+2026-12-20 08:33:46.038 I/Service [main] Stop action received
+2026-12-20 08:38:07.333 I/OverlayPermission [main] Overlay check package=io.github.livetrans.app uid=10258 sdk=33 settingsCanDrawOverlays=true appOp=not_queried result=true
+2026-12-20 08:38:07.334 I/OverlayPermission [main] Overlay check package=io.github.livetrans.app uid=10258 sdk=33 settingsCanDrawOverlays=true appOp=not_queried result=true
+2026-12-20 08:38:07.336 I/OverlayPermission [main] Overlay check package=io.github.livetrans.app uid=10258 sdk=33 settingsCanDrawOverlays=true appOp=not_queried result=true
+2026-12-20 08:38:07.438 I/OverlayPermission [main] Overlay check package=io.github.livetrans.app uid=10258 sdk=33 settingsCanDrawOverlays=true appOp=not_queried result=true
+2026-12-20 08:38:07.440 I/Permissions [main] Start requested overlayAllowed=true notificationListenerAllowed=true audioPermission=true notificationPermission=true
+2026-12-20 08:38:07.441 I/OverlayPermission [main] Overlay check package=io.github.livetrans.app uid=10258 sdk=33 settingsCanDrawOverlays=true appOp=not_queried result=true
+2026-12-20 08:38:08.639 I/OverlayPermission [main] Overlay check package=io.github.livetrans.app uid=10258 sdk=33 settingsCanDrawOverlays=true appOp=not_queried result=true
+2026-12-20 08:38:08.642 I/OverlayPermission [main] Overlay check package=io.github.livetrans.app uid=10258 sdk=33 settingsCanDrawOverlays=true appOp=not_queried result=true
+2026-12-20 08:38:08.644 I/OverlayPermission [main] Overlay check package=io.github.livetrans.app uid=10258 sdk=33 settingsCanDrawOverlays=true appOp=not_queried result=true
+2026-12-20 08:38:08.646 I/OverlayPermission [main] Overlay check package=io.github.livetrans.app uid=10258 sdk=33 settingsCanDrawOverlays=true appOp=not_queried result=true
+2026-12-20 08:38:08.648 I/OverlayPermission [main] Overlay check package=io.github.livetrans.app uid=10258 sdk=33 settingsCanDrawOverlays=true appOp=not_queried result=true
+2026-12-20 08:38:08.655 I/OverlayPermission [main] Overlay check package=io.github.livetrans.app uid=10258 sdk=33 settingsCanDrawOverlays=true appOp=not_queried result=true
+2026-12-20 08:38:08.656 I/Service [main] Runtime startup sdk=33 projectionDataPresent=true apiKeyPresent=true overlayAllowed=true
+2026-12-20 08:38:08.657 I/OverlayPermission [main] Overlay check package=io.github.livetrans.app uid=10258 sdk=33 settingsCanDrawOverlays=true appOp=not_queried result=true
+2026-12-20 08:38:08.670 I/OverlayPermission [main] Overlay check package=io.github.livetrans.app uid=10258 sdk=33 settingsCanDrawOverlays=true appOp=not_queried result=true
+2026-12-20 08:38:08.952 I/PlaybackPCM [main] Playback AudioRecord started state=1 recordingState=3 sampleRate=16000 minBuffer=1280 configuredBuffer=12800
+2026-12-20 08:38:08.953 I/HookPCM [main] Hook PCM socket bind starting name=livetrans_hook_pcm_v1
+2026-12-20 08:38:08.954 I/HookPCM [main] Hook PCM socket startup failed name=livetrans_hook_pcm_v1 exception=IOException message=Address already in use
+2026-12-20 08:38:09.063 I/HookPCM [main] Hook PCM socket closed name=livetrans_hook_pcm_v1 wasRunning=false
+2026-12-20 08:38:09.064 E/AudioCapture [main] Unable to start audio capture sources; runtime cleanup requested | IOException: Address already in use
+2026-12-20 08:38:09.067 I/Service [main] Runtime stopping
+2026-12-20 08:38:09.068 I/PlaybackPCM [main] Playback capture forwarding gate=false running=false recordingState=null
+2026-12-20 08:38:09.069 I/HookPCM [main] Hook PCM receiver acceptingAudio=false connectedClients=0
+2026-12-20 08:38:09.070 I/PlaybackPCM [main] Playback capture forwarding gate=false running=false recordingState=null
+2026-12-20 08:38:09.071 I/HookPCM [main] Hook PCM receiver acceptingAudio=false connectedClients=0
+2026-12-20 08:38:09.072 I/PlaybackPCM [main] Playback capture forwarding gate=false running=false recordingState=null
+2026-12-20 08:38:09.072 I/HookPCM [main] Hook PCM receiver acceptingAudio=false connectedClients=0
+2026-12-20 08:38:09.073 I/HookPCM [main] Hook PCM socket closed name=livetrans_hook_pcm_v1 wasRunning=false
+2026-12-20 08:38:09.077 I/Service [main] Runtime stopped
+2026-12-20 08:38:11.547 I/Service [main] Stop action received
