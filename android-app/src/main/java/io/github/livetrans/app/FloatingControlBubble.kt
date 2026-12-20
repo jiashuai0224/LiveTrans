@@ -81,6 +81,9 @@ internal class FloatingControlBubble(
         addAction("Ⅱ", "暂停或继续", onPause)
         addAction("■", "停止翻译", onStop)
         addAction("⌂", "主页", onHome)
+        addAction("⊖", "隐藏悬浮球") {
+            prefs.edit().putBoolean(SubtitleAppearancePrefs.BUBBLE_ENABLED, false).apply()
+        }
 
         val orb = TextView(app).apply {
             text = "⌂"
