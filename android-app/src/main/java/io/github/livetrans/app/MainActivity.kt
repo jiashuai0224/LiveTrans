@@ -187,6 +187,7 @@ class MainActivity : ComponentActivity() {
                     text = tab
                     isAllCaps = false
                     textSize = 13f
+                    tag = if (selected) "selected_navigation" else "normal_navigation"
                     setTextColor(if (selected) 0xFF1684C4.toInt() else 0xFF40566A.toInt())
                     if (selected) setTypeface(typeface, android.graphics.Typeface.BOLD)
                     setPadding(dp(2), dp(4), dp(2), dp(4))
@@ -975,13 +976,25 @@ class MainActivity : ComponentActivity() {
                 val isButton = view is Button
                 view.setTextColor(if (night) {
                     if (isButton) 0xFFF2F5F8.toInt() else 0xFFE5EAF0.toInt()
+                } else if (view.tag == "selected_navigation") {
+                    0xFF1684C4.toInt()
                 } else {
-                    if (isButton) 0xFF202A35.toInt() else 0xFF202A35.toInt()
+                    0xFF202A35.toInt()
                 })
-                if (night && view.background is android.graphics.drawable.GradientDrawable && isButton) {
+                if (view.background is android.graphics.drawable.GradientDrawable && isButton) {
                     (view.background.mutate() as android.graphics.drawable.GradientDrawable).apply {
-                        setColor(0xFF303A47.toInt())
-                        setStroke(dp(1), 0xFF465363.toInt())
+                        val selectedNavigation = view.tag == "selected_navigation"
+                        setColor(
+                            if (night && selectedNavigation) 0xFF244B63.toInt()
+                            else if (night) 0xFF303A47.toInt()
+                            else if (selectedNavigation) 0xFFE1F3FF.toInt()
+                            else 0xFFF0F1F4.toInt()
+                        )
+                        setStroke(
+                            dp(if (selectedNavigation) 2 else 1),
+                            if (selectedNavigation) 0xFF69BCEB.toInt()
+                            else if (night) 0xFF465363.toInt() else 0xFFE0E3E8.toInt()
+                        )
                     }
                 }
             }
