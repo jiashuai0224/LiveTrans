@@ -146,7 +146,7 @@ internal class FloatingControlBubble(
             gravity = Gravity.CENTER_VERTICAL
             clipChildren = false
             clipToPadding = false
-            addView(panel, LinearLayout.LayoutParams(dp(132), dp(132)).apply { marginEnd = dp(4) })
+            addView(panel, LinearLayout.LayoutParams(dp(144), dp(132)).apply { marginEnd = dp(4) })
             addView(orb, LinearLayout.LayoutParams(dp(40), dp(40)))
         }
         val window = WindowManager.LayoutParams(
@@ -183,24 +183,27 @@ internal class FloatingControlBubble(
         val actions = mutableListOf<Triple<String, String, () -> Unit>>()
         if (!running) {
             actions += Triple("home", "主页", onHome)
-            actions += Triple("play", "开始翻译", onStart)
+            actions += Triple("start", "开始翻译", onStart)
         } else if (paused) {
+            actions += Triple("start", "开始翻译", onStart)
             actions += Triple("play", "继续翻译", onPause)
             actions += Triple("stop", "停止翻译", onStop)
         } else {
+            actions += Triple("start", "开始翻译", onStart)
             actions += Triple("pause", "暂停翻译", onPause)
             actions += Triple("stop", "停止翻译", onStop)
         }
 
         // Arrange controls on an arc around the main orb.
         val buttonSize = dp(38)
-        val centerX = dp(132) - buttonSize / 2f
+        val centerX = dp(168)
         val centerY = dp(66)
-        val radius = dp(60)
+        val radius = dp(42)
         val angles = when (actions.size) {
             1 -> listOf(180.0)
             2 -> listOf(145.0, 215.0)
-            else -> listOf(135.0, 180.0, 225.0)
+            3 -> listOf(135.0, 180.0, 225.0)
+            else -> listOf(125.0, 165.0, 205.0, 245.0)
         }
         actions.forEachIndexed { index, (icon, label, action) ->
             val angle = Math.toRadians(angles[index])
