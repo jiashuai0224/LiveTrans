@@ -737,10 +737,12 @@ class MainActivity : ComponentActivity() {
         val completed = AtomicBoolean(false)
         val finish: (String) -> Unit = { message ->
             if (completed.compareAndSet(false, true)) {
-                mainHandler.removeCallbacksAndMessages(engine)
-                runCatching { engine.close() }
-                apiKeyTestRunning = false
-                status.text = message
+                mainHandler.post {
+                    mainHandler.removeCallbacksAndMessages(engine)
+                    runCatching { engine.close() }
+                    apiKeyTestRunning = false
+                    status.text = message
+                }
             }
         }
         val timeout = Runnable { finish("连接测试超时，请检查网络、API Key 和模型访问权限。") }
