@@ -184,6 +184,7 @@ internal class FloatingControlBubble(
         val paused = prefs.getBoolean(SubtitleAppearancePrefs.BUBBLE_PAUSED, false)
         val actions = mutableListOf<Triple<String, String, () -> Unit>>()
         if (!running) {
+            actions += Triple("play", "开始翻译", onStart)
             actions += Triple("home", "主页", onHome)
         } else if (paused) {
             actions += Triple("play", "继续翻译", onPause)
