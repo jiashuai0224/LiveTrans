@@ -232,8 +232,8 @@ class MainActivity : ComponentActivity() {
         ))
         appRoot = root
         setContentView(root)
-        applyPageAppearance()
         showPage(selectedPage)
+        applyPageAppearance()
         showAppControlBubble()
         if (intent?.getBooleanExtra(EXTRA_BUBBLE_START, false) == true) {
             window.decorView.post { beginStartFlow() }
@@ -912,6 +912,7 @@ class MainActivity : ComponentActivity() {
             isChecked = prefs.getBoolean(SubtitleAppearancePrefs.BUBBLE_ENABLED, true)
             setOnCheckedChangeListener { _, enabled ->
                 prefs.edit().putBoolean(SubtitleAppearancePrefs.BUBBLE_ENABLED, enabled).apply()
+                if (enabled) showAppControlBubble()
             }
         }, matchWidth())
         host.addView(bubbleCard, matchWidth())
