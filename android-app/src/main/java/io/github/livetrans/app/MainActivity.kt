@@ -1,13 +1,6 @@
 package io.github.livetrans.app
 
 import android.Manifest
-import android.animation.ValueAnimator
-import android.graphics.Canvas
-import android.graphics.LinearGradient
-import android.graphics.Paint
-import android.graphics.RectF
-import android.graphics.Shader
-import android.graphics.drawable.Drawable
 import android.content.Intent
 import android.media.projection.MediaProjectionManager
 import android.net.Uri
@@ -36,8 +29,6 @@ class MainActivity : ComponentActivity() {
     private lateinit var status: TextView
     private val vault by lazy { ApiKeyVault(this) }
     private var pendingSettings: String? = null
-    private var navGlassAnimator: ValueAnimator? = null
-    private val navGlassDrawables = mutableListOf<LiquidGlassDrawable>()
 
     private val projectionLauncher = registerForActivityResult(
         ActivityResultContracts.StartActivityForResult()
@@ -142,42 +133,38 @@ class MainActivity : ComponentActivity() {
         fun showPage(name: String) {
             selectedPage = name
             tabs.removeAllViews()
-            navGlassDrawables.clear()
             pageNames.forEach { tab ->
                 val selected = tab == selectedPage
-                val glass = LiquidGlassDrawable(resources.displayMetrics.density, selected)
-                navGlassDrawables += glass
                 tabs.addView(Button(this).apply {
                     text = tab
                     isAllCaps = false
                     textSize = 13f
-                    setTextColor(if (selected) 0xFF123B5D.toInt() else 0xFF315B78.toInt())
+                    setTextColor(if (selected) 0xFF173B58.toInt() else 0xFF40566A.toInt())
                     setPadding(dp(2), dp(4), dp(2), dp(4))
                     minWidth = 0
-                    minHeight = dp(46)
-                    elevation = dp(if (selected) 6 else 3).toFloat()
+                    minHeight = dp(44)
+                    elevation = 0f
+                    translationZ = 0f
                     stateListAnimator = null
                     backgroundTintList = null
-                    background = glass
+                    background = android.graphics.drawable.GradientDrawable().apply {
+                        cornerRadius = dp(22).toFloat()
+                        setColor(0xFFFFFFFF.toInt())
+                        setStroke(dp(1), if (selected) 0xFF7D9AAA.toInt() else 0xFFD8E0E6.toInt())
+                    }
                     setOnClickListener { showPage(tab) }
-                }, LinearLayout.LayoutParams(0, dp(46), 1f).apply {
+                }, LinearLayout.LayoutParams(0, dp(44), 1f).apply {
                     marginStart = dp(3)
                     marginEnd = dp(3)
                 })
             }
-            if (navGlassAnimator == null) {
-                navGlassAnimator = ValueAnimator.ofFloat(0f, 1f).apply {
-                    duration = 5200L
-                    repeatCount = ValueAnimator.INFINITE
-                    repeatMode = ValueAnimator.RESTART
-                    addUpdateListener { animator ->
-                        val phase = animator.animatedValue as Float
-                        navGlassDrawables.forEach { it.setPhase(phase) }
-                    }
-                    start()
-                }
-            }
             pageHost.removeAllViews()
+            pageHost.addView(header, matchWidth())
+            pageHost.addView(navigation, LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(50)
+            ).apply {
+                setMargins(0, dp(2), 0, dp(8))
+            })
             pageScroll.post { pageScroll.scrollTo(0, 0) }
             when (name) {
                 "字幕" -> buildSubtitlePage(pageHost)
@@ -190,25 +177,12 @@ class MainActivity : ComponentActivity() {
         navigation.addView(tabs, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, dp(50)
         ))
-        root.addView(header, matchWidth())
-        root.addView(navigation, LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT, dp(50)
-        ).apply {
-            setMargins(dp(16), dp(2), dp(16), dp(8))
-        })
         pageHost.setPadding(dp(16), 0, dp(16), 0)
         root.addView(pageScroll, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f
         ))
         setContentView(root)
         showPage(selectedPage)
-    }
-
-    override fun onDestroy() {
-        navGlassAnimator?.cancel()
-        navGlassAnimator = null
-        navGlassDrawables.clear()
-        super.onDestroy()
     }
 
     private fun buildSubtitlePage(host: LinearLayout) {
@@ -789,144 +763,3 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-/** Animated glass surface used by the top-level page navigation. */
-private class LiquidGlassDrawable(
-    private val density: Float,
-    private val selected: Boolean
-) : Drawable() {
-    private val radius = 26f * density
-    private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
-    private val rect = RectF()
-    private var phase = 0f
-
-    fun setPhase(value: Float) {
-        phase = value
-        invalidateSelf()
-    }
-
-    override fun draw(canvas: Canvas) {
-        val b = bounds
-        if (b.isEmpty) return
-
-        rect.set(b.left + 0.5f * density, b.top + 0.5f * density,
-            b.right - 0.5f * density, b.bottom - 0.5f * density)
-
-        // A soft floating shadow gives the glass a lifted, separated edge.
-        paint.shader = null
-        paint.style = Paint.Style.FILL
-        paint.color = if (selected) 0xFFE8F4FC.toInt() else 0xFFF1F6FA.toInt()
-        paint.setShadowLayer(
-            (if (selected) 7f else 4.5f) * density,
-            0f,
-            2.5f * density,
-            if (selected) 0x70406F9F else 0x50365F83
-        )
-        canvas.drawRoundRect(rect, radius, radius, paint)
-        paint.clearShadowLayer()
-
-        val save = canvas.save()
-        val path = android.graphics.Path().apply {
-            addRoundRect(rect, radius, radius, android.graphics.Path.Direction.CW)
-        }
-        canvas.clipPath(path)
-
-        // Main optical body: a visibly tinted, translucent glass volume.
-        paint.style = Paint.Style.FILL
-        paint.shader = LinearGradient(
-            rect.left, rect.top, rect.left, rect.bottom,
-            if (selected) intArrayOf(
-                0xFFFFFFFF.toInt(), 0xF8FFFFFF.toInt(), 0xF0F5FAFF.toInt()
-            ) else intArrayOf(
-                0xFFFFFFFF.toInt(), 0xFCFFFFFF.toInt(), 0xF4F8FCFF.toInt()
-            ),
-            floatArrayOf(0f, 0.48f, 1f),
-            Shader.TileMode.CLAMP
-        )
-        canvas.drawRoundRect(rect, radius, radius, paint)
-
-        // Cool lower tint adds depth instead of leaving a flat white button.
-        paint.shader = LinearGradient(
-            rect.left, rect.top + rect.height() * 0.34f,
-            rect.right, rect.bottom,
-            intArrayOf(0x00FFFFFF, if (selected) 0x24DCEBFA else 0x16EAF2F8),
-            null,
-            Shader.TileMode.CLAMP
-        )
-        canvas.drawRoundRect(rect, radius, radius, paint)
-
-        // Broad upper sheen, like light passing through a curved glass face.
-        paint.shader = LinearGradient(
-            0f, rect.top, 0f, rect.top + rect.height() * 0.66f,
-            intArrayOf(
-                if (selected) 0xD8FFFFFF.toInt() else 0xB8FFFFFF.toInt(),
-                0x35FFFFFF,
-                0x00FFFFFF
-            ),
-            floatArrayOf(0f, 0.34f, 1f),
-            Shader.TileMode.CLAMP
-        )
-        canvas.drawRoundRect(rect, radius, radius, paint)
-
-        // Moving specular reflection is brighter and narrower than before.
-        val bandWidth = rect.width() * 0.48f
-        val bandX = rect.left - bandWidth +
-            (rect.width() + bandWidth * 2f) * phase
-        paint.shader = LinearGradient(
-            bandX, rect.top, bandX + bandWidth, rect.bottom,
-            intArrayOf(
-                0x00FFFFFF,
-                if (selected) 0xE6FFFFFF.toInt() else 0xC8FFFFFF.toInt(),
-                0x00FFFFFF
-            ),
-            floatArrayOf(0f, 0.5f, 1f),
-            Shader.TileMode.CLAMP
-        )
-        canvas.drawRoundRect(rect, radius, radius, paint)
-
-        // Bright outer rim and a second inner rim create the glass thickness.
-        paint.shader = LinearGradient(
-            rect.left, rect.top, rect.right, rect.bottom,
-            intArrayOf(
-                0xF8FFFFFF.toInt(),
-                if (selected) 0xD8FFFFFF.toInt() else 0xB5FFFFFF.toInt(),
-                0xA078B5D8.toInt()
-            ),
-            null,
-            Shader.TileMode.CLAMP
-        )
-        paint.style = Paint.Style.STROKE
-        paint.strokeWidth = 1.45f * density
-        canvas.drawRoundRect(rect, radius, radius, paint)
-
-        rect.inset(1.8f * density, 1.8f * density)
-        paint.shader = null
-        paint.strokeWidth = 0.8f * density
-        paint.color = if (selected) 0xA6FFFFFF.toInt() else 0x82FFFFFF.toInt()
-        canvas.drawRoundRect(rect, radius - 1.2f * density, radius - 1.2f * density, paint)
-
-        // A fine lower-edge glint makes the surface read as curved glass.
-        paint.shader = LinearGradient(
-            rect.left, rect.bottom - 2f * density,
-            rect.right, rect.bottom,
-            intArrayOf(0x00FFFFFF, 0x7FFFFFFF, 0x00FFFFFF),
-            null,
-            Shader.TileMode.CLAMP
-        )
-        paint.strokeWidth = 1.1f * density
-        canvas.drawLine(
-            rect.left + radius * 0.62f,
-            rect.bottom - 1.2f * density,
-            rect.right - radius * 0.62f,
-            rect.bottom - 1.2f * density,
-            paint
-        )
-
-        paint.shader = null
-        paint.style = Paint.Style.FILL
-        canvas.restoreToCount(save)
-    }
-
-    override fun setAlpha(alpha: Int) = Unit
-    override fun setColorFilter(colorFilter: android.graphics.ColorFilter?) = Unit
-    override fun getOpacity(): Int = android.graphics.PixelFormat.TRANSLUCENT
-}
