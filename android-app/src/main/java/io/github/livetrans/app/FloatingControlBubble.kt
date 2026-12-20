@@ -3,6 +3,8 @@ package io.github.livetrans.app
 import android.content.Context
 import android.content.Intent
 import android.graphics.Canvas
+import android.graphics.BitmapFactory
+import android.graphics.RectF
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.PixelFormat
@@ -265,6 +267,7 @@ internal class FloatingControlBubble(
         var fillColor: Int = 0xFFFFFFFF.toInt()
         var accentColor: Int = 0xFFEF5146.toInt()
         private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
+        private val startBitmap = if (icon == "start") BitmapFactory.decodeResource(resources, R.drawable.bubble_start_icon) else null
         init { contentDescription = icon }
         override fun onDraw(canvas: Canvas) {
             super.onDraw(canvas)
@@ -276,6 +279,10 @@ internal class FloatingControlBubble(
             paint.color = accentColor
             val unit = radius * 0.55f
             when (icon) {
+                "start" -> startBitmap?.let { bitmap ->
+                    val side = radius * 1.28f
+                    canvas.drawBitmap(bitmap, null, RectF(cx - side / 2f, cy - side / 2f, cx + side / 2f, cy + side / 2f), paint)
+                }
                 "voice" -> {
                     // Four compact rounded waveform bars, white on the existing red orb.
                     val barWidth = unit * 0.19f
