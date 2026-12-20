@@ -872,30 +872,6 @@ class MainActivity : ComponentActivity() {
             setOnClickListener { action() }
         }
 
-        host.addView(section("页面颜色"), matchWidth())
-        val colorCard = card()
-        val colorMode = android.widget.RadioGroup(this).apply {
-            orientation = android.widget.RadioGroup.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            listOf("白天", "夜间").forEachIndexed { index, label ->
-                addView(android.widget.RadioButton(this@MainActivity).apply {
-                    id = index
-                    text = label
-                    textSize = 14f
-                }, android.widget.RadioGroup.LayoutParams(0, dp(48), 1f))
-            }
-            check(if (prefs.getString(SubtitleAppearancePrefs.PAGE_MODE, "day") == "night") 1 else 0)
-            setOnCheckedChangeListener { _, checkedId ->
-                prefs.edit().putString(
-                    SubtitleAppearancePrefs.PAGE_MODE,
-                    if (checkedId == 1) "night" else "day"
-                ).apply()
-                applyPageAppearance()
-            }
-        }
-        colorCard.addView(colorMode, matchWidth())
-        host.addView(colorCard, matchWidth())
-
         host.addView(section("页面背景"), matchWidth())
         val backgroundActions = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -967,7 +943,6 @@ class MainActivity : ComponentActivity() {
     private fun applyPageAppearance() {
         val root = appRoot ?: return
         val prefs = getSharedPreferences(SubtitleAppearancePrefs.FILE_NAME, MODE_PRIVATE)
-        val night = prefs.getString(SubtitleAppearancePrefs.PAGE_MODE, "day") == "night"
         val uriText = prefs.getString(SubtitleAppearancePrefs.PAGE_BACKGROUND_URI, null)
         val imageBackground = uriText?.let { raw ->
             runCatching {
@@ -981,49 +956,9 @@ class MainActivity : ComponentActivity() {
             }.getOrNull()
         }
         root.background = imageBackground ?: android.graphics.drawable.GradientDrawable().apply {
-            setColor(if (night) 0xFF171B23.toInt() else 0xFFF4F4F6.toInt())
+            setColor(0xFFF4F4F6.toInt())
         }
         root.setBackgroundTintList(null)
-
-        val content = (root.getChildAt(0) as? android.widget.ScrollView)?.getChildAt(0) as? ViewGroup
-        fun style(view: View) {
-            if (view is TextView) {
-                val isButton = view is Button
-                view.setTextColor(if (night) {
-                    if (isButton) 0xFFF2F5F8.toInt() else 0xFFE5EAF0.toInt()
-                } else if (view.tag == "selected_navigation") {
-                    0xFF1684C4.toInt()
-                } else {
-                    0xFF202A35.toInt()
-                })
-                if (view.background is android.graphics.drawable.GradientDrawable && isButton) {
-                    (view.background.mutate() as android.graphics.drawable.GradientDrawable).apply {
-                        val selectedNavigation = view.tag == "selected_navigation"
-                        setColor(
-                            if (night && selectedNavigation) 0xFF244B63.toInt()
-                            else if (night) 0xFF303A47.toInt()
-                            else if (selectedNavigation) 0xFFE1F3FF.toInt()
-                            else 0xFFF0F1F4.toInt()
-                        )
-                        setStroke(
-                            dp(if (selectedNavigation) 2 else 1),
-                            if (selectedNavigation) 0xFF69BCEB.toInt()
-                            else if (night) 0xFF465363.toInt() else 0xFFE0E3E8.toInt()
-                        )
-                    }
-                }
-            }
-            if (view is LinearLayout && view.background is android.graphics.drawable.GradientDrawable) {
-                (view.background.mutate() as android.graphics.drawable.GradientDrawable).apply {
-                    setColor(if (night) 0xFF202833.toInt() else 0xFFFFFFFF.toInt())
-                    setStroke(dp(1), if (night) 0xFF354150.toInt() else 0xFFE0E3E8.toInt())
-                }
-            }
-            if (view is ViewGroup) {
-                for (index in 0 until view.childCount) style(view.getChildAt(index))
-            }
-        }
-        content?.let(::style)
     }
 
     private fun buildRecordsPage(host: LinearLayout) {
