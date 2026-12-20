@@ -580,23 +580,27 @@ class MainActivity : ComponentActivity() {
             gravity = Gravity.CENTER_VERTICAL
         }
         keyActions.addView(actionButton("保存") {
-            val key = apiKeyInput.text?.toString()?.trim().orEmpty()
-            if (key.isBlank()) {
-                if (!vault.read().isNullOrBlank()) {
-                    apiKeyInput.setText("••••••••")
-                    showingSavedKeyMask = true
-                    status.text = "API Key 已保存"
-                } else {
-                    status.text = "请先输入 API Key"
-                }
+            if (showingSavedKeyMask) {
+                status.text = "API Key 已保存"
             } else {
-                runCatching { vault.save(key) }
-                    .onSuccess {
+                val key = apiKeyInput.text?.toString()?.trim().orEmpty()
+                if (key.isBlank()) {
+                    if (!vault.read().isNullOrBlank()) {
                         apiKeyInput.setText("••••••••")
                         showingSavedKeyMask = true
                         status.text = "API Key 已保存"
+                    } else {
+                        status.text = "请先输入 API Key"
                     }
-                    .onFailure { status.text = "保存失败：" + (it.message ?: "未知错误") }
+                } else {
+                    runCatching { vault.save(key) }
+                        .onSuccess {
+                            apiKeyInput.setText("••••••••")
+                            showingSavedKeyMask = true
+                            status.text = "API Key 已保存"
+                        }
+                        .onFailure { status.text = "保存失败：" + (it.message ?: "未知错误") }
+                }
             }
         }, LinearLayout.LayoutParams(0, dp(48), 1f).apply { marginEnd = dp(6) })
         keyActions.addView(actionButton("清除") {
@@ -676,19 +680,19 @@ class MainActivity : ComponentActivity() {
                 textSize = 12f
                 setTextColor(0xFF687887.toInt())
                 setPadding(0, dp(3), 0, dp(4))
-            }, matchWidth())
+            }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
             val stateView = TextView(this).apply {
                 textSize = 11f
                 setTextColor(0xFF687887.toInt())
             }
             permissionStatusViews[key] = stateView
-            textColumn.addView(stateView, matchWidth())
+            textColumn.addView(stateView, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
             row.addView(textColumn, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
                 .apply { marginEnd = dp(8) })
             row.addView(actionButton(actionTitle, onClick = action), LinearLayout.LayoutParams(
                 dp(104), dp(44)
             ))
-            permissionCard.addView(row, matchWidth())
+            permissionCard.addView(row, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
             if (key != "notifications") {
                 permissionCard.addView(android.view.View(this).apply {
                     setBackgroundColor(0xFFE9ECF0.toInt())
@@ -934,7 +938,7 @@ class MainActivity : ComponentActivity() {
             status.text = "请先输入或保存 Gemini API Key"
             return
         }
-        if (enteredKey.isNotBlank()) {
+        if (!showingSavedKeyMask && enteredKey.isNotBlank()) {
             runCatching { vault.save(enteredKey) }
                 .onFailure {
                     status.text = "API Key 加密保存失败：" + (it.message ?: "未知错误")
