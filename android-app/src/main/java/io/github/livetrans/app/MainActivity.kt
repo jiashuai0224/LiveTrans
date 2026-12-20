@@ -94,10 +94,16 @@ class MainActivity : ComponentActivity() {
             clipToPadding = false
             setPadding(dp(16), dp(18), dp(16), dp(12))
         }
-        val navigation = android.widget.HorizontalScrollView(this).apply {
-            isHorizontalScrollBarEnabled = false
+        val navigation = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            clipChildren = false
+            clipToPadding = false
         }
-        val tabs = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        val tabs = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
         val pageHost = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             clipChildren = false
@@ -127,15 +133,17 @@ class MainActivity : ComponentActivity() {
                     isAllCaps = false
                     textSize = 13f
                     setTextColor(if (selected) 0xFF123B5D.toInt() else 0xFF315B78.toInt())
-                    setPadding(dp(17), dp(4), dp(17), dp(4))
+                    setPadding(dp(2), dp(4), dp(2), dp(4))
+                    minWidth = 0
                     minHeight = dp(46)
-                    elevation = dp(if (selected) 5 else 2).toFloat()
+                    elevation = dp(if (selected) 6 else 3).toFloat()
                     stateListAnimator = null
                     backgroundTintList = null
                     background = glass
                     setOnClickListener { showPage(tab) }
-                }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(46)).apply {
-                    marginEnd = dp(8)
+                }, LinearLayout.LayoutParams(0, dp(46), 1f).apply {
+                    marginStart = dp(3)
+                    marginEnd = dp(3)
                 })
             }
             if (navGlassAnimator == null) {
@@ -155,13 +163,13 @@ class MainActivity : ComponentActivity() {
                 text = "LiveTrans"
                 textSize = 26f
                 setTextColor(0xFF172B42.toInt())
-                setPadding(dp(4), dp(2), 0, dp(8))
+                setPadding(dp(4), dp(8), 0, dp(4))
             }, matchWidth())
             pageHost.addView(TextView(this).apply {
                 text = "Gemini 4 实时语音翻译"
                 textSize = 13f
                 setTextColor(0xFF60758A.toInt())
-                setPadding(dp(4), 0, 0, dp(12))
+                setPadding(dp(4), 0, 0, dp(18))
             }, matchWidth())
             pageScroll.post { pageScroll.scrollTo(0, 0) }
             when (name) {
@@ -172,11 +180,13 @@ class MainActivity : ComponentActivity() {
                 "关于" -> buildAboutPage(pageHost)
             }
         }
-        navigation.addView(tabs)
+        navigation.addView(tabs, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, dp(50)
+        ))
         root.addView(navigation, matchWidth())
         root.addView(pageScroll, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f
-        ))
+        ).apply { topMargin = dp(8) })
         setContentView(root)
         showPage(selectedPage)
     }
