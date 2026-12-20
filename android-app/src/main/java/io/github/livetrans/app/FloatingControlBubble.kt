@@ -2,9 +2,6 @@ package io.github.livetrans.app
 
 import android.content.Context
 import android.content.Intent
-import android.graphics.Canvas
-import android.graphics.Paint
-import android.graphics.Path
 import android.graphics.PixelFormat
 import android.graphics.drawable.GradientDrawable
 import android.view.Gravity
@@ -25,6 +22,7 @@ internal class FloatingControlBubble(
     private val onPause: () -> Unit,
     private val onStop: () -> Unit,
     private val onHome: () -> Unit,
+    private val onExit: () -> Unit,
 ) : AutoCloseable {
     private val app = context.applicationContext
     private val wm = app.getSystemService(Context.WINDOW_SERVICE) as WindowManager
@@ -130,6 +128,7 @@ internal class FloatingControlBubble(
                             if (nearTrash) {
                                 prefs.edit().putBoolean(SubtitleAppearancePrefs.BUBBLE_ENABLED, false).apply()
                                 onStop()
+                                onExit()
                                 close()
                             } else {
                                 params?.let {
