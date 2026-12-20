@@ -87,19 +87,19 @@ class MainActivity : ComponentActivity() {
         }
         val header = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(20), 0, dp(20), 0)
+            setPadding(0, 0, 0, 0)
         }
         header.addView(TextView(this).apply {
             text = "LiveTrans"
             textSize = 26f
             setTextColor(0xFF172B42.toInt())
-            setPadding(dp(4), dp(2), 0, dp(2))
+            setPadding(0, dp(2), 0, dp(2))
         }, matchWidth())
         header.addView(TextView(this).apply {
             text = "Gemini 4 实时语音翻译"
             textSize = 13f
             setTextColor(0xFF60758A.toInt())
-            setPadding(dp(4), 0, 0, dp(10))
+            setPadding(0, 0, 0, dp(10))
         }, matchWidth())
         val navigation = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -127,7 +127,7 @@ class MainActivity : ComponentActivity() {
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
             ))
         }
-        val pageNames = listOf("字幕", "翻译", "页面", "记录", "关于")
+        val pageNames = listOf("字幕", "翻译", "页面", "记录")
         var selectedPage = "字幕"
 
         fun showPage(name: String) {
@@ -140,6 +140,7 @@ class MainActivity : ComponentActivity() {
                     isAllCaps = false
                     textSize = 13f
                     setTextColor(if (selected) 0xFF173B58.toInt() else 0xFF40566A.toInt())
+                    if (selected) setTypeface(typeface, android.graphics.Typeface.BOLD)
                     setPadding(dp(2), dp(4), dp(2), dp(4))
                     minWidth = 0
                     minHeight = dp(44)
@@ -148,9 +149,9 @@ class MainActivity : ComponentActivity() {
                     stateListAnimator = null
                     backgroundTintList = null
                     background = android.graphics.drawable.GradientDrawable().apply {
-                        cornerRadius = dp(22).toFloat()
-                        setColor(0xFFFFFFFF.toInt())
-                        setStroke(dp(1), if (selected) 0xFF7D9AAA.toInt() else 0xFFD8E0E6.toInt())
+                        cornerRadius = dp(14).toFloat()
+                        setColor(if (selected) 0xFFE5F1F8.toInt() else 0xFFFFFFFF.toInt())
+                        setStroke(dp(if (selected) 2 else 1), if (selected) 0xFF6F9DB8.toInt() else 0xFFD8E0E6.toInt())
                     }
                     setOnClickListener { showPage(tab) }
                 }, LinearLayout.LayoutParams(0, dp(44), 1f).apply {
