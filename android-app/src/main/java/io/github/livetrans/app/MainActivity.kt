@@ -94,17 +94,6 @@ class MainActivity : ComponentActivity() {
             clipToPadding = false
             setPadding(dp(16), dp(18), dp(16), dp(12))
         }
-        root.addView(TextView(this).apply {
-            text = "LiveTrans"
-            textSize = 26f
-            setPadding(dp(4), dp(2), 0, dp(8))
-        }, matchWidth())
-        root.addView(TextView(this).apply {
-            text = "Gemini 4 实时语音翻译"
-            textSize = 13f
-            setPadding(dp(4), 0, 0, dp(12))
-        }, matchWidth())
-
         val navigation = android.widget.HorizontalScrollView(this).apply {
             isHorizontalScrollBarEnabled = false
         }
@@ -137,7 +126,7 @@ class MainActivity : ComponentActivity() {
                     text = tab
                     isAllCaps = false
                     textSize = 13f
-                    setTextColor(if (selected) 0xFF17263B.toInt() else 0xFF4C5A6D.toInt())
+                    setTextColor(if (selected) 0xFF123B5D.toInt() else 0xFF315B78.toInt())
                     setPadding(dp(17), dp(4), dp(17), dp(4))
                     minHeight = dp(46)
                     elevation = dp(if (selected) 5 else 2).toFloat()
@@ -162,6 +151,19 @@ class MainActivity : ComponentActivity() {
                 }
             }
             pageHost.removeAllViews()
+            pageHost.addView(TextView(this).apply {
+                text = "LiveTrans"
+                textSize = 26f
+                setTextColor(0xFF172B42.toInt())
+                setPadding(dp(4), dp(2), 0, dp(8))
+            }, matchWidth())
+            pageHost.addView(TextView(this).apply {
+                text = "Gemini 4 实时语音翻译"
+                textSize = 13f
+                setTextColor(0xFF60758A.toInt())
+                setPadding(dp(4), 0, 0, dp(12))
+            }, matchWidth())
+            pageScroll.post { pageScroll.scrollTo(0, 0) }
             when (name) {
                 "字幕" -> buildSubtitlePage(pageHost)
                 "翻译" -> buildTranslationPage(pageHost)
@@ -776,12 +778,12 @@ private class LiquidGlassDrawable(
         // A soft floating shadow gives the glass a lifted, separated edge.
         paint.shader = null
         paint.style = Paint.Style.FILL
-        paint.color = if (selected) 0xFFB8D7F2.toInt() else 0xFF9EBBD7.toInt()
+        paint.color = if (selected) 0xFF8FC9E8.toInt() else 0xFF9ABBD4.toInt()
         paint.setShadowLayer(
             (if (selected) 7f else 4.5f) * density,
             0f,
             2.5f * density,
-            if (selected) 0x493A78B8 else 0x302C5278
+            if (selected) 0x70406F9F else 0x50365F83
         )
         canvas.drawRoundRect(rect, radius, radius, paint)
         paint.clearShadowLayer()
@@ -797,9 +799,9 @@ private class LiquidGlassDrawable(
         paint.shader = LinearGradient(
             rect.left, rect.top, rect.left, rect.bottom,
             if (selected) intArrayOf(
-                0xF7FFFFFF.toInt(), 0xE6F0FCFF.toInt(), 0xC9B5D2EE.toInt()
+                0xF2F5FDFF.toInt(), 0xDDE8F8FF.toInt(), 0xB9B8D8F0.toInt()
             ) else intArrayOf(
-                0xE8FFFFFF.toInt(), 0xCBE5F1FC.toInt(), 0xAFC1D5E9.toInt()
+                0xDFFFFFFF.toInt(), 0xBFE1F2FC.toInt(), 0x9FB1D1E8.toInt()
             ),
             floatArrayOf(0f, 0.48f, 1f),
             Shader.TileMode.CLAMP
@@ -810,7 +812,7 @@ private class LiquidGlassDrawable(
         paint.shader = LinearGradient(
             rect.left, rect.top + rect.height() * 0.34f,
             rect.right, rect.bottom,
-            intArrayOf(0x00B5D9F8, if (selected) 0x6686B8E8 else 0x557FA9D2),
+            intArrayOf(0x00A9DDFB, if (selected) 0x8881BDEB.toInt() else 0x6676A9D5),
             null,
             Shader.TileMode.CLAMP
         )
@@ -820,7 +822,7 @@ private class LiquidGlassDrawable(
         paint.shader = LinearGradient(
             0f, rect.top, 0f, rect.top + rect.height() * 0.66f,
             intArrayOf(
-                if (selected) 0xAFFFFFFF.toInt() else 0x85FFFFFF.toInt(),
+                if (selected) 0xD8FFFFFF.toInt() else 0xB8FFFFFF.toInt(),
                 0x35FFFFFF,
                 0x00FFFFFF
             ),
@@ -837,7 +839,7 @@ private class LiquidGlassDrawable(
             bandX, rect.top, bandX + bandWidth, rect.bottom,
             intArrayOf(
                 0x00FFFFFF,
-                if (selected) 0xBFFFFFFF.toInt() else 0x91FFFFFF.toInt(),
+                if (selected) 0xE6FFFFFF.toInt() else 0xC8FFFFFF.toInt(),
                 0x00FFFFFF
             ),
             floatArrayOf(0f, 0.5f, 1f),
@@ -850,8 +852,8 @@ private class LiquidGlassDrawable(
             rect.left, rect.top, rect.right, rect.bottom,
             intArrayOf(
                 0xF8FFFFFF.toInt(),
-                if (selected) 0xA8FFFFFF.toInt() else 0x82FFFFFF.toInt(),
-                0x70A9C9E8
+                if (selected) 0xD8FFFFFF.toInt() else 0xB5FFFFFF.toInt(),
+                0xA078B5D8
             ),
             null,
             Shader.TileMode.CLAMP
@@ -863,7 +865,7 @@ private class LiquidGlassDrawable(
         rect.inset(1.8f * density, 1.8f * density)
         paint.shader = null
         paint.strokeWidth = 0.8f * density
-        paint.color = if (selected) 0x70FFFFFF else 0x55FFFFFF
+        paint.color = if (selected) 0xA6FFFFFF.toInt() else 0x82FFFFFF.toInt()
         canvas.drawRoundRect(rect, radius - 1.2f * density, radius - 1.2f * density, paint)
 
         // A fine lower-edge glint makes the surface read as curved glass.
