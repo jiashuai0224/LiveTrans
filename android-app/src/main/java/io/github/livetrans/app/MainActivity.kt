@@ -291,22 +291,28 @@ class MainActivity : ComponentActivity() {
         ))
 
         appearanceCard.addView(settingLabel("字幕配色"), matchWidth())
-        val paletteScroll = android.widget.HorizontalScrollView(this).apply {
-            isHorizontalScrollBarEnabled = false
-            clipToPadding = false
-        }
-        val paletteRow = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
+        val paletteGrid = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
         }
         fun renderPalettes() {
-            paletteRow.removeAllViews()
+            paletteGrid.removeAllViews()
             palettes.forEachIndexed { index, palette ->
+                if (index % 2 == 0) {
+                    paletteGrid.addView(LinearLayout(this).apply {
+                        orientation = LinearLayout.HORIZONTAL
+                        gravity = Gravity.CENTER_VERTICAL
+                        tag = "palette-row"
+                    }, LinearLayout.LayoutParams(
+                        LinearLayout.LayoutParams.MATCH_PARENT,
+                        LinearLayout.LayoutParams.WRAP_CONTENT
+                    ).apply { bottomMargin = dp(7) })
+                }
+                val row = paletteGrid.getChildAt(paletteGrid.childCount - 1) as LinearLayout
                 val chosen = index == selectedPalette
                 val chip = LinearLayout(this).apply {
                     orientation = LinearLayout.HORIZONTAL
                     gravity = Gravity.CENTER_VERTICAL
-                    setPadding(dp(10), dp(7), dp(12), dp(7))
+                    setPadding(dp(8), dp(7), dp(8), dp(7))
                     background = android.graphics.drawable.GradientDrawable().apply {
                         cornerRadius = dp(22).toFloat()
                         setColor(0xFFFFFFFF.toInt())
@@ -327,10 +333,10 @@ class MainActivity : ComponentActivity() {
                     addView(TextView(this@MainActivity).apply {
                         text = palette.name
                         textSize = 13f
+                        maxLines = 1
                         setTextColor(0xFF24242A.toInt())
                     }, LinearLayout.LayoutParams(
-                        LinearLayout.LayoutParams.WRAP_CONTENT,
-                        LinearLayout.LayoutParams.WRAP_CONTENT
+                        0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f
                     ).apply { marginStart = dp(7) })
                     setOnClickListener {
                         selectedPalette = index
@@ -339,13 +345,20 @@ class MainActivity : ComponentActivity() {
                         updatePreview()
                     }
                 }
-                paletteRow.addView(chip, LinearLayout.LayoutParams(
-                    LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT
-                ).apply { marginEnd = dp(8) })
+                row.addView(chip, LinearLayout.LayoutParams(
+                    0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f
+                ).apply {
+                    marginStart = if (index % 2 == 0) 0 else dp(4)
+                    marginEnd = if (index % 2 == 0) dp(4) else 0
+                })
+                if (index == palettes.lastIndex && index % 2 == 0) {
+                    row.addView(android.view.View(this@MainActivity), LinearLayout.LayoutParams(
+                        0, dp(42), 1f
+                    ).apply { marginStart = dp(4) })
+                }
             }
         }
-        paletteScroll.addView(paletteRow)
-        appearanceCard.addView(paletteScroll, matchWidth())
+        appearanceCard.addView(paletteGrid, matchWidth())
 
         val fontLabel = settingLabel("文字大小  ${fontSize.toInt()} sp")
         appearanceCard.addView(fontLabel, matchWidth())
