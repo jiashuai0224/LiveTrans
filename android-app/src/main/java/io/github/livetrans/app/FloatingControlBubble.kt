@@ -65,7 +65,7 @@ internal class FloatingControlBubble(
             setOnClickListener { action() }
         }
         val panel = LinearLayout(app).apply {
-            orientation = LinearLayout.HORIZONTAL
+            orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
             visibility = View.GONE
             background = rounded(0xEFFFFFFF.toInt(), dp(28).toFloat())
@@ -74,7 +74,7 @@ internal class FloatingControlBubble(
         }
         fun addAction(icon: String, label: String, action: () -> Unit) {
             panel.addView(iconButton(icon, label, action), LinearLayout.LayoutParams(dp(48), dp(48)).apply {
-                marginStart = dp(3); marginEnd = dp(3)
+                topMargin = dp(3); bottomMargin = dp(3)
             })
         }
         addAction("▶", "开始翻译", onStart)
@@ -139,6 +139,8 @@ internal class FloatingControlBubble(
                                         .apply()
                                 }
                             }
+                        } else if (prefs.getBoolean(SubtitleAppearancePrefs.BUBBLE_RUNNING, false)) {
+                            onStop()
                         } else {
                             expanded = !expanded
                             panel.visibility = if (expanded) View.VISIBLE else View.GONE
