@@ -139,7 +139,7 @@ class MainActivity : ComponentActivity() {
                     text = tab
                     isAllCaps = false
                     textSize = 13f
-                    setTextColor(if (selected) 0xFF173B58.toInt() else 0xFF40566A.toInt())
+                    setTextColor(if (selected) 0xFF1684C4.toInt() else 0xFF40566A.toInt())
                     if (selected) setTypeface(typeface, android.graphics.Typeface.BOLD)
                     setPadding(dp(2), dp(4), dp(2), dp(4))
                     minWidth = 0
@@ -150,8 +150,8 @@ class MainActivity : ComponentActivity() {
                     backgroundTintList = null
                     background = android.graphics.drawable.GradientDrawable().apply {
                         cornerRadius = dp(14).toFloat()
-                        setColor(if (selected) 0xFFE5F1F8.toInt() else 0xFFFFFFFF.toInt())
-                        setStroke(dp(if (selected) 2 else 1), if (selected) 0xFF6F9DB8.toInt() else 0xFFD8E0E6.toInt())
+                        setColor(if (selected) 0xFFE1F3FF.toInt() else 0xFFFFFFFF.toInt())
+                        setStroke(dp(if (selected) 2 else 1), if (selected) 0xFF69BCEB.toInt() else 0xFFD8E0E6.toInt())
                     }
                     setOnClickListener { showPage(tab) }
                 }, LinearLayout.LayoutParams(0, dp(44), 1f).apply {
@@ -490,7 +490,10 @@ class MainActivity : ComponentActivity() {
                     .putInt(SubtitleAppearancePrefs.TEXT_ALIGNMENT, 1)
                     .putBoolean(SubtitleAppearancePrefs.SHOW_TIMING, false)
                     .apply()
-                host.removeAllViews()
+                // Keep the shared page header and navigation; rebuild only this page's content.
+                while (host.childCount > 2) {
+                    host.removeViewAt(2)
+                }
                 buildSubtitlePage(host)
             }
         }, LinearLayout.LayoutParams(
