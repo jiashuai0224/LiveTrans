@@ -674,7 +674,7 @@ class MainActivity : ComponentActivity() {
                 textSize = 14f
                 setTypeface(typeface, android.graphics.Typeface.BOLD)
                 setTextColor(0xFF202A35.toInt())
-            }, matchWidth())
+            }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
             textColumn.addView(TextView(this).apply {
                 text = description
                 textSize = 12f
