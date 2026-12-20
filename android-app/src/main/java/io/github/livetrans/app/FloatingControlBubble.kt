@@ -3,14 +3,13 @@ package io.github.livetrans.app
 import android.content.Context
 import android.content.Intent
 import android.graphics.Canvas
-import android.graphics.BitmapFactory
-import android.graphics.RectF
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.PixelFormat
 import android.graphics.drawable.GradientDrawable
 import android.view.Gravity
 import android.os.Handler
+import android.view.animation.OvershootInterpolator
 import android.os.Looper
 import android.view.MotionEvent
 import android.view.View
@@ -47,7 +46,7 @@ internal class FloatingControlBubble(
     private val collapseRunnable = Runnable { collapsePanel() }
     private fun scheduleAutoCollapse() {
         mainHandler.removeCallbacks(collapseRunnable)
-        if (expanded) mainHandler.postDelayed(collapseRunnable, 3_000L)
+        if (expanded) mainHandler.postDelayed(collapseRunnable, 5_000L)
     }
     private fun collapsePanel() {
         mainHandler.removeCallbacks(collapseRunnable)
@@ -134,6 +133,7 @@ internal class FloatingControlBubble(
                             } else {
                                 expanded = true
                                 panel.visibility = View.VISIBLE
+                                animatePanelOpen()
                                 scheduleAutoCollapse()
                             }
                         }
@@ -185,13 +185,10 @@ internal class FloatingControlBubble(
         val actions = mutableListOf<Triple<String, String, () -> Unit>>()
         if (!running) {
             actions += Triple("home", "主页", onHome)
-            actions += Triple("start", "开始翻译", onStart)
         } else if (paused) {
-            actions += Triple("start", "开始翻译", onStart)
             actions += Triple("play", "继续翻译", onPause)
             actions += Triple("stop", "停止翻译", onStop)
         } else {
-            actions += Triple("start", "开始翻译", onStart)
             actions += Triple("pause", "暂停翻译", onPause)
             actions += Triple("stop", "停止翻译", onStop)
         }
@@ -213,6 +210,10 @@ internal class FloatingControlBubble(
             val y = (centerY + radius * kotlin.math.sin(angle) - buttonSize / 2f).toInt()
             val button = BubbleIconView(app, icon).apply {
                 contentDescription = label
+                highlighted = true
+                alpha = 1f
+                scaleX = 1f
+                scaleY = 1f
                 elevation = dp(3).toFloat()
                 setOnClickListener {
                     collapsePanel()
@@ -223,6 +224,35 @@ internal class FloatingControlBubble(
                 leftMargin = x.coerceAtLeast(0)
                 topMargin = y.coerceAtLeast(0)
             })
+        }
+    }
+
+    /**
+     * AZ-style radial menu opening: controls pop out from the main bubble in a
+     * short staggered fan, without dimming or intercepting the rest of screen.
+     */
+    private fun animatePanelOpen() {
+        val panel = controlPanel ?: return
+        val centerX = dp(168).toFloat()
+        val centerY = dp(66).toFloat()
+        for (index in 0 until panel.childCount) {
+            val child = panel.getChildAt(index)
+            val lp = child.layoutParams as? FrameLayout.LayoutParams ?: continue
+            val targetX = lp.leftMargin + child.width.coerceAtLeast(dp(38)) / 2f
+            val targetY = lp.topMargin + child.height.coerceAtLeast(dp(38)) / 2f
+            child.animate().cancel()
+            child.alpha = 0f
+            child.scaleX = 0.35f
+            child.scaleY = 0.35f
+            child.translationX = centerX - targetX
+            child.translationY = centerY - targetY
+            child.animate()
+                .alpha(1f).scaleX(1f).scaleY(1f)
+                .translationX(0f).translationY(0f)
+                .setStartDelay(index * 48L)
+                .setDuration(300L)
+                .setInterpolator(OvershootInterpolator(0.85f))
+                .start()
         }
     }
 
@@ -267,7 +297,12 @@ internal class FloatingControlBubble(
         var fillColor: Int = 0xFFFFFFFF.toInt()
         var accentColor: Int = 0xFFEF5146.toInt()
         private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
-        private val startBitmap = if (icon == "start") BitmapFactory.decodeResource(resources, R.drawable.bubble_start_icon) else null
+        private val highlightPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            color = 0xE6FFFFFF.toInt()
+            strokeWidth = 1.8f * resources.displayMetrics.density
+        }
+        var highlighted: Boolean = false
         init { contentDescription = icon }
         override fun onDraw(canvas: Canvas) {
             super.onDraw(canvas)
@@ -276,13 +311,10 @@ internal class FloatingControlBubble(
             val radius = minOf(width, height) * 0.48f
             paint.color = fillColor
             canvas.drawCircle(cx, cy, radius, paint)
+            if (highlighted) canvas.drawCircle(cx, cy, radius - highlightPaint.strokeWidth, highlightPaint)
             paint.color = accentColor
             val unit = radius * 0.55f
             when (icon) {
-                "start" -> startBitmap?.let { bitmap ->
-                    val side = radius * 1.28f
-                    canvas.drawBitmap(bitmap, null, RectF(cx - side / 2f, cy - side / 2f, cx + side / 2f, cy + side / 2f), paint)
-                }
                 "voice" -> {
                     // Four compact rounded waveform bars, white on the existing red orb.
                     val barWidth = unit * 0.19f
