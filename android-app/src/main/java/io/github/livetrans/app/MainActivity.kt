@@ -46,6 +46,7 @@ class MainActivity : ComponentActivity() {
     private val permissionStatusViews = mutableMapOf<String, TextView>()
     private val mainHandler = Handler(Looper.getMainLooper())
     private var appRoot: LinearLayout? = null
+    private var appControlBubble: FloatingControlBubble? = null
 
     private val pageBackgroundPicker = registerForActivityResult(
         ActivityResultContracts.OpenDocument()
@@ -233,6 +234,10 @@ class MainActivity : ComponentActivity() {
         setContentView(root)
         applyPageAppearance()
         showPage(selectedPage)
+        showAppControlBubble()
+        if (intent?.getBooleanExtra(EXTRA_BUBBLE_START, false) == true) {
+            window.decorView.post { beginStartFlow() }
+        }
     }
 
     private fun buildSubtitlePage(host: LinearLayout) {
@@ -851,10 +856,12 @@ class MainActivity : ComponentActivity() {
             minHeight = dp(46)
             backgroundTintList = null
             background = android.graphics.drawable.GradientDrawable().apply {
-                cornerRadius = dp(16).toFloat()
+                cornerRadius = dp(14).toFloat()
                 setColor(0xFFF0F1F4.toInt())
-                setStroke(dp(1), 0xFFE0E3E8.toInt())
             }
+            elevation = 0f
+            translationZ = 0f
+            stateListAnimator = null
             setTextColor(0xFF202A35.toInt())
             setOnClickListener { action() }
         }
@@ -884,20 +891,18 @@ class MainActivity : ComponentActivity() {
         host.addView(colorCard, matchWidth())
 
         host.addView(section("页面背景"), matchWidth())
-        val backgroundCard = card()
         val backgroundActions = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
         }
-        backgroundActions.addView(actionButton("加载图片") {
+        backgroundActions.addView(actionButton("背景图片") {
             pageBackgroundPicker.launch(arrayOf("image/*"))
-        }, LinearLayout.LayoutParams(0, dp(48), 1f).apply { marginEnd = dp(6) })
+        }, LinearLayout.LayoutParams(0, dp(44), 1f).apply { marginEnd = dp(8) })
         backgroundActions.addView(actionButton("清除背景") {
             prefs.edit().remove(SubtitleAppearancePrefs.PAGE_BACKGROUND_URI).apply()
             applyPageAppearance()
-        }, LinearLayout.LayoutParams(0, dp(48), 1f))
-        backgroundCard.addView(backgroundActions, matchWidth())
-        host.addView(backgroundCard, matchWidth())
+        }, LinearLayout.LayoutParams(0, dp(44), 1f))
+        host.addView(backgroundActions, matchWidth())
 
         host.addView(section("悬浮球"), matchWidth())
         val bubbleCard = card()
@@ -910,6 +915,36 @@ class MainActivity : ComponentActivity() {
             }
         }, matchWidth())
         host.addView(bubbleCard, matchWidth())
+    }
+
+    private fun showAppControlBubble() {
+        if (!OverlayPermissionCompat.hasPermission(this)) return
+        if (appControlBubble == null) {
+            val app = applicationContext
+            appControlBubble = FloatingControlBubble(
+                this,
+                onStart = {
+                    app.startActivity(Intent(app, MainActivity::class.java).apply {
+                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+                        putExtra(EXTRA_BUBBLE_START, true)
+                    })
+                },
+                onPause = {
+                    app.startService(Intent(app, SubtitleForegroundService::class.java)
+                        .setAction(SubtitleForegroundService.ACTION_TOGGLE_PAUSE))
+                },
+                onStop = {
+                    app.startService(Intent(app, SubtitleForegroundService::class.java)
+                        .setAction(SubtitleForegroundService.ACTION_STOP))
+                },
+                onHome = {
+                    app.startActivity(Intent(app, MainActivity::class.java).apply {
+                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+                    })
+                },
+            )
+        }
+        appControlBubble?.show()
     }
 
     private fun applyPageAppearance() {
@@ -932,6 +967,34 @@ class MainActivity : ComponentActivity() {
             setColor(if (night) 0xFF171B23.toInt() else 0xFFF4F4F6.toInt())
         }
         root.setBackgroundTintList(null)
+
+        val content = (root.getChildAt(0) as? android.widget.ScrollView)?.getChildAt(0) as? ViewGroup
+        fun style(view: View) {
+            if (view is TextView) {
+                val isButton = view is Button
+                view.setTextColor(if (night) {
+                    if (isButton) 0xFFF2F5F8.toInt() else 0xFFE5EAF0.toInt()
+                } else {
+                    if (isButton) 0xFF202A35.toInt() else 0xFF202A35.toInt()
+                })
+                if (night && view.background is android.graphics.drawable.GradientDrawable && isButton) {
+                    (view.background.mutate() as android.graphics.drawable.GradientDrawable).apply {
+                        setColor(0xFF303A47.toInt())
+                        setStroke(dp(1), 0xFF465363.toInt())
+                    }
+                }
+            }
+            if (view is LinearLayout && view.background is android.graphics.drawable.GradientDrawable) {
+                (view.background.mutate() as android.graphics.drawable.GradientDrawable).apply {
+                    setColor(if (night) 0xFF202833.toInt() else 0xFFFFFFFF.toInt())
+                    setStroke(dp(1), if (night) 0xFF354150.toInt() else 0xFFE0E3E8.toInt())
+                }
+            }
+            if (view is ViewGroup) {
+                for (index in 0 until view.childCount) style(view.getChildAt(index))
+            }
+        }
+        content?.let(::style)
     }
 
     private fun buildRecordsPage(host: LinearLayout) {
@@ -987,8 +1050,18 @@ class MainActivity : ComponentActivity() {
         else Toast.makeText(this, message, Toast.LENGTH_LONG).show()
     }
 
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        if (intent.getBooleanExtra(EXTRA_BUBBLE_START, false)) {
+            intent.removeExtra(EXTRA_BUBBLE_START)
+            window.decorView.post { beginStartFlow() }
+        }
+    }
+
     override fun onResume() {
         super.onResume()
+        showAppControlBubble()
         Log.i(TAG, "MainActivity onResume pendingSettings=$pendingSettings overlayAllowed=${OverlayPermissionCompat.hasPermission(this)} notificationListenerAllowed=${hasNotificationListenerAccess()}")
         when (pendingSettings) {
             "overlay" -> {
@@ -1132,6 +1205,7 @@ class MainActivity : ComponentActivity() {
 
     companion object {
         private const val TAG = "LiveTransPermission"
+        private const val EXTRA_BUBBLE_START = "livetrans_bubble_start_translation"
         private const val OVERLAY_PERMISSION_RECHECK_DELAY_MS = 700L
     }
 }
