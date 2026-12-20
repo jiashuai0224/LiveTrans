@@ -769,47 +769,121 @@ private class LiquidGlassDrawable(
     override fun draw(canvas: Canvas) {
         val b = bounds
         if (b.isEmpty) return
-        rect.set(b.left + 0.5f, b.top + 0.5f, b.right - 0.5f, b.bottom - 0.5f)
+
+        rect.set(b.left + 0.5f * density, b.top + 0.5f * density,
+            b.right - 0.5f * density, b.bottom - 0.5f * density)
+
+        // A soft floating shadow gives the glass a lifted, separated edge.
+        paint.shader = null
+        paint.style = Paint.Style.FILL
+        paint.color = if (selected) 0xFFB8D7F2.toInt() else 0xFF9EBBD7.toInt()
+        paint.setShadowLayer(
+            (if (selected) 7f else 4.5f) * density,
+            0f,
+            2.5f * density,
+            if (selected) 0x493A78B8 else 0x302C5278
+        )
+        canvas.drawRoundRect(rect, radius, radius, paint)
+        paint.clearShadowLayer()
+
         val save = canvas.save()
         val path = android.graphics.Path().apply {
             addRoundRect(rect, radius, radius, android.graphics.Path.Direction.CW)
         }
         canvas.clipPath(path)
 
-        // Layer 1: cool translucent glass body with a subtle vertical color shift.
+        // Main optical body: a visibly tinted, translucent glass volume.
+        paint.style = Paint.Style.FILL
         paint.shader = LinearGradient(
             rect.left, rect.top, rect.left, rect.bottom,
-            if (selected) intArrayOf(0xEAFBFEFF.toInt(), 0xA9DCEBFA.toInt(), 0x8BC8DDF2.toInt())
-            else intArrayOf(0xA8FFFFFF.toInt(), 0x72EAF2FA.toInt(), 0x52BFD1E5.toInt()),
-            null, Shader.TileMode.CLAMP
+            if (selected) intArrayOf(
+                0xF7FFFFFF.toInt(), 0xE6F0FCFF.toInt(), 0xC9B5D2EE.toInt()
+            ) else intArrayOf(
+                0xE8FFFFFF.toInt(), 0xCBE5F1FC.toInt(), 0xAFC1D5E9.toInt()
+            ),
+            floatArrayOf(0f, 0.48f, 1f),
+            Shader.TileMode.CLAMP
         )
         canvas.drawRoundRect(rect, radius, radius, paint)
 
-        // Layer 2: a moving specular band, clipped to the rounded glass surface.
-        val bandWidth = rect.width() * 0.72f
-        val bandX = rect.left - bandWidth + (rect.width() + bandWidth * 2f) * phase
+        // Cool lower tint adds depth instead of leaving a flat white button.
+        paint.shader = LinearGradient(
+            rect.left, rect.top + rect.height() * 0.34f,
+            rect.right, rect.bottom,
+            intArrayOf(0x00B5D9F8, if (selected) 0x6686B8E8 else 0x557FA9D2),
+            null,
+            Shader.TileMode.CLAMP
+        )
+        canvas.drawRoundRect(rect, radius, radius, paint)
+
+        // Broad upper sheen, like light passing through a curved glass face.
+        paint.shader = LinearGradient(
+            0f, rect.top, 0f, rect.top + rect.height() * 0.66f,
+            intArrayOf(
+                if (selected) 0xAFFFFFFF.toInt() else 0x85FFFFFF.toInt(),
+                0x35FFFFFF,
+                0x00FFFFFF
+            ),
+            floatArrayOf(0f, 0.34f, 1f),
+            Shader.TileMode.CLAMP
+        )
+        canvas.drawRoundRect(rect, radius, radius, paint)
+
+        // Moving specular reflection is brighter and narrower than before.
+        val bandWidth = rect.width() * 0.48f
+        val bandX = rect.left - bandWidth +
+            (rect.width() + bandWidth * 2f) * phase
         paint.shader = LinearGradient(
             bandX, rect.top, bandX + bandWidth, rect.bottom,
-            intArrayOf(0x00FFFFFF, if (selected) 0x70FFFFFF else 0x42FFFFFF, 0x00FFFFFF),
-            floatArrayOf(0f, 0.5f, 1f), Shader.TileMode.CLAMP
+            intArrayOf(
+                0x00FFFFFF,
+                if (selected) 0xBFFFFFFF.toInt() else 0x91FFFFFF.toInt(),
+                0x00FFFFFF
+            ),
+            floatArrayOf(0f, 0.5f, 1f),
+            Shader.TileMode.CLAMP
         )
         canvas.drawRoundRect(rect, radius, radius, paint)
 
-        // Layer 3: soft upper reflection and a bright, fine glass rim.
+        // Bright outer rim and a second inner rim create the glass thickness.
         paint.shader = LinearGradient(
-            0f, rect.top, 0f, rect.top + rect.height() * 0.48f,
-            intArrayOf(0x55FFFFFF, 0x00FFFFFF), null, Shader.TileMode.CLAMP
+            rect.left, rect.top, rect.right, rect.bottom,
+            intArrayOf(
+                0xF8FFFFFF.toInt(),
+                if (selected) 0xA8FFFFFF.toInt() else 0x82FFFFFF.toInt(),
+                0x70A9C9E8
+            ),
+            null,
+            Shader.TileMode.CLAMP
         )
-        canvas.drawRoundRect(rect, radius, radius, paint)
-        paint.shader = null
         paint.style = Paint.Style.STROKE
-        paint.strokeWidth = 1f * density
-        paint.color = if (selected) 0xDFFFFFFF.toInt() else 0x91FFFFFF.toInt()
+        paint.strokeWidth = 1.45f * density
         canvas.drawRoundRect(rect, radius, radius, paint)
-        rect.inset(1.5f * density, 1.5f * density)
-        paint.strokeWidth = 0.65f * density
-        paint.color = if (selected) 0x42FFFFFF else 0x28FFFFFF
-        canvas.drawRoundRect(rect, radius - density, radius - density, paint)
+
+        rect.inset(1.8f * density, 1.8f * density)
+        paint.shader = null
+        paint.strokeWidth = 0.8f * density
+        paint.color = if (selected) 0x70FFFFFF else 0x55FFFFFF
+        canvas.drawRoundRect(rect, radius - 1.2f * density, radius - 1.2f * density, paint)
+
+        // A fine lower-edge glint makes the surface read as curved glass.
+        paint.shader = LinearGradient(
+            rect.left, rect.bottom - 2f * density,
+            rect.right, rect.bottom,
+            intArrayOf(0x00FFFFFF, 0x7FFFFFFF, 0x00FFFFFF),
+            null,
+            Shader.TileMode.CLAMP
+        )
+        paint.strokeWidth = 1.1f * density
+        canvas.drawLine(
+            rect.left + radius * 0.62f,
+            rect.bottom - 1.2f * density,
+            rect.right - radius * 0.62f,
+            rect.bottom - 1.2f * density,
+            paint
+        )
+
+        paint.shader = null
         paint.style = Paint.Style.FILL
         canvas.restoreToCount(save)
     }
