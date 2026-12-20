@@ -177,6 +177,8 @@ class SubtitleForegroundService : Service() {
                 subtitlesPaused = paused
                 compositeSource?.setAcceptingAudio(!paused)
                 audioRuntimeStatus = if (paused) "已暂停" else "采集中"
+                getSharedPreferences(SubtitleAppearancePrefs.FILE_NAME, MODE_PRIVATE).edit()
+                    .putBoolean(SubtitleAppearancePrefs.BUBBLE_PAUSED, paused).apply()
                 overlay?.setRuntimeStatus(audioRuntimeStatus, geminiRuntimeStatus)
                 DiagnosticLogger.info(this, "SubtitleOverlay", "Audio forwarding ${if (paused) "paused" else "resumed"} from floating toolbar")
             },
