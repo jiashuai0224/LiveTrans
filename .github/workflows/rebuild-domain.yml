@@ -64,10 +64,19 @@ jobs:
       - name: Build signed release APK
         run: ./gradlew --no-daemon --build-cache --max-workers=2 :android-app:assembleRelease
 
+      - name: Rename release APK
+        run: |
+          APK_DIR="android-app/build/outputs/apk/release"
+          APK_PATH="$(find "$APK_DIR" -maxdepth 1 -type f -name '*.apk' ! -name 'LiveTrans-v*.apk' | head -n 1)"
+          test -n "$APK_PATH"
+          VERSION_NAME="2.1.${GITHUB_RUN_NUMBER}"
+          mv "$APK_PATH" "$APK_DIR/LiveTrans-v${VERSION_NAME}.apk"
+          test -s "$APK_DIR/LiveTrans-v${VERSION_NAME}.apk"
+
       - name: Upload signed release APK
         uses: actions/upload-artifact@v4
         with:
           name: livetrans-android-release
-          path: android-app/build/outputs/apk/release/*.apk
+          path: android-app/build/outputs/apk/release/LiveTrans-v*.apk
           if-no-files-found: error
           retention-days: 7
