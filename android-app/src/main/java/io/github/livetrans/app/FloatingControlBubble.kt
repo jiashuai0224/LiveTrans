@@ -68,7 +68,7 @@ internal class FloatingControlBubble(
         controlPanel = panel
         rebuildControlPanel()
 
-        val orb = BubbleIconView(app, "camera").apply {
+        val orb = BubbleIconView(app, "voice").apply {
             contentDescription = "LiveTrans 悬浮控制"
             elevation = dp(3).toFloat()
             setOnTouchListener { _, event ->
@@ -184,7 +184,7 @@ internal class FloatingControlBubble(
         val running = prefs.getBoolean(SubtitleAppearancePrefs.BUBBLE_RUNNING, false)
         val paused = prefs.getBoolean(SubtitleAppearancePrefs.BUBBLE_PAUSED, false)
         orbView?.apply {
-            icon = "camera"
+            icon = "voice"
             accentColor = 0xFFFFFFFF.toInt()
             fillColor = 0xFFEF5146.toInt()
             contentDescription = if (!running) "LiveTrans 主页" else if (paused) "翻译已暂停" else "翻译运行中"
@@ -232,20 +232,22 @@ internal class FloatingControlBubble(
             paint.color = accentColor
             val unit = radius * 0.55f
             when (icon) {
-                "camera" -> {
-                    // AZ's signature floating button: white camcorder glyph on an orange-red disc.
-                    canvas.drawRoundRect(
-                        cx - unit * 0.82f, cy - unit * 0.52f,
-                        cx + unit * 0.35f, cy + unit * 0.52f,
-                        unit * 0.12f, unit * 0.12f, paint
-                    )
-                    canvas.drawPath(Path().apply {
-                        moveTo(cx + unit * 0.35f, cy - unit * 0.30f)
-                        lineTo(cx + unit * 0.95f, cy - unit * 0.65f)
-                        lineTo(cx + unit * 0.95f, cy + unit * 0.65f)
-                        lineTo(cx + unit * 0.35f, cy + unit * 0.30f)
-                        close()
-                    }, paint)
+                "voice" -> {
+                    // Four compact rounded waveform bars, white on the existing red orb.
+                    val barWidth = unit * 0.19f
+                    val gap = unit * 0.17f
+                    val heights = floatArrayOf(0.72f, 1.32f, 1.02f, 0.62f)
+                    val totalWidth = barWidth * 4f + gap * 3f
+                    val startX = cx - totalWidth / 2f
+                    heights.forEachIndexed { index, height ->
+                        val barHeight = unit * height
+                        val left = startX + index * (barWidth + gap)
+                        canvas.drawRoundRect(
+                            left, cy - barHeight / 2f,
+                            left + barWidth, cy + barHeight / 2f,
+                            barWidth / 2f, barWidth / 2f, paint
+                        )
+                    }
                 }
                 "home" -> {
                     // Four-square launcher mark, matching AZ's menu button language.
