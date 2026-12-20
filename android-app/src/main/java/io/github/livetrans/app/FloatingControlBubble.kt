@@ -32,6 +32,7 @@ internal class FloatingControlBubble(
     private val density = app.resources.displayMetrics.density
     private fun dp(value: Int) = (value * density).toInt()
     private var root: LinearLayout? = null
+    private var orbView: TextView? = null
     private var trash: TextView? = null
     private var params: WindowManager.LayoutParams? = null
     private var expanded = false
@@ -41,8 +42,9 @@ internal class FloatingControlBubble(
     private var downRawX = 0f
     private var downRawY = 0f
     private val prefListener = android.content.SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
-        if (key == SubtitleAppearancePrefs.BUBBLE_ENABLED && !prefs.getBoolean(SubtitleAppearancePrefs.BUBBLE_ENABLED, true)) {
-            close()
+        when (key) {
+            SubtitleAppearancePrefs.BUBBLE_ENABLED -> if (!prefs.getBoolean(SubtitleAppearancePrefs.BUBBLE_ENABLED, true)) close()
+            SubtitleAppearancePrefs.BUBBLE_RUNNING, SubtitleAppearancePrefs.BUBBLE_PAUSED -> updateOrbState()
         }
     }
 
@@ -90,8 +92,8 @@ internal class FloatingControlBubble(
             elevation = dp(5).toFloat()
             setOnClickListener {
                 if (!dragging) {
-                    expanded = !expanded
-                    panel.visibility = if (expanded) View.VISIBLE else View.GONE
+                    if (prefs.getBoolean(SubtitleAppearancePrefs.BUBBLE_RUNNING, false)) onStop()
+                    else onHome()
                 }
             }
             setOnTouchListener { _, event ->
@@ -167,6 +169,19 @@ internal class FloatingControlBubble(
         runCatching { wm.addView(container, window) }.onSuccess {
             root = container
             params = window
+            orbView = orb
+            updateOrbState()
+        }
+    }
+
+    private fun updateOrbState() {
+        val running = prefs.getBoolean(SubtitleAppearancePrefs.BUBBLE_RUNNING, false)
+        val paused = prefs.getBoolean(SubtitleAppearancePrefs.BUBBLE_PAUSED, false)
+        orbView?.apply {
+            text = if (!running) "⌂" else if (paused) "Ⅱ" else "■"
+            setTextColor(if (running) 0xFFFFFFFF.toInt() else 0xFFF04F43.toInt())
+            background = rounded(if (running) 0xFFF04F43.toInt() else 0xFFFFFFFF.toInt(), dp(30).toFloat())
+            contentDescription = if (!running) "LiveTrans 主页" else if (paused) "翻译已暂停，点击停止" else "翻译运行中，点击停止"
         }
     }
 
@@ -202,6 +217,7 @@ internal class FloatingControlBubble(
         prefs.unregisterOnSharedPreferenceChangeListener(prefListener)
         root?.let { runCatching { wm.removeView(it) } }
         root = null
+        orbView = null
         params = null
     }
 }
