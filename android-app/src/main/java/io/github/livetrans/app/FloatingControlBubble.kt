@@ -2,6 +2,9 @@ package io.github.livetrans.app
 
 import android.content.Context
 import android.content.Intent
+import android.graphics.Canvas
+import android.graphics.Paint
+import android.graphics.Path
 import android.graphics.PixelFormat
 import android.graphics.drawable.GradientDrawable
 import android.view.Gravity
@@ -31,7 +34,7 @@ internal class FloatingControlBubble(
     private fun dp(value: Int) = (value * density).toInt()
     private var root: LinearLayout? = null
     private var controlPanel: LinearLayout? = null
-    private var orbView: TextView? = null
+    private var orbView: BubbleIconView? = null
     private var trash: TextView? = null
     private var params: WindowManager.LayoutParams? = null
     private var expanded = false
@@ -67,13 +70,8 @@ internal class FloatingControlBubble(
         controlPanel = panel
         rebuildControlPanel()
 
-        val orb = TextView(app).apply {
-            text = "⌂"
+        val orb = BubbleIconView(app, "home", dp(42)).apply {
             contentDescription = "LiveTrans 悬浮控制"
-            textSize = 20f
-            gravity = Gravity.CENTER
-            setTextColor(0xFFF04F43.toInt())
-            background = rounded(0xFFFFFFFF.toInt(), dp(22).toFloat())
             elevation = dp(3).toFloat()
             setOnTouchListener { _, event ->
                 when (event.actionMasked) {
@@ -162,13 +160,8 @@ internal class FloatingControlBubble(
         val running = prefs.getBoolean(SubtitleAppearancePrefs.BUBBLE_RUNNING, false)
         val paused = prefs.getBoolean(SubtitleAppearancePrefs.BUBBLE_PAUSED, false)
         fun addAction(icon: String, label: String, action: () -> Unit) {
-            panel.addView(TextView(app).apply {
-                text = icon
+            panel.addView(BubbleIconView(app, icon, dp(38)).apply {
                 contentDescription = label
-                textSize = 19f
-                gravity = Gravity.CENTER
-                setTextColor(0xFFEF5146.toInt())
-                background = rounded(0xFFFFFFFF.toInt(), dp(20).toFloat())
                 setOnClickListener { action() }
             }, LinearLayout.LayoutParams(dp(38), dp(38)).apply {
                 topMargin = dp(2)
@@ -176,16 +169,16 @@ internal class FloatingControlBubble(
             })
         }
         if (!running) {
-            addAction("⌂", "主页", onHome)
-            addAction("▶", "开始翻译", onStart)
+            addAction("home", "主页", onHome)
+            addAction("play", "开始翻译", onStart)
         } else {
-            addAction("▶", if (paused) "继续翻译" else "开始翻译", {
+            addAction("play", if (paused) "继续翻译" else "开始翻译", {
                 if (paused) onPause()
             })
-            addAction("Ⅱ", "暂停翻译", {
+            addAction("pause", "暂停翻译", {
                 if (!paused) onPause()
             })
-            addAction("■", "停止翻译", onStop)
+            addAction("stop", "停止翻译", onStop)
         }
     }
 
@@ -193,10 +186,11 @@ internal class FloatingControlBubble(
         val running = prefs.getBoolean(SubtitleAppearancePrefs.BUBBLE_RUNNING, false)
         val paused = prefs.getBoolean(SubtitleAppearancePrefs.BUBBLE_PAUSED, false)
         orbView?.apply {
-            text = if (!running) "⌂" else if (paused) "Ⅱ" else "■"
-            setTextColor(if (running) 0xFFFFFFFF.toInt() else 0xFFF04F43.toInt())
-            background = rounded(if (running) 0xFFF04F43.toInt() else 0xFFFFFFFF.toInt(), dp(30).toFloat())
-            contentDescription = if (!running) "LiveTrans 主页" else if (paused) "翻译已暂停，点击停止" else "翻译运行中，点击停止"
+            icon = if (!running) "home" else if (paused) "play" else "pause"
+            accentColor = if (running) 0xFFFFFFFF.toInt() else 0xFFEF5146.toInt()
+            fillColor = if (running) 0xFFEF5146.toInt() else 0xFFFFFFFF.toInt()
+            contentDescription = if (!running) "LiveTrans 主页" else if (paused) "翻译已暂停" else "翻译运行中"
+            invalidate()
         }
     }
 
@@ -220,6 +214,56 @@ internal class FloatingControlBubble(
     private fun hideTrashTarget() {
         trash?.let { runCatching { wm.removeView(it) } }
         trash = null
+    }
+
+    private class BubbleIconView(
+        context: Context,
+        var icon: String,
+        sizePx: Int
+    ) : View(context) {
+        var fillColor: Int = 0xFFFFFFFF.toInt()
+        var accentColor: Int = 0xFFEF5146.toInt()
+        private val density = resources.displayMetrics.density
+        private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
+        init { contentDescription = icon }
+        override fun onDraw(canvas: Canvas) {
+            super.onDraw(canvas)
+            val cx = width / 2f
+            val cy = height / 2f
+            val radius = minOf(width, height) * 0.48f
+            paint.color = fillColor
+            canvas.drawCircle(cx, cy, radius, paint)
+            paint.color = accentColor
+            val unit = radius * 0.52f
+            when (icon) {
+                "home" -> {
+                    val path = Path().apply {
+                        moveTo(cx - unit, cy - unit * 0.05f)
+                        lineTo(cx, cy - unit * 0.88f)
+                        lineTo(cx + unit, cy - unit * 0.05f)
+                        lineTo(cx + unit * 0.78f, cy - unit * 0.05f)
+                        lineTo(cx + unit * 0.78f, cy + unit * 0.82f)
+                        lineTo(cx - unit * 0.78f, cy + unit * 0.82f)
+                        lineTo(cx - unit * 0.78f, cy - unit * 0.05f)
+                        close()
+                    }
+                    canvas.drawPath(path, paint)
+                    paint.color = fillColor
+                    canvas.drawRect(cx - unit * 0.2f, cy + unit * 0.25f, cx + unit * 0.2f, cy + unit * 0.82f, paint)
+                }
+                "play" -> canvas.drawPath(Path().apply {
+                    moveTo(cx - unit * 0.55f, cy - unit * 0.9f)
+                    lineTo(cx + unit * 0.85f, cy)
+                    lineTo(cx - unit * 0.55f, cy + unit * 0.9f)
+                    close()
+                }, paint)
+                "pause" -> {
+                    canvas.drawRoundRect(cx - unit * 0.72f, cy - unit * 0.85f, cx - unit * 0.12f, cy + unit * 0.85f, unit * 0.12f, unit * 0.12f, paint)
+                    canvas.drawRoundRect(cx + unit * 0.12f, cy - unit * 0.85f, cx + unit * 0.72f, cy + unit * 0.85f, unit * 0.12f, unit * 0.12f, paint)
+                }
+                "stop" -> canvas.drawRoundRect(cx - unit * 0.68f, cy - unit * 0.68f, cx + unit * 0.68f, cy + unit * 0.68f, unit * 0.12f, unit * 0.12f, paint)
+            }
+        }
     }
 
     private fun rounded(color: Int, radius: Float) = GradientDrawable().apply {
