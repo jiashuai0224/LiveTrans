@@ -51,9 +51,9 @@ internal class FloatingControlBubble(
             setTextColor(0xFFFFFFFF.toInt())
             setOnClickListener { action() }
         }
-        panel.addView(control("开始", onStart), LinearLayout.LayoutParams(dp(58), dp(42)).apply { marginEnd = dp(4) })
-        panel.addView(control("暂停", onPause), LinearLayout.LayoutParams(dp(62), dp(42)).apply { marginEnd = dp(4) })
-        panel.addView(control("停止", onStop), LinearLayout.LayoutParams(dp(58), dp(42)).apply { marginEnd = dp(4) })
+        panel.addView(control("开始翻译", onStart), LinearLayout.LayoutParams(dp(76), dp(42)).apply { marginEnd = dp(4) })
+        panel.addView(control("暂停", onPause), LinearLayout.LayoutParams(dp(54), dp(42)).apply { marginEnd = dp(4) })
+        panel.addView(control("停止", onStop), LinearLayout.LayoutParams(dp(54), dp(42)).apply { marginEnd = dp(4) })
         panel.addView(control("隐藏") {
             prefs.edit().putBoolean(SubtitleAppearancePrefs.BUBBLE_ENABLED, false).apply()
         }, LinearLayout.LayoutParams(dp(58), dp(42)))
