@@ -8,10 +8,13 @@ import android.graphics.Path
 import android.graphics.PixelFormat
 import android.graphics.drawable.GradientDrawable
 import android.view.Gravity
+import android.os.Handler
+import android.os.Looper
 import android.view.MotionEvent
 import android.view.View
 import android.view.WindowManager
 import android.widget.LinearLayout
+import android.widget.FrameLayout
 import android.widget.TextView
 import androidx.core.content.ContextCompat
 
@@ -33,11 +36,23 @@ internal class FloatingControlBubble(
     private val density = app.resources.displayMetrics.density
     private fun dp(value: Int) = (value * density).toInt()
     private var root: LinearLayout? = null
-    private var controlPanel: LinearLayout? = null
+    private var controlPanel: FrameLayout? = null
     private var orbView: BubbleIconView? = null
     private var trash: TextView? = null
     private var params: WindowManager.LayoutParams? = null
     private var expanded = false
+    private val mainHandler = Handler(Looper.getMainLooper())
+    private val collapseRunnable = Runnable { collapsePanel() }
+    private fun scheduleAutoCollapse() {
+        mainHandler.removeCallbacks(collapseRunnable)
+        if (expanded) mainHandler.postDelayed(collapseRunnable, 3_000L)
+    }
+    private fun collapsePanel() {
+        mainHandler.removeCallbacks(collapseRunnable)
+        expanded = false
+        controlPanel?.visibility = View.GONE
+        orbView?.invalidate()
+    }
     private var dragging = false
     private var dragStartX = 0
     private var dragStartY = 0
@@ -59,11 +74,10 @@ internal class FloatingControlBubble(
         ) return
         prefs.registerOnSharedPreferenceChangeListener(prefListener)
 
-        val panel = LinearLayout(app).apply {
-            orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER
+        val panel = FrameLayout(app).apply {
             visibility = View.GONE
-            // AZ-style floating controls: separate circular buttons, no shared capsule.
+            clipChildren = false
+            clipToPadding = false
         }
         controlPanel = panel
         rebuildControlPanel()
@@ -113,8 +127,13 @@ internal class FloatingControlBubble(
                                 }
                             }
                         } else {
-                            expanded = !expanded
-                            panel.visibility = if (expanded) View.VISIBLE else View.GONE
+                            if (expanded) {
+                                collapsePanel()
+                            } else {
+                                expanded = true
+                                panel.visibility = View.VISIBLE
+                                scheduleAutoCollapse()
+                            }
                         }
                         true
                     }
@@ -127,20 +146,24 @@ internal class FloatingControlBubble(
             gravity = Gravity.CENTER_VERTICAL
             clipChildren = false
             clipToPadding = false
-            addView(panel, LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT
-            ).apply { marginEnd = dp(6) })
+            addView(panel, LinearLayout.LayoutParams(dp(132), dp(132)).apply { marginEnd = dp(4) })
             addView(orb, LinearLayout.LayoutParams(dp(40), dp(40)))
         }
         val window = WindowManager.LayoutParams(
             WindowManager.LayoutParams.WRAP_CONTENT, WindowManager.LayoutParams.WRAP_CONTENT,
             WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
-            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
+                WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH,
             PixelFormat.TRANSLUCENT
         ).apply {
             gravity = Gravity.TOP or Gravity.RIGHT
             x = prefs.getInt(SubtitleAppearancePrefs.BUBBLE_POSITION_X, dp(8)).coerceAtLeast(0)
             y = prefs.getInt(SubtitleAppearancePrefs.BUBBLE_POSITION_Y, app.resources.displayMetrics.heightPixels / 2).coerceAtLeast(0)
+        }
+        container.setOnTouchListener { _, event ->
+            if (event.actionMasked == MotionEvent.ACTION_OUTSIDE && expanded) collapsePanel()
+            false
         }
         runCatching { wm.addView(container, window) }.onSuccess {
             root = container
@@ -157,26 +180,44 @@ internal class FloatingControlBubble(
         panel.removeAllViews()
         val running = prefs.getBoolean(SubtitleAppearancePrefs.BUBBLE_RUNNING, false)
         val paused = prefs.getBoolean(SubtitleAppearancePrefs.BUBBLE_PAUSED, false)
-        fun addAction(icon: String, label: String, action: () -> Unit) {
-            panel.addView(BubbleIconView(app, icon).apply {
-                contentDescription = label
-                setOnClickListener { action() }
-            }, LinearLayout.LayoutParams(dp(38), dp(38)).apply {
-                topMargin = dp(3)
-                bottomMargin = dp(3)
-            })
-        }
+        val actions = mutableListOf<Triple<String, String, () -> Unit>>()
         if (!running) {
-            addAction("home", "主页", onHome)
-            addAction("play", "开始翻译", onStart)
+            actions += Triple("home", "主页", onHome)
+            actions += Triple("play", "开始翻译", onStart)
+        } else if (paused) {
+            actions += Triple("play", "继续翻译", onPause)
+            actions += Triple("stop", "停止翻译", onStop)
         } else {
-            addAction("play", if (paused) "继续翻译" else "开始翻译", {
-                if (paused) onPause()
+            actions += Triple("pause", "暂停翻译", onPause)
+            actions += Triple("stop", "停止翻译", onStop)
+        }
+
+        // Arrange controls on an arc around the main orb.
+        val buttonSize = dp(38)
+        val centerX = dp(132) - buttonSize / 2f
+        val centerY = dp(66)
+        val radius = dp(60)
+        val angles = when (actions.size) {
+            1 -> listOf(180.0)
+            2 -> listOf(145.0, 215.0)
+            else -> listOf(135.0, 180.0, 225.0)
+        }
+        actions.forEachIndexed { index, (icon, label, action) ->
+            val angle = Math.toRadians(angles[index])
+            val x = (centerX + radius * kotlin.math.cos(angle) - buttonSize / 2f).toInt()
+            val y = (centerY + radius * kotlin.math.sin(angle) - buttonSize / 2f).toInt()
+            val button = BubbleIconView(app, icon).apply {
+                contentDescription = label
+                elevation = dp(3).toFloat()
+                setOnClickListener {
+                    collapsePanel()
+                    action()
+                }
+            }
+            panel.addView(button, FrameLayout.LayoutParams(buttonSize, buttonSize).apply {
+                leftMargin = x.coerceAtLeast(0)
+                topMargin = y.coerceAtLeast(0)
             })
-            addAction("pause", "暂停翻译", {
-                if (!paused) onPause()
-            })
-            addAction("stop", "停止翻译", onStop)
         }
     }
 
@@ -288,6 +329,8 @@ internal class FloatingControlBubble(
     }
 
     override fun close() {
+        mainHandler.removeCallbacks(collapseRunnable)
+        expanded = false
         hideTrashTarget()
         prefs.unregisterOnSharedPreferenceChangeListener(prefListener)
         root?.let { runCatching { wm.removeView(it) } }
