@@ -30,6 +30,7 @@ internal class FloatingControlBubble(
     private val density = app.resources.displayMetrics.density
     private fun dp(value: Int) = (value * density).toInt()
     private var root: LinearLayout? = null
+    private var controlPanel: LinearLayout? = null
     private var orbView: TextView? = null
     private var trash: TextView? = null
     private var params: WindowManager.LayoutParams? = null
@@ -42,7 +43,10 @@ internal class FloatingControlBubble(
     private val prefListener = android.content.SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
         when (key) {
             SubtitleAppearancePrefs.BUBBLE_ENABLED -> if (!prefs.getBoolean(SubtitleAppearancePrefs.BUBBLE_ENABLED, true)) close()
-            SubtitleAppearancePrefs.BUBBLE_RUNNING, SubtitleAppearancePrefs.BUBBLE_PAUSED -> updateOrbState()
+            SubtitleAppearancePrefs.BUBBLE_RUNNING, SubtitleAppearancePrefs.BUBBLE_PAUSED -> {
+                updateOrbState()
+                rebuildControlPanel()
+            }
         }
     }
 
@@ -52,51 +56,25 @@ internal class FloatingControlBubble(
         ) return
         prefs.registerOnSharedPreferenceChangeListener(prefListener)
 
-        fun iconButton(icon: String, description: String, action: () -> Unit) = TextView(app).apply {
-            text = icon
-            contentDescription = description
-            textSize = 25f
-            gravity = Gravity.CENTER
-            setTextColor(0xFFF04F43.toInt())
-            background = rounded(0xFFFFFFFF.toInt(), dp(28).toFloat())
-            elevation = dp(3).toFloat()
-            setOnClickListener { action() }
-        }
         val panel = LinearLayout(app).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
             visibility = View.GONE
-            background = rounded(0xEFFFFFFF.toInt(), dp(28).toFloat())
-            setPadding(dp(5), dp(5), dp(5), dp(5))
-            elevation = dp(4).toFloat()
+            background = rounded(0xEFFFFFFF.toInt(), dp(22).toFloat())
+            setPadding(dp(3), dp(3), dp(3), dp(3))
+            elevation = dp(2).toFloat()
         }
-        fun addAction(icon: String, label: String, action: () -> Unit) {
-            panel.addView(iconButton(icon, label, action), LinearLayout.LayoutParams(dp(48), dp(48)).apply {
-                topMargin = dp(3); bottomMargin = dp(3)
-            })
-        }
-        addAction("▶", "开始翻译", onStart)
-        addAction("Ⅱ", "暂停或继续", onPause)
-        addAction("■", "停止翻译", onStop)
-        addAction("⌂", "主页", onHome)
-        addAction("⊖", "隐藏悬浮球") {
-            prefs.edit().putBoolean(SubtitleAppearancePrefs.BUBBLE_ENABLED, false).apply()
-        }
+        controlPanel = panel
+        rebuildControlPanel()
 
         val orb = TextView(app).apply {
             text = "⌂"
             contentDescription = "LiveTrans 悬浮控制"
-            textSize = 27f
+            textSize = 20f
             gravity = Gravity.CENTER
             setTextColor(0xFFF04F43.toInt())
-            background = rounded(0xFFFFFFFF.toInt(), dp(30).toFloat())
-            elevation = dp(5).toFloat()
-            setOnClickListener {
-                if (!dragging) {
-                    if (prefs.getBoolean(SubtitleAppearancePrefs.BUBBLE_RUNNING, false)) onStop()
-                    else onHome()
-                }
-            }
+            background = rounded(0xFFFFFFFF.toInt(), dp(22).toFloat())
+            elevation = dp(3).toFloat()
             setOnTouchListener { _, event ->
                 when (event.actionMasked) {
                     MotionEvent.ACTION_DOWN -> {
@@ -138,8 +116,6 @@ internal class FloatingControlBubble(
                                         .apply()
                                 }
                             }
-                        } else if (prefs.getBoolean(SubtitleAppearancePrefs.BUBBLE_RUNNING, false)) {
-                            onStop()
                         } else {
                             expanded = !expanded
                             panel.visibility = if (expanded) View.VISIBLE else View.GONE
@@ -158,7 +134,7 @@ internal class FloatingControlBubble(
             addView(panel, LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT
             ).apply { marginEnd = dp(6) })
-            addView(orb, LinearLayout.LayoutParams(dp(54), dp(54)))
+            addView(orb, LinearLayout.LayoutParams(dp(42), dp(42)))
         }
         val window = WindowManager.LayoutParams(
             WindowManager.LayoutParams.WRAP_CONTENT, WindowManager.LayoutParams.WRAP_CONTENT,
@@ -174,7 +150,42 @@ internal class FloatingControlBubble(
             root = container
             params = window
             orbView = orb
+            controlPanel = panel
             updateOrbState()
+            rebuildControlPanel()
+        }
+    }
+
+    private fun rebuildControlPanel() {
+        val panel = controlPanel ?: return
+        panel.removeAllViews()
+        val running = prefs.getBoolean(SubtitleAppearancePrefs.BUBBLE_RUNNING, false)
+        val paused = prefs.getBoolean(SubtitleAppearancePrefs.BUBBLE_PAUSED, false)
+        fun addAction(icon: String, label: String, action: () -> Unit) {
+            panel.addView(TextView(app).apply {
+                text = icon
+                contentDescription = label
+                textSize = 19f
+                gravity = Gravity.CENTER
+                setTextColor(0xFFEF5146.toInt())
+                background = rounded(0xFFFFFFFF.toInt(), dp(20).toFloat())
+                setOnClickListener { action() }
+            }, LinearLayout.LayoutParams(dp(38), dp(38)).apply {
+                topMargin = dp(2)
+                bottomMargin = dp(2)
+            })
+        }
+        if (!running) {
+            addAction("⌂", "主页", onHome)
+            addAction("▶", "开始翻译", onStart)
+        } else {
+            addAction("▶", if (paused) "继续翻译" else "开始翻译", {
+                if (paused) onPause()
+            })
+            addAction("Ⅱ", "暂停翻译", {
+                if (!paused) onPause()
+            })
+            addAction("■", "停止翻译", onStop)
         }
     }
 
@@ -193,7 +204,7 @@ internal class FloatingControlBubble(
         if (trash != null) return
         val target = TextView(app).apply {
             text = "×"
-            textSize = 38f
+            textSize = 32f
             gravity = Gravity.CENTER
             setTextColor(0xFFFFFFFF.toInt())
             background = rounded(0x887E2424.toInt(), dp(48).toFloat())
@@ -202,7 +213,7 @@ internal class FloatingControlBubble(
             dp(76), dp(76), WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE,
             PixelFormat.TRANSLUCENT
-        ).apply { gravity = Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL; y = dp(76) }
+        ).apply { gravity = Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL; y = dp(132) }
         runCatching { wm.addView(target, p) }.onSuccess { trash = target }
     }
 
@@ -222,6 +233,7 @@ internal class FloatingControlBubble(
         root?.let { runCatching { wm.removeView(it) } }
         root = null
         orbView = null
+        controlPanel = null
         params = null
     }
 }
