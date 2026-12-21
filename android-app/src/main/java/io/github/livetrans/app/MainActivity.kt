@@ -937,7 +937,7 @@ class MainActivity : ComponentActivity() {
                     }
                 },
                 onStop = {
-                    app.startService(Intent(app, SubtitleForegroundService::class.java)
+                    ContextCompat.startForegroundService(app, Intent(app, SubtitleForegroundService::class.java)
                         .setAction(SubtitleForegroundService.ACTION_STOP_TRANSLATION))
                 },
                 onHome = {
@@ -946,7 +946,7 @@ class MainActivity : ComponentActivity() {
                     })
                 },
                 onExit = {
-                    app.startService(Intent(app, SubtitleForegroundService::class.java)
+                    ContextCompat.startForegroundService(app, Intent(app, SubtitleForegroundService::class.java)
                         .setAction(SubtitleForegroundService.ACTION_STOP))
                     app.startActivity(Intent(app, MainActivity::class.java).apply {
                         addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)

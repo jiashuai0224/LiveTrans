@@ -601,11 +601,18 @@ class SubtitleForegroundService : Service() {
             .apply()
         diagnosticHandler.removeCallbacks(diagnosticHeartbeat)
         DiagnosticLogger.info(this, "Service", "Runtime stopping")
-        monitor?.stop()
+        runCatching { monitor?.stop() }
+            .onFailure { DiagnosticLogger.error(this, "Service", "Media session monitor stop failed", it) }
         monitor = null
         hookMediaActive = false
-        bridge?.stopMedia(listener)
-        bridge?.close()
+        runCatching { bridge?.stopMedia(listener) }
+            .onFailure { DiagnosticLogger.error(this, "Service", "Translation bridge media stop failed", it) }
+        runCatching { bridge?.close() }
+            .onFailure { DiagnosticLogger.error(this, "Service", "Translation bridge close failed", it) }
+        // Explicitly close the capture source as a second cleanup boundary. This is idempotent
+        // for CompositePcmAudioSource and guarantees AudioRecord/socket release even if bridge cleanup failed.
+        runCatching { compositeSource?.close() }
+            .onFailure { DiagnosticLogger.error(this, "Service", "Composite audio source close failed", it) }
         bridge = null
         compositeSource = null
         hookAudioSource = null

@@ -44,6 +44,8 @@ internal class FloatingControlBubble(
     private var controlPanel: FrameLayout? = null
     private var orbView: BubbleIconView? = null
     private var trash: TextView? = null
+    private var dimLayer: View? = null
+    private var dimWindowParams: WindowManager.LayoutParams? = null
     private var params: WindowManager.LayoutParams? = null
     private var expanded = false
     private val mainHandler = Handler(Looper.getMainLooper())
@@ -55,7 +57,7 @@ internal class FloatingControlBubble(
     private fun collapsePanel() {
         mainHandler.removeCallbacks(collapseRunnable)
         if (!expanded) {
-            controlPanel?.visibility = View.GONE
+            controlPanel?.visibility = View.INVISIBLE
             return
         }
         expanded = false
@@ -69,15 +71,19 @@ internal class FloatingControlBubble(
                 val targetY = lp.topMargin + child.height.coerceAtLeast(dp(38)) / 2f
                 child.animate().cancel()
                 child.animate().alpha(0f).scaleX(0.72f).scaleY(0.72f)
-                    .translationX((if (bubbleOnRight) dp(168) else -dp(20)).toFloat() - targetX)
+                    .translationX((if (bubbleOnRight) dp(168) else -dp(24)).toFloat() - targetX)
                     .translationY(dp(66).toFloat() - targetY)
                     .setStartDelay((lastIndex - index).coerceAtLeast(0) * 22L)
                     .setDuration(210L)
                     .setInterpolator(PathInterpolator(0.4f, 0f, 1f, 1f))
-                    .withEndAction { if (!expanded && index == 0) menu.visibility = View.GONE }
+                    .withEndAction { if (!expanded && index == 0) menu.visibility = View.INVISIBLE }
                     .start()
             }
         }
+        dimLayer?.animate()?.cancel()
+        dimLayer?.animate()?.alpha(0f)?.setDuration(160L)?.withEndAction {
+            if (!expanded) dimLayer?.visibility = View.GONE
+        }?.start()
         orbView?.invalidate()
     }
     private var dragging = false
@@ -104,7 +110,7 @@ internal class FloatingControlBubble(
         bubbleOnRight = prefs.getBoolean(SubtitleAppearancePrefs.BUBBLE_ON_RIGHT, true)
 
         val panel = FrameLayout(app).apply {
-            visibility = View.GONE
+            visibility = View.INVISIBLE
             clipChildren = false
             clipToPadding = false
         }
@@ -134,8 +140,6 @@ internal class FloatingControlBubble(
                             params?.let {
                                 val screenWidth = app.resources.displayMetrics.widthPixels
                                 val orbCenterX = (event.rawX - touchOffsetX).toInt().coerceIn(dp(20), screenWidth - dp(20))
-                                val newRightSide = orbCenterX >= screenWidth / 2
-                                if (newRightSide != bubbleOnRight) arrangeBubbleSide(newRightSide)
                                 it.gravity = Gravity.TOP or (if (bubbleOnRight) Gravity.RIGHT else Gravity.LEFT)
                                 it.x = if (bubbleOnRight) (screenWidth - orbCenterX - dp(20)).coerceAtLeast(0) else (orbCenterX - dp(20)).coerceAtLeast(0)
                                 it.y = (dragStartY + dy.toInt()).coerceAtLeast(0)
@@ -144,7 +148,7 @@ internal class FloatingControlBubble(
                         }
                         true
                     }
-                    MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                    MotionEvent.ACTION_UP -> {
                         if (dragging) {
                             val metrics = app.resources.displayMetrics
                             val nearTrash = event.rawX in (metrics.widthPixels * 0.35f)..(metrics.widthPixels * 0.65f) &&
@@ -152,11 +156,22 @@ internal class FloatingControlBubble(
                             hideTrashTarget()
                             if (nearTrash) {
                                 prefs.edit().putBoolean(SubtitleAppearancePrefs.BUBBLE_ENABLED, false).apply()
-                                onStop()
                                 onExit()
                                 close()
                             } else {
+                                val screenWidth = app.resources.displayMetrics.widthPixels
+                                val orbCenterX = (event.rawX - touchOffsetX).toInt().coerceIn(dp(20), screenWidth - dp(20))
+                                val newRightSide = orbCenterX >= screenWidth / 2
+                                if (newRightSide != bubbleOnRight) {
+                                    bubbleOnRight = newRightSide
+                                    params?.let {
+                                        it.gravity = Gravity.TOP or (if (newRightSide) Gravity.RIGHT else Gravity.LEFT)
+                                        it.x = if (newRightSide) (screenWidth - orbCenterX - dp(20)).coerceAtLeast(0) else (orbCenterX - dp(20)).coerceAtLeast(0)
+                                    }
+                                    arrangeBubbleSide(newRightSide)
+                                }
                                 params?.let {
+                                    runCatching { root?.let { view -> wm.updateViewLayout(view, it) } }
                                     prefs.edit()
                                         .putInt(SubtitleAppearancePrefs.BUBBLE_POSITION_X, it.x)
                                         .putInt(SubtitleAppearancePrefs.BUBBLE_POSITION_Y, it.y)
@@ -170,15 +185,42 @@ internal class FloatingControlBubble(
                             } else {
                                 expanded = true
                                 panel.visibility = View.VISIBLE
+                                dimLayer?.let { layer ->
+                                    layer.animate().cancel()
+                                    layer.visibility = View.VISIBLE
+                                    layer.alpha = 0f
+                                    layer.animate().alpha(0.46f).setDuration(180L).start()
+                                }
                                 animatePanelOpen()
                                 scheduleAutoCollapse()
                             }
                         }
                         true
                     }
+                    MotionEvent.ACTION_CANCEL -> {
+                        dragging = false
+                        hideTrashTarget()
+                        true
+                    }
                     else -> false
                 }
             }
+        }
+        val dim = View(app).apply {
+            setBackgroundColor(0x76000000)
+            alpha = 0f
+            visibility = View.GONE
+            setOnClickListener { if (expanded) collapsePanel() }
+        }
+        val dimWindow = WindowManager.LayoutParams(
+            WindowManager.LayoutParams.MATCH_PARENT, WindowManager.LayoutParams.MATCH_PARENT,
+            WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+            PixelFormat.TRANSLUCENT
+        ).apply { gravity = Gravity.TOP or Gravity.LEFT }
+        runCatching { wm.addView(dim, dimWindow) }.onSuccess {
+            dimLayer = dim
+            dimWindowParams = dimWindow
         }
         val container = LinearLayout(app).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -240,7 +282,7 @@ internal class FloatingControlBubble(
         val buttonSize = dp(38)
         val centerX = if (bubbleOnRight) dp(168) else -dp(20)
         val centerY = dp(66)
-        val radius = dp(if (bubbleOnRight) 42 else 62)
+        val radius = dp(54)
         val angles = when (actions.size) {
             1 -> listOf(180.0)
             2 -> listOf(145.0, 215.0)
@@ -264,8 +306,8 @@ internal class FloatingControlBubble(
                 }
             }
             panel.addView(button, FrameLayout.LayoutParams(buttonSize, buttonSize).apply {
-                leftMargin = x.coerceAtLeast(0)
-                topMargin = y.coerceAtLeast(0)
+                leftMargin = x
+                topMargin = y
             })
         }
     }
@@ -288,11 +330,12 @@ internal class FloatingControlBubble(
         val wasExpanded = expanded
         rebuildControlPanel()
         if (wasExpanded) animatePanelOpen()
+        params?.let { layout -> runCatching { wm.updateViewLayout(container, layout) } }
     }
 
     private fun animatePanelOpen() {
         val panel = controlPanel ?: return
-        val centerX = (if (bubbleOnRight) dp(168) else -dp(20)).toFloat()
+        val centerX = (if (bubbleOnRight) dp(168) else -dp(24)).toFloat()
         val centerY = dp(66).toFloat()
         for (index in 0 until panel.childCount) {
             val child = panel.getChildAt(index)
@@ -363,7 +406,51 @@ internal class FloatingControlBubble(
             }
             val bytes = Base64.decode(encoded, Base64.DEFAULT)
             BitmapFactory.decodeByteArray(bytes, 0, bytes.size, BitmapFactory.Options().apply { inSampleSize = 4 })
+                ?.let { cropLightBorder(it) }
         }.getOrNull() else null
+        private fun cropLightBorder(source: android.graphics.Bitmap): android.graphics.Bitmap {
+            val bitmap = source.copy(android.graphics.Bitmap.Config.ARGB_8888, true)
+            val width = bitmap.width
+            val height = bitmap.height
+            val pixels = IntArray(width * height)
+            bitmap.getPixels(pixels, 0, width, 0, 0, width, height)
+            val queue = java.util.ArrayDeque<Int>()
+            fun isEdgeBackground(color: Int): Boolean {
+                val a = android.graphics.Color.alpha(color)
+                if (a < 24) return true
+                val r = android.graphics.Color.red(color)
+                val g = android.graphics.Color.green(color)
+                val b = android.graphics.Color.blue(color)
+                return r > 238 && g > 238 && b > 238 && kotlin.math.abs(r - g) < 16 && kotlin.math.abs(g - b) < 16
+            }
+            fun enqueue(index: Int) {
+                if (index in pixels.indices && pixels[index] ushr 24 != 0 && isEdgeBackground(pixels[index])) {
+                    pixels[index] = 0
+                    queue.addLast(index)
+                }
+            }
+            for (x in 0 until width) { enqueue(x); enqueue((height - 1) * width + x) }
+            for (y in 0 until height) { enqueue(y * width); enqueue(y * width + width - 1) }
+            while (queue.isNotEmpty()) {
+                val index = queue.removeFirst()
+                val x = index % width
+                val y = index / width
+                if (x > 0) enqueue(index - 1)
+                if (x + 1 < width) enqueue(index + 1)
+                if (y > 0) enqueue(index - width)
+                if (y + 1 < height) enqueue(index + width)
+            }
+            var minX = width; var minY = height; var maxX = -1; var maxY = -1
+            for (y in 0 until height) for (x in 0 until width) {
+                if (pixels[y * width + x] ushr 24 > 16) {
+                    minX = minOf(minX, x); minY = minOf(minY, y)
+                    maxX = maxOf(maxX, x); maxY = maxOf(maxY, y)
+                }
+            }
+            if (maxX < minX || maxY < minY) return source
+            bitmap.setPixels(pixels, 0, width, 0, 0, width, height)
+            return android.graphics.Bitmap.createBitmap(bitmap, minX, minY, maxX - minX + 1, maxY - minY + 1)
+        }
         private val highlightPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             style = Paint.Style.STROKE
             color = 0xE6FFFFFF.toInt()
@@ -377,9 +464,10 @@ internal class FloatingControlBubble(
             val cy = height / 2f
             val radius = minOf(width, height) * 0.48f
             if (icon == "start" && startIconBitmap != null) {
-                val inset = radius * 0.08f
-                canvas.drawBitmap(startIconBitmap, null, RectF(cx - radius + inset, cy - radius + inset, cx + radius - inset, cy + radius - inset), paint)
-                if (highlighted) canvas.drawCircle(cx, cy, radius - highlightPaint.strokeWidth, highlightPaint)
+                paint.color = 0xFFEF5146.toInt()
+                canvas.drawCircle(cx, cy, radius, paint)
+                val iconRadius = radius * 0.72f
+                canvas.drawBitmap(startIconBitmap, null, RectF(cx - iconRadius, cy - iconRadius, cx + iconRadius, cy + iconRadius), paint)
                 return
             }
             paint.color = fillColor
@@ -449,6 +537,9 @@ internal class FloatingControlBubble(
         hideTrashTarget()
         prefs.unregisterOnSharedPreferenceChangeListener(prefListener)
         root?.let { runCatching { wm.removeView(it) } }
+        dimLayer?.let { runCatching { wm.removeView(it) } }
+        dimLayer = null
+        dimWindowParams = null
         root = null
         orbView = null
         controlPanel = null
