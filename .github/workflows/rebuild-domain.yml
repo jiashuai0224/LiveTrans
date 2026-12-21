@@ -2,7 +2,7 @@ name: LiveTrans Android CI
 
 on:
   push:
-    branches: [main]
+    branches: [main, feature/simulsub-overlay-from-main-20261219]
   pull_request:
     branches: [main]
   workflow_dispatch:
@@ -74,9 +74,9 @@ jobs:
           test -s "$APK_DIR/livetrans-v${VERSION_NAME}.apk"
 
       - name: Upload signed release APK
-        uses: actions/upload-artifact@v4
-        with:
-          name: livetrans-android-release
-          path: android-app/build/outputs/apk/release/livetrans-v*.apk
-          if-no-files-found: error
-          retention-days: 7
+      uses: actions/upload-artifact@v4
+      with:
+        name: livetrans-android-release
+        path: android-app/build/outputs/apk/release/livetrans-v*.apk
+        if-no-files-found: error
+        retention-days: 7
