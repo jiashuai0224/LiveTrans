@@ -485,7 +485,9 @@ internal class FloatingControlBubble(
         orbView?.apply {
             icon = "voice"
             accentColor = 0xFFFFFFFF.toInt()
-            fillColor = if (running) 0x99EF5146.toInt() else 0xFFEF5146.toInt()
+            // Keep the orb fully opaque when translation starts; only the first
+            // idle stage may reduce opacity after its 3-second delay.
+            fillColor = 0xFFEF5146.toInt()
             // Translation starts at full size; idle stages apply the two reductions.
             alpha = 1f
             scaleX = 1f
