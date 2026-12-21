@@ -73,7 +73,7 @@ internal class FloatingControlBubble(
                 val targetY = lp.topMargin + child.height.coerceAtLeast(dp(38)) / 2f
                 child.animate().cancel()
                 child.animate().alpha(0f).scaleX(0.72f).scaleY(0.72f)
-                    .translationX((if (bubbleOnRight) dp(168) else dp(20)).toFloat() - targetX)
+                    .translationX((if (bubbleOnRight) dp(168) else -dp(24)).toFloat() - targetX)
                     .translationY(dp(66).toFloat() - targetY)
                     .setStartDelay((lastIndex - index).coerceAtLeast(0) * 22L)
                     .setDuration(210L)
@@ -268,6 +268,15 @@ internal class FloatingControlBubble(
         runCatching { wm.addView(layer, layout) }.onSuccess {
             dimLayer = layer
             dimParams = layout
+            // The dim layer is inserted after the bubble window; re-add the bubble
+            // so its radial buttons remain above the dim surface and stay tappable.
+            root?.let { bubble ->
+                val bubbleParams = params ?: return@let
+                runCatching {
+                    wm.removeView(bubble)
+                    wm.addView(bubble, bubbleParams)
+                }
+            }
         }
     }
 
