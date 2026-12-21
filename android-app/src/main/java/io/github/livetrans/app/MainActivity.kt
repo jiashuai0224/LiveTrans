@@ -584,7 +584,7 @@ class MainActivity : ComponentActivity() {
             background = android.graphics.drawable.GradientDrawable().apply {
                 cornerRadius = dp(16).toFloat()
                 // Soft lavender for the primary translation action.
-                setColor(if (accent) 0xFFE8E1FF.toInt() else 0xFFF0F1F4.toInt())
+                setColor(if (accent) 0xFF8B72E8.toInt() else 0xFFF0F1F4.toInt())
                 if (!accent) setStroke(dp(1), 0xFFE0E3E8.toInt())
             }
             setTextColor(if (accent) 0xFFFFFFFF.toInt() else 0xFF202A35.toInt())
