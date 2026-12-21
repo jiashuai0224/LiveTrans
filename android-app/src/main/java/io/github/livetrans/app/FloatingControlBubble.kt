@@ -81,7 +81,7 @@ internal class FloatingControlBubble(
                     .setInterpolator(PathInterpolator(0.4f, 0f, 1f, 1f))
                     .withEndAction {
                         if (!expanded && index == 0) {
-                            menu.visibility = View.GONE
+                            menu.visibility = View.INVISIBLE
                             root?.let { view -> params?.let { layout -> runCatching { wm.updateViewLayout(view, layout) } } }
                         }
                     }
@@ -153,7 +153,7 @@ internal class FloatingControlBubble(
                                 // pointer stream. Reparenting it when crossing screen center sends
                                 // ACTION_CANCEL on Android and makes dragging appear to stop.
                                 layout.y = (dragStartY + dy.toInt()).coerceIn(
-                                    dp(48), app.resources.displayMetrics.heightPixels - dp(160)
+                                    dp(20), app.resources.displayMetrics.heightPixels - dp(40)
                                 )
                                 layout.x = if (bubbleOnRight) {
                                     (screenWidth - orbCenterX - dp(20)).coerceAtLeast(0)
@@ -191,7 +191,7 @@ internal class FloatingControlBubble(
                                         (orbCenterX - dp(20)).coerceAtLeast(0)
                                     }
                                     layout.y = (dragStartY + (event.rawY - downRawY).toInt())
-                                        .coerceIn(dp(48), app.resources.displayMetrics.heightPixels - dp(160))
+                                        .coerceIn(dp(20), app.resources.displayMetrics.heightPixels - dp(40))
                                     bubbleOnRight = newRightSide
                                     if (sideChanged) arrangeBubbleSide(newRightSide)
                                     animateDockToEdge(layout.x)
