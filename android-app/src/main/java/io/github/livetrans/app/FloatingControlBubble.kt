@@ -198,10 +198,23 @@ internal class FloatingControlBubble(
                                 collapsePanel()
                             } else {
                                 expanded = true
+                                // Restore the radial panel before measuring/animating it.
+                                // Posting the animation lets LinearLayout recalculate its
+                                // WRAP_CONTENT overlay width after the collapsed GONE state.
                                 panel.visibility = View.VISIBLE
+                                panel.bringToFront()
                                 root?.requestLayout()
                                 showDimLayer()
-                                animatePanelOpen()
+                                panel.post {
+                                    if (expanded && panel.visibility == View.VISIBLE) {
+                                        root?.let { container ->
+                                            params?.let { layout ->
+                                                runCatching { wm.updateViewLayout(container, layout) }
+                                            }
+                                        }
+                                        animatePanelOpen()
+                                    }
+                                }
                                 scheduleAutoCollapse()
                             }
                         }
@@ -395,6 +408,11 @@ internal class FloatingControlBubble(
 
     private fun animatePanelOpen() {
         val panel = controlPanel ?: return
+        if (!expanded) return
+        panel.visibility = View.VISIBLE
+        for (index in 0 until panel.childCount) {
+            panel.getChildAt(index).visibility = View.VISIBLE
+        }
         val centerX = (if (bubbleOnRight) dp(168) else -dp(24)).toFloat()
         val centerY = dp(66).toFloat()
         for (index in 0 until panel.childCount) {
