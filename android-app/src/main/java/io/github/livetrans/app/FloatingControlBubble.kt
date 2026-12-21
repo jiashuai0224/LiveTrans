@@ -18,7 +18,6 @@ import android.view.MotionEvent
 import android.view.animation.PathInterpolator
 import android.view.View
 import android.view.WindowManager
-import android.widget.LinearLayout
 import android.widget.FrameLayout
 import android.widget.TextView
 import androidx.core.content.ContextCompat
@@ -40,7 +39,7 @@ internal class FloatingControlBubble(
     private val prefs = app.getSharedPreferences(SubtitleAppearancePrefs.FILE_NAME, Context.MODE_PRIVATE)
     private val density = app.resources.displayMetrics.density
     private fun dp(value: Int) = (value * density).toInt()
-    private var root: LinearLayout? = null
+    private var root: FrameLayout? = null
     private var controlPanel: FrameLayout? = null
     private var panelWindowParams: WindowManager.LayoutParams? = null
     private var orbView: BubbleIconView? = null
