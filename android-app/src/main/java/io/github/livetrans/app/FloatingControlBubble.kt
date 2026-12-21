@@ -113,6 +113,7 @@ internal class FloatingControlBubble(
         prefs.registerOnSharedPreferenceChangeListener(prefListener)
         bubbleOnRight = prefs.getBoolean(SubtitleAppearancePrefs.BUBBLE_ON_RIGHT, true)
 
+        prepareDimLayer()
         val panel = FrameLayout(app).apply {
             // Keep the collapsed overlay window limited to the orb; no invisible touch shield.
             visibility = View.GONE
@@ -146,29 +147,18 @@ internal class FloatingControlBubble(
                                 val screenWidth = app.resources.displayMetrics.widthPixels
                                 val orbCenterX = (event.rawX - touchOffsetX).toInt()
                                     .coerceIn(dp(20), screenWidth - dp(20))
-                                val newRightSide = orbCenterX >= screenWidth / 2
+                                // Keep the orb attached to its current parent for the entire
+                                // pointer stream. Reparenting it when crossing screen center sends
+                                // ACTION_CANCEL on Android and makes dragging appear to stop.
                                 layout.y = (dragStartY + dy.toInt()).coerceIn(
                                     dp(48), app.resources.displayMetrics.heightPixels - dp(160)
                                 )
-                                if (newRightSide != bubbleOnRight) {
-                                    // Rebase x against the new gravity edge when crossing screen center.
-                                    bubbleOnRight = newRightSide
-                                    layout.gravity = Gravity.TOP or (if (newRightSide) Gravity.RIGHT else Gravity.LEFT)
-                                    layout.x = if (newRightSide) {
-                                        (screenWidth - orbCenterX - dp(20)).coerceAtLeast(0)
-                                    } else {
-                                        (orbCenterX - dp(20)).coerceAtLeast(0)
-                                    }
-                                    arrangeBubbleSide(newRightSide)
+                                layout.x = if (bubbleOnRight) {
+                                    (screenWidth - orbCenterX - dp(20)).coerceAtLeast(0)
                                 } else {
-                                    layout.gravity = Gravity.TOP or (if (bubbleOnRight) Gravity.RIGHT else Gravity.LEFT)
-                                    layout.x = if (bubbleOnRight) {
-                                        (screenWidth - orbCenterX - dp(20)).coerceAtLeast(0)
-                                    } else {
-                                        (orbCenterX - dp(20)).coerceAtLeast(0)
-                                    }
-                                    root?.let { view -> runCatching { wm.updateViewLayout(view, layout) } }
+                                    (orbCenterX - dp(20)).coerceAtLeast(0)
                                 }
+                                root?.let { view -> runCatching { wm.updateViewLayout(view, layout) } }
                             }
                         }
                         true
@@ -199,12 +189,10 @@ internal class FloatingControlBubble(
                                     layout.y = (dragStartY + (event.rawY - downRawY).toInt())
                                         .coerceIn(dp(48), app.resources.displayMetrics.heightPixels - dp(160))
                                     if (sideChanged) arrangeBubbleSide(newRightSide)
-                                    // Keep the orb docked to the selected edge, regardless of
-                                    // where the finger released it horizontally.
-                                    val startX = layout.x
-                                    animateDockToEdge(startX)
+                                    // Preserve the exact release position; do not auto-dock
+                                    // and visibly jump the orb to the screen edge.
                                     prefs.edit()
-                                        .putInt(SubtitleAppearancePrefs.BUBBLE_POSITION_X, 0)
+                                        .putInt(SubtitleAppearancePrefs.BUBBLE_POSITION_X, layout.x)
                                         .putInt(SubtitleAppearancePrefs.BUBBLE_POSITION_Y, layout.y)
                                         .putBoolean(SubtitleAppearancePrefs.BUBBLE_ON_RIGHT, bubbleOnRight)
                                         .apply()
@@ -281,14 +269,15 @@ internal class FloatingControlBubble(
     }
 
 
-    private fun showDimLayer() {
+    private fun prepareDimLayer() {
         if (dimLayer != null) return
         val layer = View(app).apply {
+            visibility = View.GONE
             setBackgroundColor(0x66000000)
             setOnTouchListener { _, event ->
-                if (event.actionMasked == MotionEvent.ACTION_DOWN || event.actionMasked == MotionEvent.ACTION_UP) {
-                    if (expanded) collapsePanel()
-                }
+                // Collapse on release, not on DOWN: removing/hiding a window during DOWN
+                // can cancel or retarget the same gesture on some Android versions.
+                if (event.actionMasked == MotionEvent.ACTION_UP && expanded) collapsePanel()
                 true
             }
         }
@@ -302,22 +291,18 @@ internal class FloatingControlBubble(
         runCatching { wm.addView(layer, layout) }.onSuccess {
             dimLayer = layer
             dimParams = layout
-            // The dim layer is inserted after the bubble window; re-add the bubble
-            // so its radial buttons remain above the dim surface and stay tappable.
-            root?.let { bubble ->
-                val bubbleParams = params ?: return@let
-                runCatching {
-                    wm.removeView(bubble)
-                    wm.addView(bubble, bubbleParams)
-                }
-            }
         }
     }
 
+    private fun showDimLayer() {
+        prepareDimLayer()
+        dimLayer?.visibility = View.VISIBLE
+    }
+
     private fun removeDimLayer() {
-        dimLayer?.let { runCatching { wm.removeView(it) } }
-        dimLayer = null
-        dimParams = null
+        // Keep this window below the bubble for its lifetime. Hiding it avoids
+        // re-adding the bubble window, which could reset its screen coordinates.
+        dimLayer?.visibility = View.GONE
     }
 
     private fun animateDockToEdge(startX: Int) {
@@ -617,6 +602,9 @@ internal class FloatingControlBubble(
         mainHandler.removeCallbacks(collapseRunnable)
         expanded = false
         removeDimLayer()
+        dimLayer?.let { runCatching { wm.removeView(it) } }
+        dimLayer = null
+        dimParams = null
         hideTrashTarget()
         trash?.let { runCatching { wm.removeView(it) } }
         trash = null
