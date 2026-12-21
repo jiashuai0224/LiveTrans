@@ -48,36 +48,40 @@ internal class FloatingControlBubble(
     private var expanded = false
     private val mainHandler = Handler(Looper.getMainLooper())
     private val collapseRunnable = Runnable { collapsePanel() }
+    // Two-stage idle behavior while translating:
+    // 3s idle -> slightly smaller / translucent; another 3s -> tuck part off-screen.
     private val idleDimRunnable = Runnable {
         if (expanded) return@Runnable
         val running = prefs.getBoolean(SubtitleAppearancePrefs.BUBBLE_RUNNING, false)
         if (running) {
-            // Keep the existing running size/opacity as the starting point,
-            // then tuck the inner half of the orb beyond the screen edge.
-            setOrbTucked(true)
-            orbView?.animate()?.alpha(0.58f)?.scaleX(0.68f)?.scaleY(0.68f)
+            orbView?.animate()?.alpha(0.72f)?.scaleX(0.82f)?.scaleY(0.82f)
                 ?.setDuration(220L)?.start()
+            mainHandler.removeCallbacks(idleTuckRunnable)
+            mainHandler.postDelayed(idleTuckRunnable, 3_000L)
         } else {
             orbView?.animate()?.alpha(0.72f)?.scaleX(0.82f)?.scaleY(0.82f)
                 ?.setDuration(220L)?.start()
         }
     }
+    private val idleTuckRunnable = Runnable {
+        if (expanded || !prefs.getBoolean(SubtitleAppearancePrefs.BUBBLE_RUNNING, false)) return@Runnable
+        setOrbTucked(true)
+        orbView?.animate()?.alpha(0.58f)?.scaleX(0.68f)?.scaleY(0.68f)
+            ?.setDuration(220L)?.start()
+    }
     private fun scheduleIdleDim() {
         mainHandler.removeCallbacks(idleDimRunnable)
+        mainHandler.removeCallbacks(idleTuckRunnable)
         if (!expanded) mainHandler.postDelayed(idleDimRunnable, 3_000L)
     }
     private fun wakeOrb() {
         mainHandler.removeCallbacks(idleDimRunnable)
-        // Cancel the idle animation first, then restore the exact normal state.
-        // While translating this is the original running appearance (0.82 / 0.72),
-        // not the extra-dim tucked appearance.
+        mainHandler.removeCallbacks(idleTuckRunnable)
+        // A touch always restores the full, unscaled bubble, even while translating.
         orbView?.animate()?.cancel()
         setOrbTucked(false)
-        val running = prefs.getBoolean(SubtitleAppearancePrefs.BUBBLE_RUNNING, false)
-        orbView?.animate()?.alpha(if (running) 0.72f else 1f)
-            ?.scaleX(if (running) 0.82f else 1f)
-            ?.scaleY(if (running) 0.82f else 1f)
-            ?.setDuration(160L)?.start()
+        orbView?.animate()?.alpha(1f)?.scaleX(1f)?.scaleY(1f)
+            ?.setDuration(180L)?.start()
     }
 
     /**
@@ -476,14 +480,16 @@ internal class FloatingControlBubble(
     private fun updateOrbState() {
         val running = prefs.getBoolean(SubtitleAppearancePrefs.BUBBLE_RUNNING, false)
         val paused = prefs.getBoolean(SubtitleAppearancePrefs.BUBBLE_PAUSED, false)
-        if (!running) setOrbTucked(false)
+        setOrbTucked(false)
+        orbView?.animate()?.cancel()
         orbView?.apply {
             icon = "voice"
             accentColor = 0xFFFFFFFF.toInt()
             fillColor = if (running) 0x99EF5146.toInt() else 0xFFEF5146.toInt()
-            alpha = if (running) 0.72f else 1f
-            scaleX = if (running) 0.82f else 1f
-            scaleY = if (running) 0.82f else 1f
+            // Translation starts at full size; idle stages apply the two reductions.
+            alpha = 1f
+            scaleX = 1f
+            scaleY = 1f
             pivotX = if (bubbleOnRight) dp(40).toFloat() else 0f
             pivotY = dp(20).toFloat()
             contentDescription = if (!running) "LiveTrans 主页" else if (paused) "翻译已暂停" else "翻译运行中"
@@ -645,6 +651,7 @@ internal class FloatingControlBubble(
     override fun close() {
         mainHandler.removeCallbacks(collapseRunnable)
         mainHandler.removeCallbacks(idleDimRunnable)
+        mainHandler.removeCallbacks(idleTuckRunnable)
         expanded = false
         removeDimLayer()
         dimLayer?.let { runCatching { wm.removeView(it) } }
