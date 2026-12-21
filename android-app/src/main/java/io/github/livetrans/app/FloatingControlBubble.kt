@@ -51,14 +51,16 @@ internal class FloatingControlBubble(
     private val idleDimRunnable = Runnable {
         if (expanded) return@Runnable
         val running = prefs.getBoolean(SubtitleAppearancePrefs.BUBBLE_RUNNING, false)
-        // While translating, keep the existing compact/translucent state and
-        // reduce only its visual size after three seconds of inactivity.
-        // The edge-side pivot keeps the outer edge fixed; the window position
-        // and WindowManager.LayoutParams are never changed by this idle effect.
-        val targetScale = if (running) 0.41f else 0.82f
-        val targetAlpha = if (running) 0.72f else 0.72f
-        orbView?.animate()?.alpha(targetAlpha)?.scaleX(targetScale)?.scaleY(targetScale)
-            ?.setDuration(220L)?.start()
+        if (running) {
+            // Keep the existing running size/opacity as the starting point,
+            // then tuck the inner half of the orb beyond the screen edge.
+            setOrbTucked(true)
+            orbView?.animate()?.alpha(0.58f)?.scaleX(0.68f)?.scaleY(0.68f)
+                ?.setDuration(220L)?.start()
+        } else {
+            orbView?.animate()?.alpha(0.72f)?.scaleX(0.82f)?.scaleY(0.82f)
+                ?.setDuration(220L)?.start()
+        }
     }
     private fun scheduleIdleDim() {
         mainHandler.removeCallbacks(idleDimRunnable)
@@ -66,11 +68,26 @@ internal class FloatingControlBubble(
     }
     private fun wakeOrb() {
         mainHandler.removeCallbacks(idleDimRunnable)
+        setOrbTucked(false)
         val running = prefs.getBoolean(SubtitleAppearancePrefs.BUBBLE_RUNNING, false)
         orbView?.animate()?.alpha(if (running) 0.72f else 1f)
             ?.scaleX(if (running) 0.82f else 1f)
             ?.scaleY(if (running) 0.82f else 1f)
             ?.setDuration(140L)?.start()
+    }
+
+    /**
+     * Shrink the overlay window to half width and offset the 40dp orb within it.
+     * The outer screen edge stays fixed; no x/y position or docking animation runs.
+     */
+    private fun setOrbTucked(tucked: Boolean) {
+        val view = root ?: return
+        val layout = params ?: return
+        val halfWidth = dp(20)
+        val fullWidth = dp(40)
+        layout.width = if (tucked) halfWidth else fullWidth
+        orbView?.translationX = if (tucked && !bubbleOnRight) -halfWidth.toFloat() else 0f
+        runCatching { wm.updateViewLayout(view, layout) }
     }
     private fun scheduleAutoCollapse() {
         mainHandler.removeCallbacks(collapseRunnable)
@@ -177,6 +194,8 @@ internal class FloatingControlBubble(
                                 // Keep the orb attached to its current parent for the entire
                                 // pointer stream. Reparenting it when crossing screen center sends
                                 // ACTION_CANCEL on Android and makes dragging appear to stop.
+                                layout.width = dp(40)
+                                orbView?.translationX = 0f
                                 layout.y = (dragStartY + dy.toInt()).coerceIn(
                                     dp(20), app.resources.displayMetrics.heightPixels - dp(40)
                                 )
@@ -232,6 +251,7 @@ internal class FloatingControlBubble(
                             if (expanded) {
                                 collapsePanel()
                             } else {
+                                wakeOrb()
                                 expanded = true
                                 updatePanelWindowPosition()
                                 panel.visibility = View.VISIBLE
