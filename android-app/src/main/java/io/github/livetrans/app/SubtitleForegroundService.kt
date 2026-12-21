@@ -82,11 +82,18 @@ class SubtitleForegroundService : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         when (intent?.action) {
             ACTION_STOP -> {
-                DiagnosticLogger.info(this, "Service", "Stop action received")
+                DiagnosticLogger.info(this, "Service", "Full stop action received; releasing MediaProjection")
                 stopRuntime()
                 stopForeground(STOP_FOREGROUND_REMOVE)
                 stopSelf(startId)
                 return START_NOT_STICKY
+            }
+            ACTION_STOP_TRANSLATION -> {
+                DiagnosticLogger.info(this, "Service", "Translation stop requested; keeping MediaProjection for this app session")
+                stopRuntime(keepProjection = true)
+                getSystemService(NotificationManager::class.java)
+                    .notify(NOTIFICATION_ID, buildNotification(idle = true))
+                return START_STICKY
             }
             ACTION_START -> {
                 if (!runtimeStarted) startRuntime(intent)
@@ -117,8 +124,8 @@ class SubtitleForegroundService : Service() {
         @Suppress("DEPRECATION")
         val data = intent.getParcelableExtra<Intent>(EXTRA_PROJECTION_DATA)
         val key = intent.getStringExtra(EXTRA_API_KEY) ?: ApiKeyVault(this).read()
-        if (data == null || key.isNullOrBlank()) {
-            DiagnosticLogger.error(this, "Service", "Startup aborted; projection data or API key missing")
+        if ((projection == null && data == null) || key.isNullOrBlank()) {
+            DiagnosticLogger.error(this, "Service", "Startup aborted; existing projection or new consent data and API key required")
             stopSelf()
             return
         }
@@ -127,19 +134,28 @@ class SubtitleForegroundService : Service() {
         Log.i(TAG, "Runtime startup sdk=${Build.VERSION.SDK_INT} package=$packageName projectionResultCode=$resultCode projectionDataPresent=${data != null} apiKeyPresent=${!key.isNullOrBlank()} overlaySettings=${OverlayPermissionCompat.hasPermission(this)}")
         createNotificationChannel()
         startAsForeground()
-        val manager = getSystemService(MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
-        projection = runCatching { manager.getMediaProjection(resultCode, data) }.getOrNull()
-        val mediaProjection = projection
+        val mediaProjection = projection ?: run {
+            val manager = getSystemService(MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
+            runCatching { manager.getMediaProjection(resultCode, data!!) }.getOrNull()
+        }
         if (mediaProjection == null) {
             DiagnosticLogger.error(this, "MediaProjection", "getMediaProjection returned null")
             stopSelf()
             return
         }
-        mediaProjection.registerCallback(object : MediaProjection.Callback() {
-            override fun onStop() {
-                mainHandler.post { stopSelf() }
-            }
-        }, mainHandler)
+        if (projection == null) {
+            projection = mediaProjection
+            mediaProjection.registerCallback(object : MediaProjection.Callback() {
+                override fun onStop() {
+                    mainHandler.post {
+                        projection = null
+                        projectionReady = false
+                        stopSelf()
+                    }
+                }
+            }, mainHandler)
+        }
+        projectionReady = true
 
         // Subtitle state is entirely in-memory; a fresh runtime starts empty.
         lastMediaKey = null
@@ -183,11 +199,11 @@ class SubtitleForegroundService : Service() {
                 DiagnosticLogger.info(this, "SubtitleOverlay", "Audio forwarding ${if (paused) "paused" else "resumed"} from floating toolbar")
             },
             onStopRequested = {
-                DiagnosticLogger.info(this, "SubtitleOverlay", "Stop requested from floating toolbar")
+                DiagnosticLogger.info(this, "SubtitleOverlay", "Stop requested from floating toolbar; retaining projection consent")
                 mainHandler.post {
-                    stopRuntime()
-                    stopForeground(STOP_FOREGROUND_REMOVE)
-                    stopSelf()
+                    stopRuntime(keepProjection = true)
+                    getSystemService(NotificationManager::class.java)
+                        .notify(NOTIFICATION_ID, buildNotification(idle = true))
                 }
             },
         ).also { controller ->
@@ -213,13 +229,13 @@ class SubtitleForegroundService : Service() {
             DiagnosticLogger.error(this, "AudioCapture", "Unable to start audio capture sources; runtime cleanup requested", error)
             // Do not leave the foreground service, MediaProjection, AudioRecord, or local socket
             // partially alive after a source fails to bind during startup.
-            runCatching { stopRuntime() }
+            runCatching { stopRuntime(keepProjection = true) }
                 .onFailure { cleanupError ->
                     error.addSuppressed(cleanupError)
                     DiagnosticLogger.error(this, "AudioCapture", "Runtime cleanup after capture startup failure also failed", cleanupError)
                 }
-            stopForeground(STOP_FOREGROUND_REMOVE)
-            stopSelf()
+            getSystemService(NotificationManager::class.java)
+                .notify(NOTIFICATION_ID, buildNotification(idle = true))
             return
         }
         monitor = MediaSessionIdentityMonitor(this) { mediaKey ->
@@ -559,7 +575,7 @@ class SubtitleForegroundService : Service() {
         }
     }
 
-    private fun buildNotification(): Notification {
+    private fun buildNotification(idle: Boolean = false): Notification {
         val stopIntent = PendingIntent.getService(
             this,
             1,
@@ -568,16 +584,16 @@ class SubtitleForegroundService : Service() {
         )
         return NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(android.R.drawable.ic_media_play)
-            .setContentTitle("LiveTrans 正在运行")
-            .setContentText("等待活动媒体会话并翻译音频")
+            .setContentTitle(if (idle) "LiveTrans 已授权，待命中" else "LiveTrans 正在运行")
+            .setContentText(if (idle) "本次应用运行期间保留音频授权；点击悬浮球可再次开始" else "等待活动媒体会话并翻译音频")
             .setOngoing(true)
             .setCategory(NotificationCompat.CATEGORY_SERVICE)
             .addAction(android.R.drawable.ic_media_pause, "停止", stopIntent)
             .build()
     }
 
-    private fun stopRuntime() {
-        if (!runtimeStarted && bridge == null && projection == null) return
+    private fun stopRuntime(keepProjection: Boolean = false) {
+        if (!runtimeStarted && bridge == null && (projection == null || keepProjection)) return
         running = false
         getSharedPreferences(SubtitleAppearancePrefs.FILE_NAME, MODE_PRIVATE).edit()
             .putBoolean(SubtitleAppearancePrefs.BUBBLE_RUNNING, false)
@@ -596,8 +612,11 @@ class SubtitleForegroundService : Service() {
         pairer = null
         overlay?.close()
         overlay = null
-        projection?.stop()
-        projection = null
+        if (!keepProjection) {
+            projection?.stop()
+            projection = null
+            projectionReady = false
+        }
         listener = null
         runtimeStarted = false
         subtitlesPaused = false
@@ -608,6 +627,14 @@ class SubtitleForegroundService : Service() {
         recognitionResponseLatencyMs = null
         translationResponseLatencyMs = null
         DiagnosticLogger.info(this, "Service", "Runtime stopped")
+    }
+
+    override fun onTaskRemoved(rootIntent: Intent?) {
+        DiagnosticLogger.info(this, "Service", "App task removed; releasing retained MediaProjection")
+        stopRuntime()
+        stopForeground(STOP_FOREGROUND_REMOVE)
+        stopSelf()
+        super.onTaskRemoved(rootIntent)
     }
 
     override fun onDestroy() {
@@ -623,6 +650,8 @@ class SubtitleForegroundService : Service() {
 
         const val ACTION_START = "io.github.livetrans.app.action.START"
         const val ACTION_STOP = "io.github.livetrans.app.action.STOP"
+        const val ACTION_STOP_TRANSLATION = "io.github.livetrans.app.action.STOP_TRANSLATION"
+        @Volatile var projectionReady: Boolean = false
         const val ACTION_TOGGLE_PAUSE = "io.github.livetrans.app.action.TOGGLE_PAUSE"
         const val ACTION_HOOK_MEDIA_CHANGED = "io.github.livetrans.app.action.HOOK_MEDIA_CHANGED_INTERNAL"
         const val EXTRA_RESULT_CODE = "projection_result_code"

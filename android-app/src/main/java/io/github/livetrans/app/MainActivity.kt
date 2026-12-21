@@ -177,10 +177,12 @@ class MainActivity : ComponentActivity() {
             ))
         }
         val pageNames = listOf("字幕", "翻译", "页面", "记录")
-        var selectedPage = "字幕"
+        val pagePrefs = getSharedPreferences(SubtitleAppearancePrefs.FILE_NAME, MODE_PRIVATE)
+        var selectedPage = pagePrefs.getString(SubtitleAppearancePrefs.CURRENT_PAGE, "字幕") ?: "字幕"
 
         fun showPage(name: String) {
             selectedPage = name
+            pagePrefs.edit().putString(SubtitleAppearancePrefs.CURRENT_PAGE, name).apply()
             tabs.removeAllViews()
             pageNames.forEach { tab ->
                 val selected = tab == selectedPage
@@ -200,8 +202,8 @@ class MainActivity : ComponentActivity() {
                     backgroundTintList = null
                     background = android.graphics.drawable.GradientDrawable().apply {
                         cornerRadius = dp(14).toFloat()
-                        setColor(if (selected) 0xFFE1F3FF.toInt() else 0xFFFFFFFF.toInt())
-                        setStroke(dp(if (selected) 2 else 1), if (selected) 0xFF69BCEB.toInt() else 0xFFD8E0E6.toInt())
+                        setColor(if (selected) 0x66E1F3FF.toInt() else 0x33FFFFFF.toInt())
+                        setStroke(dp(if (selected) 2 else 1), if (selected) 0x8869BCEB.toInt() else 0x55FFFFFF.toInt())
                     }
                     setOnClickListener { showPage(tab) }
                 }, LinearLayout.LayoutParams(0, dp(44), 1f).apply {
@@ -277,9 +279,9 @@ class MainActivity : ComponentActivity() {
             clipToPadding = false
             setPadding(dp(14), dp(12), dp(14), dp(12))
             background = android.graphics.drawable.GradientDrawable().apply {
-                setColor(0xFFF4F4F6.toInt())
+                setColor(0x44FFFFFF.toInt())
                 cornerRadius = dp(14).toFloat()
-                setStroke(dp(1), 0xFFE2E2E6.toInt())
+                setStroke(dp(1), 0x55FFFFFF.toInt())
             }
         }
 
@@ -363,8 +365,8 @@ class MainActivity : ComponentActivity() {
                     setPadding(dp(8), dp(7), dp(8), dp(7))
                     background = android.graphics.drawable.GradientDrawable().apply {
                         cornerRadius = dp(22).toFloat()
-                        setColor(0xFFFFFFFF.toInt())
-                        setStroke(dp(if (chosen) 2 else 1), if (chosen) 0xFF33333A.toInt() else 0xFFD8D8DE.toInt())
+                        setColor(0x55FFFFFF.toInt())
+                        setStroke(dp(if (chosen) 2 else 1), if (chosen) 0xAAFFFFFF.toInt() else 0x55FFFFFF.toInt())
                     }
                     contentDescription = palette.name + if (chosen) "，已选" else ""
                     addView(TextView(this@MainActivity).apply {
@@ -581,8 +583,8 @@ class MainActivity : ComponentActivity() {
             backgroundTintList = null
             background = android.graphics.drawable.GradientDrawable().apply {
                 cornerRadius = dp(16).toFloat()
-                setColor(if (accent) 0xFF5145E5.toInt() else 0xFFF0F1F4.toInt())
-                if (!accent) setStroke(dp(1), 0xFFE0E3E8.toInt())
+                setColor(if (accent) 0xFF5145E5.toInt() else 0x55FFFFFF.toInt())
+                if (!accent) setStroke(dp(1), 0x66FFFFFF.toInt())
             }
             setTextColor(if (accent) 0xFFFFFFFF.toInt() else 0xFF202A35.toInt())
             setOnClickListener { onClick() }
@@ -600,8 +602,8 @@ class MainActivity : ComponentActivity() {
         }, matchWidth())
         apiKeyInput.background = android.graphics.drawable.GradientDrawable().apply {
             cornerRadius = dp(14).toFloat()
-            setColor(0xFFF1F2F5.toInt())
-            setStroke(dp(1), 0xFFE0E3E8.toInt())
+            setColor(0x55FFFFFF.toInt())
+            setStroke(dp(1), 0x66FFFFFF.toInt())
         }
         apiKeyInput.setPadding(dp(14), dp(12), dp(14), dp(12))
         host.addView(apiKeyInput, matchWidth())
@@ -680,8 +682,8 @@ class MainActivity : ComponentActivity() {
             setPadding(dp(12), dp(4), dp(12), dp(4))
             background = android.graphics.drawable.GradientDrawable().apply {
                 cornerRadius = dp(18).toFloat()
-                setColor(0xFFFFFFFF.toInt())
-                setStroke(dp(1), 0xFFE0E3E8.toInt())
+                setColor(0x55FFFFFF.toInt())
+                setStroke(dp(1), 0x66FFFFFF.toInt())
             }
         }
 
@@ -863,7 +865,7 @@ class MainActivity : ComponentActivity() {
             backgroundTintList = null
             background = android.graphics.drawable.GradientDrawable().apply {
                 cornerRadius = dp(14).toFloat()
-                setColor(0xFFF0F1F4.toInt())
+                setColor(0x55FFFFFF.toInt())
             }
             elevation = 0f
             translationZ = 0f
@@ -919,10 +921,8 @@ class MainActivity : ComponentActivity() {
                     }
                 },
                 onStop = {
-                    if (SubtitleForegroundService.running) {
-                        app.startService(Intent(app, SubtitleForegroundService::class.java)
-                            .setAction(SubtitleForegroundService.ACTION_STOP))
-                    }
+                    app.startService(Intent(app, SubtitleForegroundService::class.java)
+                        .setAction(SubtitleForegroundService.ACTION_STOP_TRANSLATION))
                 },
                 onHome = {
                     app.startActivity(Intent(app, MainActivity::class.java).apply {
@@ -930,6 +930,8 @@ class MainActivity : ComponentActivity() {
                     })
                 },
                 onExit = {
+                    app.startService(Intent(app, SubtitleForegroundService::class.java)
+                        .setAction(SubtitleForegroundService.ACTION_STOP))
                     app.startActivity(Intent(app, MainActivity::class.java).apply {
                         addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)
                         putExtra(EXTRA_BUBBLE_EXIT, true)
@@ -1115,27 +1117,34 @@ class MainActivity : ComponentActivity() {
             !listenerAllowed -> status.text = "请先授予下方的媒体通知访问权限"
             else -> {
                 pendingStartApiKey = key
-                status.text = "请在系统弹窗中允许 LiveTrans 捕获 App 播放的音频"
-                requestProjection()
+                if (SubtitleForegroundService.projectionReady) {
+                    status.text = "正在使用本次运行中已授权的音频采集会话…"
+                    startTranslationService(key)
+                } else {
+                    status.text = "请在系统弹窗中允许 LiveTrans 捕获 App 播放的音频"
+                    requestProjection()
+                }
             }
         }
     }
 
     private fun startTranslationService(key: String) {
-        val resultCode = projectionResultCode ?: run {
-            status.text = "请先完成系统音频采集授权"
-            return
-        }
-        val data = projectionData ?: run {
-            status.text = "系统音频采集授权已失效，请重新授权"
-            return
-        }
-        vault.save(key)
         val service = Intent(this, SubtitleForegroundService::class.java)
             .setAction(SubtitleForegroundService.ACTION_START)
-            .putExtra(SubtitleForegroundService.EXTRA_RESULT_CODE, resultCode)
-            .putExtra(SubtitleForegroundService.EXTRA_PROJECTION_DATA, data)
             .putExtra(SubtitleForegroundService.EXTRA_API_KEY, key)
+        if (!SubtitleForegroundService.projectionReady) {
+            val resultCode = projectionResultCode ?: run {
+                status.text = "请先完成系统音频采集授权"
+                return
+            }
+            val data = projectionData ?: run {
+                status.text = "系统音频采集授权已失效，请重新授权"
+                return
+            }
+            service.putExtra(SubtitleForegroundService.EXTRA_RESULT_CODE, resultCode)
+                .putExtra(SubtitleForegroundService.EXTRA_PROJECTION_DATA, data)
+        }
+        vault.save(key)
         ContextCompat.startForegroundService(this, service)
         projectionResultCode = null
         projectionData = null
@@ -1170,6 +1179,16 @@ class MainActivity : ComponentActivity() {
     ).apply { bottomMargin = dp(10) }
 
     private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
+
+    override fun onDestroy() {
+        if (isFinishing) {
+            runCatching {
+                startService(Intent(this, SubtitleForegroundService::class.java)
+                    .setAction(SubtitleForegroundService.ACTION_STOP))
+            }
+        }
+        super.onDestroy()
+    }
 
     companion object {
         private const val TAG = "LiveTransPermission"

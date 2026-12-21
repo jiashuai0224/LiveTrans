@@ -685,6 +685,8 @@ internal object SubtitleAppearancePrefs {
     const val BUBBLE_ENABLED = "floating_control_bubble_enabled"
     const val PAGE_MODE = "page_color_mode"
     const val PAGE_BACKGROUND_URI = "page_background_uri"
+    const val CURRENT_PAGE = "current_page"
+    const val BUBBLE_ON_RIGHT = "floating_bubble_on_right"
     const val BUBBLE_POSITION_X = "floating_bubble_position_x"
     const val BUBBLE_POSITION_Y = "floating_bubble_position_y"
     const val BUBBLE_RUNNING = "floating_bubble_running"

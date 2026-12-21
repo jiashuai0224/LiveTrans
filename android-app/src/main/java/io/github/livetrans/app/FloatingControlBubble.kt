@@ -9,9 +9,10 @@ import android.graphics.PixelFormat
 import android.graphics.drawable.GradientDrawable
 import android.view.Gravity
 import android.os.Handler
-import android.view.animation.OvershootInterpolator
+
 import android.os.Looper
 import android.view.MotionEvent
+import android.view.animation.PathInterpolator
 import android.view.View
 import android.view.WindowManager
 import android.widget.LinearLayout
@@ -50,13 +51,36 @@ internal class FloatingControlBubble(
     }
     private fun collapsePanel() {
         mainHandler.removeCallbacks(collapseRunnable)
+        if (!expanded) {
+            controlPanel?.visibility = View.GONE
+            return
+        }
         expanded = false
-        controlPanel?.visibility = View.GONE
+        val panel = controlPanel
+        val lastIndex = (panel?.childCount ?: 0) - 1
+        panel?.let { menu ->
+            for (index in 0 until menu.childCount) {
+                val child = menu.getChildAt(index)
+                val lp = child.layoutParams as? FrameLayout.LayoutParams ?: continue
+                val targetX = lp.leftMargin + child.width.coerceAtLeast(dp(38)) / 2f
+                val targetY = lp.topMargin + child.height.coerceAtLeast(dp(38)) / 2f
+                child.animate().cancel()
+                child.animate().alpha(0f).scaleX(0.72f).scaleY(0.72f)
+                    .translationX((if (bubbleOnRight) dp(168) else -dp(20)).toFloat() - targetX)
+                    .translationY(dp(66).toFloat() - targetY)
+                    .setStartDelay((lastIndex - index).coerceAtLeast(0) * 22L)
+                    .setDuration(210L)
+                    .setInterpolator(PathInterpolator(0.4f, 0f, 1f, 1f))
+                    .withEndAction { if (!expanded && index == lastIndex) menu.visibility = View.GONE }
+                    .start()
+            }
+        }
         orbView?.invalidate()
     }
     private var dragging = false
-    private var dragStartX = 0
     private var dragStartY = 0
+    private var bubbleOnRight = true
+    private var touchOffsetX = 0f
     private var downRawX = 0f
     private var downRawY = 0f
     private val prefListener = android.content.SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
@@ -90,7 +114,10 @@ internal class FloatingControlBubble(
                 when (event.actionMasked) {
                     MotionEvent.ACTION_DOWN -> {
                         downRawX = event.rawX; downRawY = event.rawY
-                        params?.let { dragStartX = it.x; dragStartY = it.y }
+                        params?.let { dragStartY = it.y }
+                        val screenWidth = app.resources.displayMetrics.widthPixels
+                        val orbCenter = if (bubbleOnRight) screenWidth - ((params?.x ?: 0) + dp(20)) else (params?.x ?: 0) + dp(20)
+                        touchOffsetX = event.rawX - orbCenter
                         dragging = false
                         true
                     }
@@ -101,7 +128,12 @@ internal class FloatingControlBubble(
                             dragging = true
                             showTrashTarget()
                             params?.let {
-                                it.x = (dragStartX - dx.toInt()).coerceAtLeast(0)
+                                val screenWidth = app.resources.displayMetrics.widthPixels
+                                val orbCenterX = (event.rawX - touchOffsetX).toInt().coerceIn(dp(20), screenWidth - dp(20))
+                                val newRightSide = orbCenterX >= screenWidth / 2
+                                if (newRightSide != bubbleOnRight) arrangeBubbleSide(newRightSide)
+                                it.gravity = Gravity.TOP or (if (bubbleOnRight) Gravity.RIGHT else Gravity.LEFT)
+                                it.x = if (bubbleOnRight) (screenWidth - orbCenterX - dp(20)).coerceAtLeast(0) else (orbCenterX - dp(20)).coerceAtLeast(0)
                                 it.y = (dragStartY + dy.toInt()).coerceAtLeast(0)
                                 root?.let { v -> runCatching { wm.updateViewLayout(v, it) } }
                             }
@@ -124,6 +156,7 @@ internal class FloatingControlBubble(
                                     prefs.edit()
                                         .putInt(SubtitleAppearancePrefs.BUBBLE_POSITION_X, it.x)
                                         .putInt(SubtitleAppearancePrefs.BUBBLE_POSITION_Y, it.y)
+                                        .putBoolean(SubtitleAppearancePrefs.BUBBLE_ON_RIGHT, bubbleOnRight)
                                         .apply()
                                 }
                             }
@@ -143,13 +176,19 @@ internal class FloatingControlBubble(
                 }
             }
         }
+        bubbleOnRight = prefs.getBoolean(SubtitleAppearancePrefs.BUBBLE_ON_RIGHT, true)
         val container = LinearLayout(app).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             clipChildren = false
             clipToPadding = false
-            addView(panel, LinearLayout.LayoutParams(dp(144), dp(132)).apply { marginEnd = dp(4) })
-            addView(orb, LinearLayout.LayoutParams(dp(40), dp(40)))
+            if (bubbleOnRight) {
+                addView(panel, LinearLayout.LayoutParams(dp(144), dp(132)).apply { marginEnd = dp(4) })
+                addView(orb, LinearLayout.LayoutParams(dp(40), dp(40)))
+            } else {
+                addView(orb, LinearLayout.LayoutParams(dp(40), dp(40)))
+                addView(panel, LinearLayout.LayoutParams(dp(144), dp(132)).apply { marginStart = dp(4) })
+            }
         }
         val window = WindowManager.LayoutParams(
             WindowManager.LayoutParams.WRAP_CONTENT, WindowManager.LayoutParams.WRAP_CONTENT,
@@ -159,7 +198,7 @@ internal class FloatingControlBubble(
                 WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH,
             PixelFormat.TRANSLUCENT
         ).apply {
-            gravity = Gravity.TOP or Gravity.RIGHT
+            gravity = Gravity.TOP or (if (bubbleOnRight) Gravity.RIGHT else Gravity.LEFT)
             x = prefs.getInt(SubtitleAppearancePrefs.BUBBLE_POSITION_X, dp(8)).coerceAtLeast(0)
             y = prefs.getInt(SubtitleAppearancePrefs.BUBBLE_POSITION_Y, app.resources.displayMetrics.heightPixels / 2).coerceAtLeast(0)
         }
@@ -184,7 +223,7 @@ internal class FloatingControlBubble(
         val paused = prefs.getBoolean(SubtitleAppearancePrefs.BUBBLE_PAUSED, false)
         val actions = mutableListOf<Triple<String, String, () -> Unit>>()
         if (!running) {
-            actions += Triple("play", "开始翻译", onStart)
+            actions += Triple("start", "开始翻译", onStart)
             actions += Triple("home", "主页", onHome)
         } else if (paused) {
             actions += Triple("play", "继续翻译", onPause)
@@ -196,7 +235,7 @@ internal class FloatingControlBubble(
 
         // Arrange controls on an arc around the main orb.
         val buttonSize = dp(38)
-        val centerX = dp(168)
+        val centerX = if (bubbleOnRight) dp(168) else -dp(20)
         val centerY = dp(66)
         val radius = dp(42)
         val angles = when (actions.size) {
@@ -206,7 +245,7 @@ internal class FloatingControlBubble(
             else -> listOf(125.0, 165.0, 205.0, 245.0)
         }
         actions.forEachIndexed { index, (icon, label, action) ->
-            val angle = Math.toRadians(angles[index])
+            val angle = Math.toRadians(if (bubbleOnRight) angles[index] else 180.0 - angles[index])
             val x = (centerX + radius * kotlin.math.cos(angle) - buttonSize / 2f).toInt()
             val y = (centerY + radius * kotlin.math.sin(angle) - buttonSize / 2f).toInt()
             val button = BubbleIconView(app, icon).apply {
@@ -228,13 +267,26 @@ internal class FloatingControlBubble(
         }
     }
 
-    /**
-     * AZ-style radial menu opening: controls pop out from the main bubble in a
-     * short staggered fan, without dimming or intercepting the rest of screen.
-     */
+    /** AZ-style radial menu: the fan mirrors toward the free side of the screen. */
+    private fun arrangeBubbleSide(rightSide: Boolean) {
+        val container = root as? LinearLayout ?: return
+        val panel = controlPanel ?: return
+        val orb = orbView ?: return
+        bubbleOnRight = rightSide
+        container.removeAllViews()
+        if (rightSide) {
+            container.addView(panel, LinearLayout.LayoutParams(dp(144), dp(132)).apply { marginEnd = dp(4) })
+            container.addView(orb, LinearLayout.LayoutParams(dp(40), dp(40)))
+        } else {
+            container.addView(orb, LinearLayout.LayoutParams(dp(40), dp(40)))
+            container.addView(panel, LinearLayout.LayoutParams(dp(144), dp(132)).apply { marginStart = dp(4) })
+        }
+        params?.let { it.gravity = Gravity.TOP or (if (rightSide) Gravity.RIGHT else Gravity.LEFT) }
+    }
+
     private fun animatePanelOpen() {
         val panel = controlPanel ?: return
-        val centerX = dp(168).toFloat()
+        val centerX = (if (bubbleOnRight) dp(168) else -dp(20)).toFloat()
         val centerY = dp(66).toFloat()
         for (index in 0 until panel.childCount) {
             val child = panel.getChildAt(index)
@@ -250,9 +302,9 @@ internal class FloatingControlBubble(
             child.animate()
                 .alpha(1f).scaleX(1f).scaleY(1f)
                 .translationX(0f).translationY(0f)
-                .setStartDelay(index * 48L)
-                .setDuration(300L)
-                .setInterpolator(OvershootInterpolator(0.85f))
+                .setStartDelay(index * 28L)
+                .setDuration(380L)
+                .setInterpolator(PathInterpolator(0.16f, 1f, 0.3f, 1f))
                 .start()
         }
     }
@@ -316,7 +368,7 @@ internal class FloatingControlBubble(
             paint.color = accentColor
             val unit = radius * 0.55f
             when (icon) {
-                "voice" -> {
+                "voice", "start" -> {
                     // Four compact rounded waveform bars, white on the existing red orb.
                     val barWidth = unit * 0.19f
                     val gap = unit * 0.17f
