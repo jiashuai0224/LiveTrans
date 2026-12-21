@@ -101,6 +101,7 @@ internal class FloatingControlBubble(
             !OverlayPermissionCompat.hasPermission(app)
         ) return
         prefs.registerOnSharedPreferenceChangeListener(prefListener)
+        bubbleOnRight = prefs.getBoolean(SubtitleAppearancePrefs.BUBBLE_ON_RIGHT, true)
 
         val panel = FrameLayout(app).apply {
             visibility = View.GONE
@@ -179,7 +180,6 @@ internal class FloatingControlBubble(
                 }
             }
         }
-        bubbleOnRight = prefs.getBoolean(SubtitleAppearancePrefs.BUBBLE_ON_RIGHT, true)
         val container = LinearLayout(app).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -285,6 +285,9 @@ internal class FloatingControlBubble(
             container.addView(panel, LinearLayout.LayoutParams(dp(144), dp(132)).apply { marginStart = dp(4) })
         }
         params?.let { it.gravity = Gravity.TOP or (if (rightSide) Gravity.RIGHT else Gravity.LEFT) }
+        val wasExpanded = expanded
+        rebuildControlPanel()
+        if (wasExpanded) animatePanelOpen()
     }
 
     private fun animatePanelOpen() {
