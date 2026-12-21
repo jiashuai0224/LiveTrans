@@ -559,13 +559,8 @@ internal class FloatingControlBubble(
                 paint.color = 0xFFFFFFFF.toInt()
                 canvas.drawCircle(cx, cy, radius, paint)
                 val iconRadius = radius * 0.68f
-                // Keep the supplied start-symbol silhouette, but render it in the
-                // exact accent color used by the other radial-menu controls.
-                paint.colorFilter = android.graphics.PorterDuffColorFilter(
-                    accentColor, android.graphics.PorterDuff.Mode.SRC_IN
-                )
+                // Preserve the original start button artwork and its original colors.
                 canvas.drawBitmap(startIconBitmap, null, RectF(cx - iconRadius, cy - iconRadius, cx + iconRadius, cy + iconRadius), paint)
-                paint.colorFilter = null
                 return
             }
             paint.color = fillColor
