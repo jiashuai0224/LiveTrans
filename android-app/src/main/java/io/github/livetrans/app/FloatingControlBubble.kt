@@ -68,25 +68,32 @@ internal class FloatingControlBubble(
     }
     private fun wakeOrb() {
         mainHandler.removeCallbacks(idleDimRunnable)
+        // Cancel the idle animation first, then restore the exact normal state.
+        // While translating this is the original running appearance (0.82 / 0.72),
+        // not the extra-dim tucked appearance.
+        orbView?.animate()?.cancel()
         setOrbTucked(false)
         val running = prefs.getBoolean(SubtitleAppearancePrefs.BUBBLE_RUNNING, false)
         orbView?.animate()?.alpha(if (running) 0.72f else 1f)
             ?.scaleX(if (running) 0.82f else 1f)
             ?.scaleY(if (running) 0.82f else 1f)
-            ?.setDuration(140L)?.start()
+            ?.setDuration(160L)?.start()
     }
 
     /**
-     * Shrink the overlay window to half width and offset the 40dp orb within it.
-     * The outer screen edge stays fixed; no x/y position or docking animation runs.
+     * Shrink the overlay window to 26dp (about 65% of the orb) and offset the
+     * 40dp orb within it. The outer screen edge stays fixed; no x/y position
+     * or docking animation runs.
      */
     private fun setOrbTucked(tucked: Boolean) {
         val view = root ?: return
         val layout = params ?: return
-        val halfWidth = dp(20)
+        // Show about 65% of the orb while tucked, slightly more than half.
+        val tuckedWidth = dp(26)
+        val hiddenOffset = dp(14)
         val fullWidth = dp(40)
-        layout.width = if (tucked) halfWidth else fullWidth
-        orbView?.translationX = if (tucked && !bubbleOnRight) -halfWidth.toFloat() else 0f
+        layout.width = if (tucked) tuckedWidth else fullWidth
+        orbView?.translationX = if (tucked && !bubbleOnRight) -hiddenOffset.toFloat() else 0f
         runCatching { wm.updateViewLayout(view, layout) }
     }
     private fun scheduleAutoCollapse() {
