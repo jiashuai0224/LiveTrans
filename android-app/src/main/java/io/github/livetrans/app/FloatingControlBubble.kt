@@ -518,7 +518,7 @@ internal class FloatingControlBubble(
                     cx - arcRadius, cy - arcRadius,
                     cx + arcRadius, cy + arcRadius
                 )
-                canvas.drawArc(powerArc, 45f, 270f, false, paint)
+                canvas.drawArc(powerArc, 315f, 270f, false, paint)
                 canvas.drawLine(cx, cy - radius * 0.67f, cx, cy - radius * 0.05f, paint)
                 paint.style = Paint.Style.FILL
                 return
