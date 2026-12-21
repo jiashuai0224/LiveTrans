@@ -454,7 +454,7 @@ internal class FloatingControlBubble(
             dp(56), dp(56), WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE,
             PixelFormat.TRANSLUCENT
-        ).apply { gravity = Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL; y = dp(132) }
+        ).apply { gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL; y = (app.resources.displayMetrics.heightPixels / 4 - dp(28)).coerceAtLeast(dp(8)) }
         runCatching { wm.addView(target, p) }.onSuccess { trash = target }
     }
 
