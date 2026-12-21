@@ -593,7 +593,9 @@ class SubtitleForegroundService : Service() {
     }
 
     private fun stopRuntime(keepProjection: Boolean = false) {
-        if (!runtimeStarted && bridge == null && (projection == null || keepProjection)) return
+        if (!runtimeStarted && bridge == null && compositeSource == null && hookAudioSource == null &&
+            (projection == null || keepProjection)
+        ) return
         running = false
         getSharedPreferences(SubtitleAppearancePrefs.FILE_NAME, MODE_PRIVATE).edit()
             .putBoolean(SubtitleAppearancePrefs.BUBBLE_RUNNING, false)
