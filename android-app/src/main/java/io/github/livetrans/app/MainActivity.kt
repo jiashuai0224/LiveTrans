@@ -291,7 +291,7 @@ class MainActivity : ComponentActivity() {
             minimumHeight = dp(132)
             background = android.graphics.drawable.GradientDrawable(
                 android.graphics.drawable.GradientDrawable.Orientation.TOP_BOTTOM,
-                intArrayOf(0xFF55555E.toInt(), 0xFF25252B.toInt())
+                intArrayOf(0x8855555E.toInt(), 0x8825252B.toInt())
             ).apply { cornerRadius = dp(10).toFloat() }
         }
         val previewHolder = FrameLayout(this).apply {
@@ -854,8 +854,8 @@ class MainActivity : ComponentActivity() {
             setPadding(dp(14), dp(10), dp(14), dp(10))
             background = android.graphics.drawable.GradientDrawable().apply {
                 cornerRadius = dp(18).toFloat()
-                setColor(0xFFFFFFFF.toInt())
-                setStroke(dp(1), 0xFFE0E3E8.toInt())
+                setColor(0x55FFFFFF.toInt())
+                setStroke(dp(1), 0x66FFFFFF.toInt())
             }
         }
         fun actionButton(label: String, action: () -> Unit) = Button(this).apply {

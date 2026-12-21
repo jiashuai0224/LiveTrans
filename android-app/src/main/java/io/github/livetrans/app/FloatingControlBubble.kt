@@ -4,6 +4,9 @@ import android.content.Context
 import android.content.Intent
 import android.graphics.Canvas
 import android.graphics.Paint
+import android.graphics.BitmapFactory
+import android.graphics.RectF
+import android.util.Base64
 import android.graphics.Path
 import android.graphics.PixelFormat
 import android.graphics.drawable.GradientDrawable
@@ -349,7 +352,15 @@ internal class FloatingControlBubble(
     ) : View(context) {
         var fillColor: Int = 0xFFFFFFFF.toInt()
         var accentColor: Int = 0xFFEF5146.toInt()
-        private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
+        private val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply { style = Paint.Style.FILL }
+        private val startIconBitmap: android.graphics.Bitmap? = if (icon == "start") runCatching {
+            val encoded = (0..7).joinToString(separator = "") { index ->
+                context.assets.open("bubble_start_icon/part" + index.toString().padStart(2, '0') + ".txt")
+                    .bufferedReader().use { it.readText().trim() }
+            }
+            val bytes = Base64.decode(encoded, Base64.DEFAULT)
+            BitmapFactory.decodeByteArray(bytes, 0, bytes.size, BitmapFactory.Options().apply { inSampleSize = 4 })
+        }.getOrNull() else null
         private val highlightPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             style = Paint.Style.STROKE
             color = 0xE6FFFFFF.toInt()
@@ -362,6 +373,12 @@ internal class FloatingControlBubble(
             val cx = width / 2f
             val cy = height / 2f
             val radius = minOf(width, height) * 0.48f
+            if (icon == "start" && startIconBitmap != null) {
+                val inset = radius * 0.08f
+                canvas.drawBitmap(startIconBitmap, null, RectF(cx - radius + inset, cy - radius + inset, cx + radius - inset, cy + radius - inset), paint)
+                if (highlighted) canvas.drawCircle(cx, cy, radius - highlightPaint.strokeWidth, highlightPaint)
+                return
+            }
             paint.color = fillColor
             canvas.drawCircle(cx, cy, radius, paint)
             if (highlighted) canvas.drawCircle(cx, cy, radius - highlightPaint.strokeWidth, highlightPaint)
