@@ -133,7 +133,15 @@ internal class FloatingControlBubble(
                         val dx = event.rawX - downRawX
                         val dy = event.rawY - downRawY
                         if (kotlin.math.abs(dx) > dp(5) || kotlin.math.abs(dy) > dp(5)) {
-                            dragging = true
+                            if (!dragging) {
+                                // During a drag, keep the overlay window the same size as
+                                // the orb. The hidden radial panel otherwise reserves 144dp
+                                // on the free side and Android constrains the window near
+                                // the screen edge, making the orb feel blocked around 2/3.
+                                dragging = true
+                                controlPanel?.visibility = View.GONE
+                                root?.requestLayout()
+                            }
                             showTrashTarget()
                             params?.let {
                                 val screenWidth = app.resources.displayMetrics.widthPixels
@@ -148,6 +156,8 @@ internal class FloatingControlBubble(
                     }
                     MotionEvent.ACTION_UP -> {
                         if (dragging) {
+                            controlPanel?.visibility = View.INVISIBLE
+                            root?.requestLayout()
                             val metrics = app.resources.displayMetrics
                             val nearTrash = event.rawX in (metrics.widthPixels * 0.35f)..(metrics.widthPixels * 0.65f) &&
                                 event.rawY > metrics.heightPixels * 0.72f
@@ -192,6 +202,8 @@ internal class FloatingControlBubble(
                     }
                     MotionEvent.ACTION_CANCEL -> {
                         dragging = false
+                        controlPanel?.visibility = View.INVISIBLE
+                        root?.requestLayout()
                         hideTrashTarget()
                         true
                     }
