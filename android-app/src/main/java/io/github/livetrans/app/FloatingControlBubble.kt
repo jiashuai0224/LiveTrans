@@ -309,6 +309,7 @@ internal class FloatingControlBubble(
             addUpdateListener {
                 layout.x = it.animatedValue as Int
                 runCatching { wm.updateViewLayout(view, layout) }
+                if (expanded) updatePanelWindowPosition()
             }
         }
         animator.start()
