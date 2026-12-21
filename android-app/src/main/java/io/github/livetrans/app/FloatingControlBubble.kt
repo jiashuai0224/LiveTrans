@@ -398,6 +398,7 @@ internal class FloatingControlBubble(
     /** AZ-style radial menu: the fan mirrors toward the free side of the screen. */
     private fun arrangeBubbleSide(rightSide: Boolean) {
         bubbleOnRight = rightSide
+        orbView?.pivotX = if (rightSide) dp(40).toFloat() else 0f
         params?.let { layout ->
             layout.gravity = Gravity.TOP or (if (rightSide) Gravity.RIGHT else Gravity.LEFT)
             root?.let { view -> runCatching { wm.updateViewLayout(view, layout) } }
