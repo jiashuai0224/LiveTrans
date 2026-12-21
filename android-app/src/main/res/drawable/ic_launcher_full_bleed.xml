@@ -1,6 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <layer-list xmlns:android="http://schemas.android.com/apk/res/android">
-    <!-- Keep the complete source artwork at its original scale. Cropping is
-         handled in the source image, never by enlarging under the launcher mask. -->
-    <item android:drawable="@drawable/ic_launcher_reference" />
+    <!-- Keep the entire supplied PNG inside the adaptive-icon safe area. -->
+    <item
+        android:width="68%"
+        android:height="68%"
+        android:gravity="center"
+        android:drawable="@drawable/ic_launcher_reference" />
 </layer-list>
