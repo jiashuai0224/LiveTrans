@@ -44,6 +44,8 @@ internal class FloatingControlBubble(
     private var controlPanel: FrameLayout? = null
     private var orbView: BubbleIconView? = null
     private var trash: TextView? = null
+    private var dimLayer: View? = null
+    private var dimWindowParams: WindowManager.LayoutParams? = null
     private var params: WindowManager.LayoutParams? = null
     private var expanded = false
     private val mainHandler = Handler(Looper.getMainLooper())
@@ -78,6 +80,10 @@ internal class FloatingControlBubble(
                     .start()
             }
         }
+        dimLayer?.animate()?.cancel()
+        dimLayer?.animate()?.alpha(0f)?.setDuration(170L)?.withEndAction {
+            if (!expanded) dimLayer?.visibility = View.GONE
+        }?.start()
         orbView?.invalidate()
     }
     private var dragging = false
@@ -179,6 +185,12 @@ internal class FloatingControlBubble(
                             } else {
                                 expanded = true
                                 panel.visibility = View.VISIBLE
+                                dimLayer?.let { layer ->
+                                    layer.animate().cancel()
+                                    layer.visibility = View.VISIBLE
+                                    layer.alpha = 0f
+                                    layer.animate().alpha(1f).setDuration(190L).start()
+                                }
                                 animatePanelOpen()
                                 scheduleAutoCollapse()
                             }
@@ -193,6 +205,22 @@ internal class FloatingControlBubble(
                     else -> false
                 }
             }
+        }
+        val dim = View(app).apply {
+            setBackgroundColor(0x99000000.toInt())
+            alpha = 0f
+            visibility = View.GONE
+            setOnClickListener { if (expanded) collapsePanel() }
+        }
+        val dimWindow = WindowManager.LayoutParams(
+            WindowManager.LayoutParams.MATCH_PARENT, WindowManager.LayoutParams.MATCH_PARENT,
+            WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+            PixelFormat.TRANSLUCENT
+        ).apply { gravity = Gravity.TOP or Gravity.LEFT }
+        runCatching { wm.addView(dim, dimWindow) }.onSuccess {
+            dimLayer = dim
+            dimWindowParams = dimWindow
         }
         val container = LinearLayout(app).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -260,7 +288,7 @@ internal class FloatingControlBubble(
 
         // Arrange controls on an arc around the main orb.
         val buttonSize = dp(38)
-        val centerX = if (bubbleOnRight) dp(168) else dp(20)
+        val centerX = if (bubbleOnRight) dp(168) else -dp(24)
         val centerY = dp(66)
         val radius = dp(58)
         val angles = when (actions.size) {
@@ -453,7 +481,6 @@ internal class FloatingControlBubble(
                 canvas.drawCircle(cx, cy, radius, paint)
                 val iconRadius = radius * 0.88f
                 canvas.drawBitmap(startIconBitmap, null, RectF(cx - iconRadius, cy - iconRadius, cx + iconRadius, cy + iconRadius), paint)
-                if (highlighted) canvas.drawCircle(cx, cy, radius - highlightPaint.strokeWidth, highlightPaint)
                 return
             }
             paint.color = fillColor
@@ -525,6 +552,9 @@ internal class FloatingControlBubble(
         trash = null
         prefs.unregisterOnSharedPreferenceChangeListener(prefListener)
         root?.let { runCatching { wm.removeView(it) } }
+        dimLayer?.let { runCatching { wm.removeView(it) } }
+        dimLayer = null
+        dimWindowParams = null
         root = null
         orbView = null
         controlPanel = null
