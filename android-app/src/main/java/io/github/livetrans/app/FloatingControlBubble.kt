@@ -57,7 +57,7 @@ internal class FloatingControlBubble(
     private fun collapsePanel() {
         mainHandler.removeCallbacks(collapseRunnable)
         if (!expanded) {
-            controlPanel?.visibility = View.GONE
+            controlPanel?.visibility = View.INVISIBLE
             root?.let { view -> params?.let { layout -> runCatching { wm.updateViewLayout(view, layout) } } }
             removeDimLayer()
             return
@@ -116,7 +116,9 @@ internal class FloatingControlBubble(
         prepareDimLayer()
         val panel = FrameLayout(app).apply {
             // Keep the collapsed overlay window limited to the orb; no invisible touch shield.
-            visibility = View.GONE
+            // Keep the menu's measured footprint while collapsed. If it becomes GONE,
+            // the root window shrinks to the orb and gravity re-anchors it at the edge.
+            visibility = View.INVISIBLE
             clipChildren = false
             clipToPadding = false
         }
@@ -175,11 +177,13 @@ internal class FloatingControlBubble(
                                 close()
                             } else {
                                 val screenWidth = app.resources.displayMetrics.widthPixels
-                                val orbCenterX = (event.rawX - touchOffsetX).toInt().coerceIn(dp(20), screenWidth - dp(20))
+                                val orbCenterX = (event.rawX - touchOffsetX).toInt()
+                                    .coerceIn(dp(20), screenWidth - dp(20))
                                 val newRightSide = orbCenterX >= screenWidth / 2
                                 val sideChanged = newRightSide != bubbleOnRight
-                                bubbleOnRight = newRightSide
                                 params?.let { layout ->
+                                    // First preserve the orb's exact release position while
+                                    // switching gravity, then animate the remaining distance.
                                     layout.gravity = Gravity.TOP or (if (newRightSide) Gravity.RIGHT else Gravity.LEFT)
                                     layout.x = if (newRightSide) {
                                         (screenWidth - orbCenterX - dp(20)).coerceAtLeast(0)
@@ -188,11 +192,11 @@ internal class FloatingControlBubble(
                                     }
                                     layout.y = (dragStartY + (event.rawY - downRawY).toInt())
                                         .coerceIn(dp(48), app.resources.displayMetrics.heightPixels - dp(160))
+                                    bubbleOnRight = newRightSide
                                     if (sideChanged) arrangeBubbleSide(newRightSide)
-                                    // Preserve the exact release position; do not auto-dock
-                                    // and visibly jump the orb to the screen edge.
+                                    animateDockToEdge(layout.x)
                                     prefs.edit()
-                                        .putInt(SubtitleAppearancePrefs.BUBBLE_POSITION_X, layout.x)
+                                        .putInt(SubtitleAppearancePrefs.BUBBLE_POSITION_X, 0)
                                         .putInt(SubtitleAppearancePrefs.BUBBLE_POSITION_Y, layout.y)
                                         .putBoolean(SubtitleAppearancePrefs.BUBBLE_ON_RIGHT, bubbleOnRight)
                                         .apply()
@@ -309,8 +313,8 @@ internal class FloatingControlBubble(
         val layout = params ?: return
         val view = root ?: return
         val animator = android.animation.ValueAnimator.ofInt(startX, 0).apply {
-            duration = 220L
-            interpolator = PathInterpolator(0.2f, 0f, 0f, 1f)
+            duration = 420L
+            interpolator = PathInterpolator(0.22f, 1f, 0.36f, 1f)
             addUpdateListener {
                 layout.x = it.animatedValue as Int
                 runCatching { wm.updateViewLayout(view, layout) }
@@ -436,14 +440,18 @@ internal class FloatingControlBubble(
         if (trash != null) return
         val target = TextView(app).apply {
             text = "×"
-            textSize = 23f
+            textSize = 30f
             gravity = Gravity.CENTER
-            setTextColor(0xFFFFFFFF.toInt())
-            background = rounded(0x887E2424.toInt(), dp(40).toFloat())
+            setTextColor(0xFF111111.toInt())
+            background = GradientDrawable().apply {
+                setColor(0xFF9A9A9A.toInt())
+                cornerRadius = dp(32).toFloat()
+                setStroke(dp(2), 0xFFFFFFFF.toInt())
+            }
             visibility = View.GONE
         }
         val p = WindowManager.LayoutParams(
-            dp(40), dp(40), WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+            dp(56), dp(56), WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE,
             PixelFormat.TRANSLUCENT
         ).apply { gravity = Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL; y = dp(132) }
