@@ -49,21 +49,28 @@ internal class FloatingControlBubble(
     private val mainHandler = Handler(Looper.getMainLooper())
     private val collapseRunnable = Runnable { collapsePanel() }
     private val idleDimRunnable = Runnable {
-        if (!prefs.getBoolean(SubtitleAppearancePrefs.BUBBLE_RUNNING, false)) {
-            orbView?.animate()?.alpha(0.72f)?.scaleX(0.82f)?.scaleY(0.82f)?.setDuration(260L)?.start()
-        }
+        if (expanded) return@Runnable
+        val running = prefs.getBoolean(SubtitleAppearancePrefs.BUBBLE_RUNNING, false)
+        // While translating, keep the existing compact/translucent state and
+        // reduce only its visual size after three seconds of inactivity.
+        // The edge-side pivot keeps the outer edge fixed; the window position
+        // and WindowManager.LayoutParams are never changed by this idle effect.
+        val targetScale = if (running) 0.41f else 0.82f
+        val targetAlpha = if (running) 0.72f else 0.72f
+        orbView?.animate()?.alpha(targetAlpha)?.scaleX(targetScale)?.scaleY(targetScale)
+            ?.setDuration(220L)?.start()
     }
     private fun scheduleIdleDim() {
         mainHandler.removeCallbacks(idleDimRunnable)
-        if (!prefs.getBoolean(SubtitleAppearancePrefs.BUBBLE_RUNNING, false)) {
-            mainHandler.postDelayed(idleDimRunnable, 3_000L)
-        }
+        if (!expanded) mainHandler.postDelayed(idleDimRunnable, 3_000L)
     }
     private fun wakeOrb() {
         mainHandler.removeCallbacks(idleDimRunnable)
-        if (!prefs.getBoolean(SubtitleAppearancePrefs.BUBBLE_RUNNING, false)) {
-            orbView?.animate()?.alpha(1f)?.scaleX(1f)?.scaleY(1f)?.setDuration(140L)?.start()
-        }
+        val running = prefs.getBoolean(SubtitleAppearancePrefs.BUBBLE_RUNNING, false)
+        orbView?.animate()?.alpha(if (running) 0.72f else 1f)
+            ?.scaleX(if (running) 0.82f else 1f)
+            ?.scaleY(if (running) 0.82f else 1f)
+            ?.setDuration(140L)?.start()
     }
     private fun scheduleAutoCollapse() {
         mainHandler.removeCallbacks(collapseRunnable)
@@ -141,6 +148,9 @@ internal class FloatingControlBubble(
 
         val orb = BubbleIconView(app, "voice").apply {
             contentDescription = "LiveTrans 悬浮控制"
+            // Keep the screen-edge side fixed while the orb scales down.
+            pivotX = if (bubbleOnRight) dp(40).toFloat() else 0f
+            pivotY = dp(20).toFloat()
             elevation = dp(3).toFloat()
             setOnTouchListener { _, event ->
                 when (event.actionMasked) {
@@ -445,6 +455,8 @@ internal class FloatingControlBubble(
             alpha = if (running) 0.72f else 1f
             scaleX = if (running) 0.82f else 1f
             scaleY = if (running) 0.82f else 1f
+            pivotX = if (bubbleOnRight) dp(40).toFloat() else 0f
+            pivotY = dp(20).toFloat()
             contentDescription = if (!running) "LiveTrans 主页" else if (paused) "翻译已暂停" else "翻译运行中"
             invalidate()
         }
