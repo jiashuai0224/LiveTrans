@@ -50,6 +50,23 @@ internal class FloatingControlBubble(
     private var expanded = false
     private val mainHandler = Handler(Looper.getMainLooper())
     private val collapseRunnable = Runnable { collapsePanel() }
+    private val idleDimRunnable = Runnable {
+        if (!prefs.getBoolean(SubtitleAppearancePrefs.BUBBLE_RUNNING, false)) {
+            orbView?.animate()?.alpha(0.72f)?.scaleX(0.82f)?.scaleY(0.82f)?.setDuration(260L)?.start()
+        }
+    }
+    private fun scheduleIdleDim() {
+        mainHandler.removeCallbacks(idleDimRunnable)
+        if (!prefs.getBoolean(SubtitleAppearancePrefs.BUBBLE_RUNNING, false)) {
+            mainHandler.postDelayed(idleDimRunnable, 3_000L)
+        }
+    }
+    private fun wakeOrb() {
+        mainHandler.removeCallbacks(idleDimRunnable)
+        if (!prefs.getBoolean(SubtitleAppearancePrefs.BUBBLE_RUNNING, false)) {
+            orbView?.animate()?.alpha(1f)?.scaleX(1f)?.scaleY(1f)?.setDuration(140L)?.start()
+        }
+    }
     private fun scheduleAutoCollapse() {
         mainHandler.removeCallbacks(collapseRunnable)
         if (expanded) mainHandler.postDelayed(collapseRunnable, 5_000L)
@@ -130,6 +147,7 @@ internal class FloatingControlBubble(
             setOnTouchListener { _, event ->
                 when (event.actionMasked) {
                     MotionEvent.ACTION_DOWN -> {
+                        wakeOrb()
                         downRawX = event.rawX; downRawY = event.rawY
                         params?.let { dragStartY = it.y }
                         val screenWidth = app.resources.displayMetrics.widthPixels
@@ -214,11 +232,13 @@ internal class FloatingControlBubble(
                                 scheduleAutoCollapse()
                             }
                         }
+                        scheduleIdleDim()
                         true
                     }
                     MotionEvent.ACTION_CANCEL -> {
                         dragging = false
                         hideTrashTarget()
+                        scheduleIdleDim()
                         true
                     }
                     else -> false
@@ -248,7 +268,7 @@ internal class FloatingControlBubble(
             orbView = orb
             controlPanel = panel
             val menuWindow = WindowManager.LayoutParams(
-                dp(148), dp(132), WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+                dp(188), dp(132), WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
                 WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL,
                 PixelFormat.TRANSLUCENT
             ).apply { gravity = Gravity.TOP or Gravity.LEFT }
@@ -334,7 +354,7 @@ internal class FloatingControlBubble(
         // Arrange controls on an arc around the main orb.
         val buttonSize = dp(36)
         // Both controls share one radius around the orb center, forming a balanced fan.
-        val centerX = if (bubbleOnRight) dp(168) else -dp(20)
+        val centerX = if (bubbleOnRight) dp(168) else dp(20)
         val centerY = dp(66)
         val radius = dp(54)
         val angles = when (actions.size) {
@@ -385,15 +405,15 @@ internal class FloatingControlBubble(
         val screenWidth = app.resources.displayMetrics.widthPixels
         val screenHeight = app.resources.displayMetrics.heightPixels
         val orbLeft = if (bubbleOnRight) screenWidth - orbLayout.x - dp(40) else orbLayout.x
-        menuLayout.x = (orbLeft + if (bubbleOnRight) -dp(148) else dp(40))
-            .coerceIn(0, (screenWidth - dp(148)).coerceAtLeast(0))
+        menuLayout.x = (orbLeft + if (bubbleOnRight) -dp(148) else 0)
+            .coerceIn(0, (screenWidth - dp(188)).coerceAtLeast(0))
         menuLayout.y = (orbLayout.y - dp(46)).coerceIn(0, (screenHeight - dp(132)).coerceAtLeast(0))
         controlPanel?.let { view -> runCatching { wm.updateViewLayout(view, menuLayout) } }
     }
 
     private fun animatePanelOpen() {
         val panel = controlPanel ?: return
-        val centerX = (if (bubbleOnRight) dp(168) else -dp(20)).toFloat()
+        val centerX = (if (bubbleOnRight) dp(168) else dp(20)).toFloat()
         val centerY = dp(66).toFloat()
         for (index in 0 until panel.childCount) {
             val child = panel.getChildAt(index)
@@ -429,6 +449,7 @@ internal class FloatingControlBubble(
             contentDescription = if (!running) "LiveTrans 主页" else if (paused) "翻译已暂停" else "翻译运行中"
             invalidate()
         }
+        scheduleIdleDim()
     }
 
     private fun createTrashTarget() {
@@ -449,7 +470,7 @@ internal class FloatingControlBubble(
             dp(56), dp(56), WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE,
             PixelFormat.TRANSLUCENT
-        ).apply { gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL; y = (app.resources.displayMetrics.heightPixels / 4 - dp(28)).coerceAtLeast(dp(8)) }
+        ).apply { gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL; y = (app.resources.displayMetrics.heightPixels * 3 / 4 - dp(28)).coerceAtLeast(dp(8)) }
         runCatching { wm.addView(target, p) }.onSuccess { trash = target }
     }
 
@@ -603,6 +624,7 @@ internal class FloatingControlBubble(
 
     override fun close() {
         mainHandler.removeCallbacks(collapseRunnable)
+        mainHandler.removeCallbacks(idleDimRunnable)
         expanded = false
         removeDimLayer()
         dimLayer?.let { runCatching { wm.removeView(it) } }
