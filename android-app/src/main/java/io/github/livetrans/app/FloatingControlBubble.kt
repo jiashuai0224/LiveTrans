@@ -260,7 +260,7 @@ internal class FloatingControlBubble(
                 elevation = dp(3).toFloat()
                 setOnClickListener {
                     collapsePanel()
-                    action()
+                    mainHandler.postDelayed({ if (!expanded) action() }, 240L)
                 }
             }
             panel.addView(button, FrameLayout.LayoutParams(buttonSize, buttonSize).apply {
