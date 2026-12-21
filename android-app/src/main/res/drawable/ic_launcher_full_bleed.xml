@@ -1,11 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <layer-list xmlns:android="http://schemas.android.com/apk/res/android">
-    <!-- Slightly zoom the supplied artwork so its outer empty rim is cropped by
-         the launcher icon mask instead of appearing as a padded icon. -->
-    <item
-        android:drawable="@drawable/ic_launcher_reference"
-        android:left="-24dp"
-        android:top="-24dp"
-        android:right="-24dp"
-        android:bottom="-24dp" />
+    <!-- Keep the source artwork at its original aspect ratio. Negative insets
+         enlarged it beyond the adaptive-icon safe area and clipped the design. -->
+    <item android:drawable="@drawable/ic_launcher_reference" />
 </layer-list>
