@@ -469,6 +469,7 @@ internal class FloatingControlBubble(
     private fun updateOrbState() {
         val running = prefs.getBoolean(SubtitleAppearancePrefs.BUBBLE_RUNNING, false)
         val paused = prefs.getBoolean(SubtitleAppearancePrefs.BUBBLE_PAUSED, false)
+        if (!running) setOrbTucked(false)
         orbView?.apply {
             icon = "voice"
             accentColor = 0xFFFFFFFF.toInt()
