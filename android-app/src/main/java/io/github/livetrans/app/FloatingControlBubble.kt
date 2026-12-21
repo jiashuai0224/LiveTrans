@@ -71,7 +71,7 @@ internal class FloatingControlBubble(
                 val targetY = lp.topMargin + child.height.coerceAtLeast(dp(38)) / 2f
                 child.animate().cancel()
                 child.animate().alpha(0f).scaleX(0.72f).scaleY(0.72f)
-                    .translationX((if (bubbleOnRight) dp(168) else -dp(24)).toFloat() - targetX)
+                    .translationX((if (bubbleOnRight) dp(168) else dp(20)).toFloat() - targetX)
                     .translationY(dp(66).toFloat() - targetY)
                     .setStartDelay((lastIndex - index).coerceAtLeast(0) * 22L)
                     .setDuration(210L)
@@ -189,7 +189,7 @@ internal class FloatingControlBubble(
                                     layer.animate().cancel()
                                     layer.visibility = View.VISIBLE
                                     layer.alpha = 0f
-                                    layer.animate().alpha(0.46f).setDuration(180L).start()
+                                    layer.animate().alpha(1f).setDuration(180L).start()
                                 }
                                 animatePanelOpen()
                                 scheduleAutoCollapse()
@@ -207,7 +207,7 @@ internal class FloatingControlBubble(
             }
         }
         val dim = View(app).apply {
-            setBackgroundColor(0x76000000)
+            setBackgroundColor(0x99000000.toInt())
             alpha = 0f
             visibility = View.GONE
             setOnClickListener { if (expanded) collapsePanel() }
@@ -258,6 +258,9 @@ internal class FloatingControlBubble(
             controlPanel = panel
             updateOrbState()
             rebuildControlPanel()
+            // Create the delete target before the first drag. Adding a new overlay window
+            // while a pointer is down can cancel the active touch stream on Android.
+            createTrashTarget()
         }
     }
 
@@ -280,9 +283,9 @@ internal class FloatingControlBubble(
 
         // Arrange controls on an arc around the main orb.
         val buttonSize = dp(38)
-        val centerX = if (bubbleOnRight) dp(168) else -dp(20)
+        val centerX = if (bubbleOnRight) dp(168) else dp(20)
         val centerY = dp(66)
-        val radius = dp(54)
+        val radius = dp(58)
         val angles = when (actions.size) {
             1 -> listOf(180.0)
             2 -> listOf(145.0, 215.0)
@@ -370,7 +373,7 @@ internal class FloatingControlBubble(
         }
     }
 
-    private fun showTrashTarget() {
+    private fun createTrashTarget() {
         if (trash != null) return
         val target = TextView(app).apply {
             text = "×"
@@ -378,6 +381,7 @@ internal class FloatingControlBubble(
             gravity = Gravity.CENTER
             setTextColor(0xFFFFFFFF.toInt())
             background = rounded(0x887E2424.toInt(), dp(40).toFloat())
+            visibility = View.GONE
         }
         val p = WindowManager.LayoutParams(
             dp(48), dp(48), WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
@@ -387,9 +391,13 @@ internal class FloatingControlBubble(
         runCatching { wm.addView(target, p) }.onSuccess { trash = target }
     }
 
+    private fun showTrashTarget() {
+        createTrashTarget()
+        trash?.visibility = View.VISIBLE
+    }
+
     private fun hideTrashTarget() {
-        trash?.let { runCatching { wm.removeView(it) } }
-        trash = null
+        trash?.visibility = View.GONE
     }
 
     private class BubbleIconView(
@@ -466,8 +474,9 @@ internal class FloatingControlBubble(
             if (icon == "start" && startIconBitmap != null) {
                 paint.color = 0xFFEF5146.toInt()
                 canvas.drawCircle(cx, cy, radius, paint)
-                val iconRadius = radius * 0.72f
+                val iconRadius = radius * 0.88f
                 canvas.drawBitmap(startIconBitmap, null, RectF(cx - iconRadius, cy - iconRadius, cx + iconRadius, cy + iconRadius), paint)
+                if (highlighted) canvas.drawCircle(cx, cy, radius - highlightPaint.strokeWidth, highlightPaint)
                 return
             }
             paint.color = fillColor
@@ -535,6 +544,8 @@ internal class FloatingControlBubble(
         mainHandler.removeCallbacks(collapseRunnable)
         expanded = false
         hideTrashTarget()
+        trash?.let { runCatching { wm.removeView(it) } }
+        trash = null
         prefs.unregisterOnSharedPreferenceChangeListener(prefListener)
         root?.let { runCatching { wm.removeView(it) } }
         dimLayer?.let { runCatching { wm.removeView(it) } }
