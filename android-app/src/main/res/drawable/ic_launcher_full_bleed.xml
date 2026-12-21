@@ -1,9 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <layer-list xmlns:android="http://schemas.android.com/apk/res/android">
-    <!-- Keep the entire supplied PNG inside the adaptive-icon safe area. -->
-    <item
-        android:width="68%"
-        android:height="68%"
-        android:gravity="center"
-        android:drawable="@drawable/ic_launcher_reference" />
+    <!-- Display the supplied, unmodified square artwork across the full adaptive-icon foreground. -->
+    <item android:drawable="@drawable/ic_launcher_reference" />
 </layer-list>
