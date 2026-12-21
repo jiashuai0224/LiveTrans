@@ -57,7 +57,8 @@ internal class FloatingControlBubble(
     private fun collapsePanel() {
         mainHandler.removeCallbacks(collapseRunnable)
         if (!expanded) {
-            controlPanel?.visibility = View.INVISIBLE
+            controlPanel?.visibility = View.GONE
+            root?.requestLayout()
             removeDimLayer()
             return
         }
@@ -78,7 +79,12 @@ internal class FloatingControlBubble(
                     .setStartDelay((lastIndex - index).coerceAtLeast(0) * 22L)
                     .setDuration(210L)
                     .setInterpolator(PathInterpolator(0.4f, 0f, 1f, 1f))
-                    .withEndAction { if (!expanded && index == 0) menu.visibility = View.INVISIBLE }
+                    .withEndAction {
+                        if (!expanded && index == 0) {
+                            menu.visibility = View.GONE
+                            root?.requestLayout()
+                        }
+                    }
                     .start()
             }
         }
@@ -108,7 +114,7 @@ internal class FloatingControlBubble(
         bubbleOnRight = prefs.getBoolean(SubtitleAppearancePrefs.BUBBLE_ON_RIGHT, true)
 
         val panel = FrameLayout(app).apply {
-            visibility = View.INVISIBLE
+            visibility = View.GONE
             clipChildren = false
             clipToPadding = false
         }
@@ -156,7 +162,7 @@ internal class FloatingControlBubble(
                     }
                     MotionEvent.ACTION_UP -> {
                         if (dragging) {
-                            controlPanel?.visibility = View.INVISIBLE
+                            controlPanel?.visibility = View.GONE
                             root?.requestLayout()
                             val metrics = app.resources.displayMetrics
                             val nearTrash = event.rawX in (metrics.widthPixels * 0.35f)..(metrics.widthPixels * 0.65f) &&
@@ -193,6 +199,7 @@ internal class FloatingControlBubble(
                             } else {
                                 expanded = true
                                 panel.visibility = View.VISIBLE
+                                root?.requestLayout()
                                 showDimLayer()
                                 animatePanelOpen()
                                 scheduleAutoCollapse()
@@ -202,7 +209,7 @@ internal class FloatingControlBubble(
                     }
                     MotionEvent.ACTION_CANCEL -> {
                         dragging = false
-                        controlPanel?.visibility = View.INVISIBLE
+                        controlPanel?.visibility = View.GONE
                         root?.requestLayout()
                         hideTrashTarget()
                         true
