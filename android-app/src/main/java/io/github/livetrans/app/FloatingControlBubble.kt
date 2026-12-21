@@ -57,8 +57,7 @@ internal class FloatingControlBubble(
     private fun collapsePanel() {
         mainHandler.removeCallbacks(collapseRunnable)
         if (!expanded) {
-            controlPanel?.visibility = View.GONE
-            root?.requestLayout()
+            controlPanel?.visibility = View.INVISIBLE
             removeDimLayer()
             return
         }
@@ -79,19 +78,7 @@ internal class FloatingControlBubble(
                     .setStartDelay((lastIndex - index).coerceAtLeast(0) * 22L)
                     .setDuration(210L)
                     .setInterpolator(PathInterpolator(0.4f, 0f, 1f, 1f))
-                    .withEndAction {
-                        if (!expanded && index == 0) {
-                            menu.visibility = View.GONE
-                            params?.let { layout ->
-                                layout.width = dp(40)
-                                layout.height = dp(40)
-                                root?.let { container ->
-                                    runCatching { wm.updateViewLayout(container, layout) }
-                                }
-                            }
-                            root?.requestLayout()
-                        }
-                    }
+                    .withEndAction { if (!expanded && index == 0) menu.visibility = View.INVISIBLE }
                     .start()
             }
         }
@@ -121,7 +108,7 @@ internal class FloatingControlBubble(
         bubbleOnRight = prefs.getBoolean(SubtitleAppearancePrefs.BUBBLE_ON_RIGHT, true)
 
         val panel = FrameLayout(app).apply {
-            visibility = View.GONE
+            visibility = View.INVISIBLE
             clipChildren = false
             clipToPadding = false
         }
@@ -146,19 +133,7 @@ internal class FloatingControlBubble(
                         val dx = event.rawX - downRawX
                         val dy = event.rawY - downRawY
                         if (kotlin.math.abs(dx) > dp(5) || kotlin.math.abs(dy) > dp(5)) {
-                            if (!dragging) {
-                                // During a drag, keep the overlay window the same size as
-                                // the orb. The hidden radial panel otherwise reserves 144dp
-                                // on the free side and Android constrains the window near
-                                // the screen edge, making the orb feel blocked around 2/3.
-                                dragging = true
-                                controlPanel?.visibility = View.GONE
-                                params?.let { layout ->
-                                    layout.width = dp(40)
-                                    layout.height = dp(40)
-                                }
-                                root?.requestLayout()
-                            }
+                            dragging = true
                             showTrashTarget()
                             params?.let {
                                 val screenWidth = app.resources.displayMetrics.widthPixels
@@ -173,12 +148,6 @@ internal class FloatingControlBubble(
                     }
                     MotionEvent.ACTION_UP -> {
                         if (dragging) {
-                            controlPanel?.visibility = View.GONE
-                            params?.let { layout ->
-                                layout.width = dp(40)
-                                layout.height = dp(40)
-                            }
-                            root?.requestLayout()
                             val metrics = app.resources.displayMetrics
                             val nearTrash = event.rawX in (metrics.widthPixels * 0.35f)..(metrics.widthPixels * 0.65f) &&
                                 event.rawY > metrics.heightPixels * 0.72f
@@ -213,31 +182,9 @@ internal class FloatingControlBubble(
                                 collapsePanel()
                             } else {
                                 expanded = true
-                                // Make both controls visible in their final positions first.
-                                // The previous delayed animation could run against a stale
-                                // 40dp window measurement and leave the menu clipped/invisible.
                                 panel.visibility = View.VISIBLE
-                                for (index in 0 until panel.childCount) {
-                                    panel.getChildAt(index).apply {
-                                        animate().cancel()
-                                        visibility = View.VISIBLE
-                                        alpha = 1f
-                                        scaleX = 1f
-                                        scaleY = 1f
-                                        translationX = 0f
-                                        translationY = 0f
-                                    }
-                                }
-                                params?.let { layout ->
-                                    layout.width = dp(188)
-                                    layout.height = dp(132)
-                                    root?.let { container ->
-                                        runCatching { wm.updateViewLayout(container, layout) }
-                                    }
-                                }
-                                panel.requestLayout()
-                                root?.requestLayout()
                                 showDimLayer()
+                                animatePanelOpen()
                                 scheduleAutoCollapse()
                             }
                         }
@@ -245,12 +192,6 @@ internal class FloatingControlBubble(
                     }
                     MotionEvent.ACTION_CANCEL -> {
                         dragging = false
-                        controlPanel?.visibility = View.GONE
-                        params?.let { layout ->
-                            layout.width = dp(40)
-                            layout.height = dp(40)
-                        }
-                        root?.requestLayout()
                         hideTrashTarget()
                         true
                     }
@@ -272,7 +213,7 @@ internal class FloatingControlBubble(
             }
         }
         val window = WindowManager.LayoutParams(
-            dp(40), dp(40),
+            WindowManager.LayoutParams.WRAP_CONTENT, WindowManager.LayoutParams.WRAP_CONTENT,
             WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
                 WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
@@ -332,7 +273,7 @@ internal class FloatingControlBubble(
             root?.let { bubble ->
                 val bubbleParams = params ?: return@let
                 runCatching {
-                    wm.removeViewImmediate(bubble)
+                    wm.removeView(bubble)
                     wm.addView(bubble, bubbleParams)
                 }
             }
@@ -383,9 +324,7 @@ internal class FloatingControlBubble(
         val radius = dp(58)
         val angles = when (actions.size) {
             1 -> listOf(180.0)
-            // Equal 58dp center-to-center radii and a 60-degree vertex angle
-            // make the two controls and the orb form a balanced equilateral fan.
-            2 -> listOf(150.0, 210.0)
+            2 -> listOf(145.0, 235.0)
             3 -> listOf(135.0, 180.0, 225.0)
             else -> listOf(125.0, 165.0, 205.0, 245.0)
         }
@@ -435,11 +374,6 @@ internal class FloatingControlBubble(
 
     private fun animatePanelOpen() {
         val panel = controlPanel ?: return
-        if (!expanded) return
-        panel.visibility = View.VISIBLE
-        for (index in 0 until panel.childCount) {
-            panel.getChildAt(index).visibility = View.VISIBLE
-        }
         val centerX = (if (bubbleOnRight) dp(168) else -dp(24)).toFloat()
         val centerY = dp(66).toFloat()
         for (index in 0 until panel.childCount) {
