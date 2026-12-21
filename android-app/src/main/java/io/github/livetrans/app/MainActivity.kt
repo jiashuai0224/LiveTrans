@@ -1197,10 +1197,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onDestroy() {
         if (isFinishing) {
-            runCatching {
-                startService(Intent(this, SubtitleForegroundService::class.java)
-                    .setAction(SubtitleForegroundService.ACTION_STOP))
-            }
+            runCatching { stopService(Intent(this, SubtitleForegroundService::class.java)) }
         }
         super.onDestroy()
     }
