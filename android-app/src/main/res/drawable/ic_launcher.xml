@@ -1,15 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
 <layer-list xmlns:android="http://schemas.android.com/apk/res/android">
     <item>
-        <shape android:shape="rectangle">
-            <corners android:radius="88dp" />
-            <gradient
-                android:type="linear"
-                android:angle="45"
-                android:startColor="#13D8EF"
-                android:centerColor="#0755EF"
-                android:endColor="#8C35EE" />
-        </shape>
+        <bitmap
+            android:src="@drawable/ic_launcher_background_art"
+            android:gravity="fill" />
     </item>
-    <item android:drawable="@drawable/ic_launcher_mark" />
+    <item>
+        <bitmap
+            android:src="@drawable/ic_launcher_foreground_art"
+            android:gravity="fill" />
+    </item>
 </layer-list>
