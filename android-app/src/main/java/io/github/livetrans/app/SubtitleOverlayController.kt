@@ -146,8 +146,14 @@ class SubtitleOverlayController(
         // SimulSub structure: caption card and toolbar are separate vertical siblings.
         val card = FrameLayout(appContext).apply {
             background = GradientDrawable().apply { cornerRadius = dp(12).toFloat() }
+            // In automatic-height mode the scroll view must wrap its actual text
+            // content. MATCH_PARENT here can make a transparent card/window occupy the
+            // full AT_MOST measurement area, intercepting taps below the visible captions.
             addView(scroller, FrameLayout.LayoutParams(
-                FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT
+                FrameLayout.LayoutParams.MATCH_PARENT,
+                if (prefs.getBoolean(SubtitleAppearancePrefs.HEIGHT_MANUAL, false))
+                    FrameLayout.LayoutParams.MATCH_PARENT
+                else FrameLayout.LayoutParams.WRAP_CONTENT
             ))
         }
         val timing = label("", 10f).apply {
