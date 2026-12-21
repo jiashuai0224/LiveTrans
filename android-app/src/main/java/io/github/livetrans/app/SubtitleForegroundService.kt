@@ -579,7 +579,7 @@ class SubtitleForegroundService : Service() {
         val stopIntent = PendingIntent.getService(
             this,
             1,
-            Intent(this, SubtitleForegroundService::class.java).setAction(ACTION_STOP),
+            Intent(this, SubtitleForegroundService::class.java).setAction(ACTION_STOP_TRANSLATION),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
         return NotificationCompat.Builder(this, CHANNEL_ID)
