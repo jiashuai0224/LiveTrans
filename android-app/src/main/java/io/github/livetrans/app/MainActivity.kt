@@ -1197,7 +1197,9 @@ class MainActivity : ComponentActivity() {
     private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
 
     override fun onDestroy() {
-        if (isFinishing) {
+        // The floating-bubble close action first sends ACTION_STOP to the foreground
+        // service. Do not race that command with stopService() as the task is removed.
+        if (isFinishing && !intent.getBooleanExtra(EXTRA_BUBBLE_EXIT, false)) {
             runCatching { stopService(Intent(this, SubtitleForegroundService::class.java)) }
         }
         super.onDestroy()
