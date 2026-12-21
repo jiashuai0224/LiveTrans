@@ -330,7 +330,7 @@ internal class FloatingControlBubble(
         // Arrange controls on an arc around the main orb.
         val buttonSize = dp(36)
         // Both controls share one radius around the orb center, forming a balanced fan.
-        val centerX = if (bubbleOnRight) dp(168) else -dp(24)
+        val centerX = if (bubbleOnRight) dp(168) else -dp(20)
         val centerY = dp(66)
         val radius = dp(54)
         val angles = when (actions.size) {
