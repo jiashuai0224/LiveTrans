@@ -89,11 +89,13 @@ class SubtitleForegroundService : Service() {
                 return START_NOT_STICKY
             }
             ACTION_STOP_TRANSLATION -> {
-                DiagnosticLogger.info(this, "Service", "Translation stop requested; keeping MediaProjection for this app session")
-                stopRuntime(keepProjection = true)
-                getSystemService(NotificationManager::class.java)
-                    .notify(NOTIFICATION_ID, buildNotification(idle = true))
-                return START_STICKY
+                // A user-initiated stop must release the system MediaProjection too.
+                // Retaining consent here left Android's system audio-capture session active.
+                DiagnosticLogger.info(this, "Service", "Translation stop requested; releasing MediaProjection and stopping foreground service")
+                stopRuntime()
+                stopForeground(STOP_FOREGROUND_REMOVE)
+                stopSelf(startId)
+                return START_NOT_STICKY
             }
             ACTION_START -> {
                 if (!runtimeStarted) startRuntime(intent)
@@ -199,11 +201,11 @@ class SubtitleForegroundService : Service() {
                 DiagnosticLogger.info(this, "SubtitleOverlay", "Audio forwarding ${if (paused) "paused" else "resumed"} from floating toolbar")
             },
             onStopRequested = {
-                DiagnosticLogger.info(this, "SubtitleOverlay", "Stop requested from floating toolbar; retaining projection consent")
+                DiagnosticLogger.info(this, "SubtitleOverlay", "Stop requested from subtitle toolbar; releasing system audio capture")
                 mainHandler.post {
-                    stopRuntime(keepProjection = true)
-                    getSystemService(NotificationManager::class.java)
-                        .notify(NOTIFICATION_ID, buildNotification(idle = true))
+                    stopRuntime()
+                    stopForeground(STOP_FOREGROUND_REMOVE)
+                    stopSelf()
                 }
             },
         ).also { controller ->
@@ -579,7 +581,7 @@ class SubtitleForegroundService : Service() {
         val stopIntent = PendingIntent.getService(
             this,
             1,
-            Intent(this, SubtitleForegroundService::class.java).setAction(ACTION_STOP_TRANSLATION),
+            Intent(this, SubtitleForegroundService::class.java).setAction(ACTION_STOP),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
         return NotificationCompat.Builder(this, CHANNEL_ID)
