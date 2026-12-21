@@ -57,7 +57,8 @@ internal class FloatingControlBubble(
     private fun collapsePanel() {
         mainHandler.removeCallbacks(collapseRunnable)
         if (!expanded) {
-            controlPanel?.visibility = View.INVISIBLE
+            controlPanel?.visibility = View.GONE
+            root?.let { view -> params?.let { layout -> runCatching { wm.updateViewLayout(view, layout) } } }
             removeDimLayer()
             return
         }
@@ -78,7 +79,12 @@ internal class FloatingControlBubble(
                     .setStartDelay((lastIndex - index).coerceAtLeast(0) * 22L)
                     .setDuration(210L)
                     .setInterpolator(PathInterpolator(0.4f, 0f, 1f, 1f))
-                    .withEndAction { if (!expanded && index == 0) menu.visibility = View.INVISIBLE }
+                    .withEndAction {
+                        if (!expanded && index == 0) {
+                            menu.visibility = View.GONE
+                            root?.let { view -> params?.let { layout -> runCatching { wm.updateViewLayout(view, layout) } } }
+                        }
+                    }
                     .start()
             }
         }
@@ -108,7 +114,8 @@ internal class FloatingControlBubble(
         bubbleOnRight = prefs.getBoolean(SubtitleAppearancePrefs.BUBBLE_ON_RIGHT, true)
 
         val panel = FrameLayout(app).apply {
-            visibility = View.INVISIBLE
+            // Keep the collapsed overlay window limited to the orb; no invisible touch shield.
+            visibility = View.GONE
             clipChildren = false
             clipToPadding = false
         }
@@ -135,13 +142,33 @@ internal class FloatingControlBubble(
                         if (kotlin.math.abs(dx) > dp(5) || kotlin.math.abs(dy) > dp(5)) {
                             dragging = true
                             showTrashTarget()
-                            params?.let {
+                            params?.let { layout ->
                                 val screenWidth = app.resources.displayMetrics.widthPixels
-                                val orbCenterX = (event.rawX - touchOffsetX).toInt().coerceIn(dp(20), screenWidth - dp(20))
-                                it.gravity = Gravity.TOP or (if (bubbleOnRight) Gravity.RIGHT else Gravity.LEFT)
-                                it.x = if (bubbleOnRight) (screenWidth - orbCenterX - dp(20)).coerceAtLeast(0) else (orbCenterX - dp(20)).coerceAtLeast(0)
-                                it.y = (dragStartY + dy.toInt()).coerceAtLeast(0)
-                                root?.let { v -> runCatching { wm.updateViewLayout(v, it) } }
+                                val orbCenterX = (event.rawX - touchOffsetX).toInt()
+                                    .coerceIn(dp(20), screenWidth - dp(20))
+                                val newRightSide = orbCenterX >= screenWidth / 2
+                                layout.y = (dragStartY + dy.toInt()).coerceIn(
+                                    dp(48), app.resources.displayMetrics.heightPixels - dp(160)
+                                )
+                                if (newRightSide != bubbleOnRight) {
+                                    // Rebase x against the new gravity edge when crossing screen center.
+                                    bubbleOnRight = newRightSide
+                                    layout.gravity = Gravity.TOP or (if (newRightSide) Gravity.RIGHT else Gravity.LEFT)
+                                    layout.x = if (newRightSide) {
+                                        (screenWidth - orbCenterX - dp(20)).coerceAtLeast(0)
+                                    } else {
+                                        (orbCenterX - dp(20)).coerceAtLeast(0)
+                                    }
+                                    arrangeBubbleSide(newRightSide)
+                                } else {
+                                    layout.gravity = Gravity.TOP or (if (bubbleOnRight) Gravity.RIGHT else Gravity.LEFT)
+                                    layout.x = if (bubbleOnRight) {
+                                        (screenWidth - orbCenterX - dp(20)).coerceAtLeast(0)
+                                    } else {
+                                        (orbCenterX - dp(20)).coerceAtLeast(0)
+                                    }
+                                    root?.let { view -> runCatching { wm.updateViewLayout(view, layout) } }
+                                }
                             }
                         }
                         true
@@ -160,12 +187,18 @@ internal class FloatingControlBubble(
                                 val screenWidth = app.resources.displayMetrics.widthPixels
                                 val orbCenterX = (event.rawX - touchOffsetX).toInt().coerceIn(dp(20), screenWidth - dp(20))
                                 val newRightSide = orbCenterX >= screenWidth / 2
-                                if (newRightSide != bubbleOnRight) arrangeBubbleSide(newRightSide)
+                                val sideChanged = newRightSide != bubbleOnRight
                                 bubbleOnRight = newRightSide
                                 params?.let { layout ->
                                     layout.gravity = Gravity.TOP or (if (newRightSide) Gravity.RIGHT else Gravity.LEFT)
+                                    layout.x = if (newRightSide) {
+                                        (screenWidth - orbCenterX - dp(20)).coerceAtLeast(0)
+                                    } else {
+                                        (orbCenterX - dp(20)).coerceAtLeast(0)
+                                    }
                                     layout.y = (dragStartY + (event.rawY - downRawY).toInt())
                                         .coerceIn(dp(48), app.resources.displayMetrics.heightPixels - dp(160))
+                                    if (sideChanged) arrangeBubbleSide(newRightSide)
                                     // Keep the orb docked to the selected edge, regardless of
                                     // where the finger released it horizontally.
                                     val startX = layout.x
@@ -183,6 +216,7 @@ internal class FloatingControlBubble(
                             } else {
                                 expanded = true
                                 panel.visibility = View.VISIBLE
+                                root?.let { view -> params?.let { layout -> runCatching { wm.updateViewLayout(view, layout) } } }
                                 showDimLayer()
                                 animatePanelOpen()
                                 scheduleAutoCollapse()
@@ -318,13 +352,14 @@ internal class FloatingControlBubble(
         }
 
         // Arrange controls on an arc around the main orb.
-        val buttonSize = dp(38)
+        val buttonSize = dp(36)
+        // Both controls share one radius around the orb center, forming a balanced fan.
         val centerX = if (bubbleOnRight) dp(168) else -dp(24)
         val centerY = dp(66)
-        val radius = dp(58)
+        val radius = dp(54)
         val angles = when (actions.size) {
             1 -> listOf(180.0)
-            2 -> listOf(145.0, 235.0)
+            2 -> listOf(140.0, 220.0)
             3 -> listOf(135.0, 180.0, 225.0)
             else -> listOf(125.0, 165.0, 205.0, 245.0)
         }
