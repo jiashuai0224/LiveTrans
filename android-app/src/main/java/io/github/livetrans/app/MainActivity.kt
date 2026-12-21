@@ -583,7 +583,7 @@ class MainActivity : ComponentActivity() {
             backgroundTintList = null
             background = android.graphics.drawable.GradientDrawable().apply {
                 cornerRadius = dp(16).toFloat()
-                setColor(if (accent) 0xFF5145E5.toInt() else 0x00FFFFFF.toInt())
+                setColor(if (accent) 0x885145E5.toInt() else 0x00FFFFFF.toInt())
                 if (!accent) setStroke(dp(1), 0x66FFFFFF.toInt())
             }
             setTextColor(if (accent) 0xFFFFFFFF.toInt() else 0xFF202A35.toInt())
