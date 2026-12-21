@@ -213,31 +213,31 @@ internal class FloatingControlBubble(
                                 collapsePanel()
                             } else {
                                 expanded = true
-                                // Expand the actual overlay window before showing controls.
-                                // Explicit dimensions avoid WRAP_CONTENT/GONE measurement races
-                                // that previously left the panel clipped to the 40dp orb window.
+                                // Make both controls visible in their final positions first.
+                                // The previous delayed animation could run against a stale
+                                // 40dp window measurement and leave the menu clipped/invisible.
                                 panel.visibility = View.VISIBLE
+                                for (index in 0 until panel.childCount) {
+                                    panel.getChildAt(index).apply {
+                                        animate().cancel()
+                                        visibility = View.VISIBLE
+                                        alpha = 1f
+                                        scaleX = 1f
+                                        scaleY = 1f
+                                        translationX = 0f
+                                        translationY = 0f
+                                    }
+                                }
                                 params?.let { layout ->
                                     layout.width = dp(188)
                                     layout.height = dp(132)
-                                }
-                                root?.requestLayout()
-                                root?.let { container ->
-                                    params?.let { layout ->
+                                    root?.let { container ->
                                         runCatching { wm.updateViewLayout(container, layout) }
                                     }
                                 }
+                                panel.requestLayout()
+                                root?.requestLayout()
                                 showDimLayer()
-                                root?.post {
-                                    if (expanded && panel.visibility == View.VISIBLE) {
-                                        panel.requestLayout()
-                                        panel.post {
-                                            if (expanded && panel.visibility == View.VISIBLE) {
-                                                animatePanelOpen()
-                                            }
-                                        }
-                                    }
-                                }
                                 scheduleAutoCollapse()
                             }
                         }
@@ -332,7 +332,7 @@ internal class FloatingControlBubble(
             root?.let { bubble ->
                 val bubbleParams = params ?: return@let
                 runCatching {
-                    wm.removeView(bubble)
+                    wm.removeViewImmediate(bubble)
                     wm.addView(bubble, bubbleParams)
                 }
             }
