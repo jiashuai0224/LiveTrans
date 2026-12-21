@@ -532,9 +532,22 @@ class MainActivity : ComponentActivity() {
             setPadding(dp(6), dp(12), dp(6), dp(18))
         }, matchWidth())
 
-        host.addView(android.widget.Button(this).apply {
+        host.addView(Button(this).apply {
             text = "恢复默认"
             isAllCaps = false
+            textSize = 14f
+            minHeight = dp(48)
+            setPadding(dp(14), dp(8), dp(14), dp(8))
+            elevation = 0f
+            translationZ = 0f
+            stateListAnimator = null
+            backgroundTintList = null
+            background = android.graphics.drawable.GradientDrawable().apply {
+                cornerRadius = dp(16).toFloat()
+                setColor(0xFFF0F1F4.toInt())
+                setStroke(dp(1), 0xFFE0E3E8.toInt())
+            }
+            setTextColor(0xFF202A35.toInt())
             setOnClickListener {
                 fontSize = 13f
                 selectedPalette = 0
@@ -862,10 +875,12 @@ class MainActivity : ComponentActivity() {
         fun actionButton(label: String, action: () -> Unit) = Button(this).apply {
             text = label
             isAllCaps = false
-            minHeight = dp(46)
+            textSize = 14f
+            minHeight = dp(48)
+            setPadding(dp(14), dp(8), dp(14), dp(8))
             backgroundTintList = null
             background = android.graphics.drawable.GradientDrawable().apply {
-                cornerRadius = dp(14).toFloat()
+                cornerRadius = dp(16).toFloat()
                 setColor(0xFFF0F1F4.toInt())
                 setStroke(dp(1), 0xFFE0E3E8.toInt())
             }
@@ -993,6 +1008,20 @@ class MainActivity : ComponentActivity() {
         }, matchWidth())
         host.addView(Button(this).apply {
             text = "导出诊断日志到 Download"
+            isAllCaps = false
+            textSize = 14f
+            minHeight = dp(48)
+            setPadding(dp(14), dp(8), dp(14), dp(8))
+            elevation = 0f
+            translationZ = 0f
+            stateListAnimator = null
+            backgroundTintList = null
+            background = android.graphics.drawable.GradientDrawable().apply {
+                cornerRadius = dp(16).toFloat()
+                setColor(0xFFF0F1F4.toInt())
+                setStroke(dp(1), 0xFFE0E3E8.toInt())
+            }
+            setTextColor(0xFF202A35.toInt())
             setOnClickListener {
                 runCatching { DiagnosticLogger.exportToDownloads(this@MainActivity) }
                     .onSuccess { name ->
