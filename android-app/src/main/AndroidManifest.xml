@@ -19,6 +19,12 @@
         <meta-data android:name="xposeddescription" android:value="TikTok LIVE lifecycle integration for LiveTrans" />
         <meta-data android:name="xposedminversion" android:value="93" />
         <activity
+            android:name=".MediaProjectionConsentActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:taskAffinity=""
+            android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+        <activity
             android:name=".MainActivity"
             android:exported="true">
             <intent-filter>

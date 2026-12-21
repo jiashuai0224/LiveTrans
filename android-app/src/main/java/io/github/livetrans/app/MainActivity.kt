@@ -909,10 +909,22 @@ class MainActivity : ComponentActivity() {
             appControlBubble = FloatingControlBubble(
                 this,
                 onStart = {
-                    app.startActivity(Intent(app, MainActivity::class.java).apply {
-                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)
-                        putExtra(EXTRA_BUBBLE_START, true)
-                    })
+                    val key = apiKeyForUse()
+                    val canRequestProjectionInPlace = key.isNotBlank() &&
+                        checkSelfPermission(Manifest.permission.RECORD_AUDIO) == android.content.pm.PackageManager.PERMISSION_GRANTED &&
+                        OverlayPermissionCompat.hasPermission(app) && hasNotificationListenerAccess()
+                    if (canRequestProjectionInPlace) {
+                        vault.save(key)
+                        app.startActivity(Intent(app, MediaProjectionConsentActivity::class.java).apply {
+                            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                            putExtra(MediaProjectionConsentActivity.EXTRA_API_KEY, key)
+                        })
+                    } else {
+                        app.startActivity(Intent(app, MainActivity::class.java).apply {
+                            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+                            putExtra(EXTRA_BUBBLE_START, true)
+                        })
+                    }
                 },
                 onPause = {
                     if (SubtitleForegroundService.running) {
