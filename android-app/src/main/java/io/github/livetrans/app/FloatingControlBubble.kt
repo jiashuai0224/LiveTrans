@@ -248,7 +248,10 @@ internal class FloatingControlBubble(
             y = prefs.getInt(SubtitleAppearancePrefs.BUBBLE_POSITION_Y, app.resources.displayMetrics.heightPixels / 2).coerceAtLeast(0)
         }
         container.setOnTouchListener { _, event ->
-            if (event.actionMasked == MotionEvent.ACTION_OUTSIDE && expanded) collapsePanel()
+            when (event.actionMasked) {
+                MotionEvent.ACTION_OUTSIDE -> if (expanded) collapsePanel()
+                MotionEvent.ACTION_UP -> if (expanded) collapsePanel()
+            }
             false
         }
         runCatching { wm.addView(container, window) }.onSuccess {
@@ -283,7 +286,7 @@ internal class FloatingControlBubble(
 
         // Arrange controls on an arc around the main orb.
         val buttonSize = dp(38)
-        val centerX = if (bubbleOnRight) dp(168) else dp(20)
+        val centerX = if (bubbleOnRight) dp(168) else -dp(24)
         val centerY = dp(66)
         val radius = dp(58)
         val angles = when (actions.size) {

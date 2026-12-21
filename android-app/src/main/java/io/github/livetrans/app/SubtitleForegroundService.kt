@@ -607,12 +607,18 @@ class SubtitleForegroundService : Service() {
         hookMediaActive = false
         runCatching { bridge?.stopMedia(listener) }
             .onFailure { DiagnosticLogger.error(this, "Service", "Translation bridge media stop failed", it) }
-        runCatching { bridge?.close() }
-            .onFailure { DiagnosticLogger.error(this, "Service", "Translation bridge close failed", it) }
-        // Explicitly close the capture source as a second cleanup boundary. This is idempotent
-        // for CompositePcmAudioSource and guarantees AudioRecord/socket release even if bridge cleanup failed.
-        runCatching { compositeSource?.close() }
-            .onFailure { DiagnosticLogger.error(this, "Service", "Composite audio source close failed", it) }
+        val activeBridge = bridge
+        if (activeBridge != null) {
+            runCatching { activeBridge.close() }
+                .onFailure {
+                    DiagnosticLogger.error(this, "Service", "Translation bridge close failed; forcing capture source cleanup", it)
+                    runCatching { compositeSource?.close() }
+                        .onFailure { fallbackError -> DiagnosticLogger.error(this, "Service", "Fallback composite audio source close failed", fallbackError) }
+                }
+        } else {
+            runCatching { compositeSource?.close() }
+                .onFailure { DiagnosticLogger.error(this, "Service", "Composite audio source close failed", it) }
+        }
         bridge = null
         compositeSource = null
         hookAudioSource = null
