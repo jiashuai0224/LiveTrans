@@ -380,14 +380,14 @@ internal class FloatingControlBubble(
         if (trash != null) return
         val target = TextView(app).apply {
             text = "×"
-            textSize = 28f
+            textSize = 23f
             gravity = Gravity.CENTER
             setTextColor(0xFFFFFFFF.toInt())
             background = rounded(0x887E2424.toInt(), dp(40).toFloat())
             visibility = View.GONE
         }
         val p = WindowManager.LayoutParams(
-            dp(48), dp(48), WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+            dp(40), dp(40), WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE,
             PixelFormat.TRANSLUCENT
         ).apply { gravity = Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL; y = dp(132) }
