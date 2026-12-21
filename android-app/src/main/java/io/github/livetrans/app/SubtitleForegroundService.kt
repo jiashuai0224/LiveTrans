@@ -630,9 +630,18 @@ class SubtitleForegroundService : Service() {
         overlay?.close()
         overlay = null
         if (!keepProjection) {
-            projection?.stop()
+            val projectionToStop = projection
+            // Clear the published state before stop(); MediaProjection invokes its callback
+            // asynchronously, and a stop failure must not leave a stale authorization flag.
             projection = null
             projectionReady = false
+            runCatching { projectionToStop?.stop() }
+                .onSuccess {
+                    DiagnosticLogger.info(this, "MediaProjection", "System playback-capture projection stop requested; projectionWasPresent=" + (projectionToStop != null))
+                }
+                .onFailure {
+                    DiagnosticLogger.error(this, "MediaProjection", "Unable to stop system playback-capture projection", it)
+                }
         }
         listener = null
         runtimeStarted = false
