@@ -854,8 +854,8 @@ class MainActivity : ComponentActivity() {
             setPadding(dp(14), dp(10), dp(14), dp(10))
             background = android.graphics.drawable.GradientDrawable().apply {
                 cornerRadius = dp(18).toFloat()
-                setColor(0x00FFFFFF.toInt())
-                setStroke(dp(1), 0x66FFFFFF.toInt())
+                setColor(0xFFFFFFFF.toInt())
+                setStroke(dp(1), 0xFFDCE5EF.toInt())
             }
         }
         fun actionButton(label: String, action: () -> Unit) = Button(this).apply {
