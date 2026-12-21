@@ -42,6 +42,7 @@ internal class FloatingControlBubble(
     private fun dp(value: Int) = (value * density).toInt()
     private var root: LinearLayout? = null
     private var controlPanel: FrameLayout? = null
+    private var panelWindowParams: WindowManager.LayoutParams? = null
     private var orbView: BubbleIconView? = null
     private var trash: TextView? = null
     private var dimLayer: View? = null
@@ -58,7 +59,6 @@ internal class FloatingControlBubble(
         mainHandler.removeCallbacks(collapseRunnable)
         if (!expanded) {
             controlPanel?.visibility = View.INVISIBLE
-            root?.let { view -> params?.let { layout -> runCatching { wm.updateViewLayout(view, layout) } } }
             removeDimLayer()
             return
         }
@@ -82,7 +82,6 @@ internal class FloatingControlBubble(
                     .withEndAction {
                         if (!expanded && index == 0) {
                             menu.visibility = View.INVISIBLE
-                            root?.let { view -> params?.let { layout -> runCatching { wm.updateViewLayout(view, layout) } } }
                         }
                     }
                     .start()
@@ -115,9 +114,6 @@ internal class FloatingControlBubble(
 
         prepareDimLayer()
         val panel = FrameLayout(app).apply {
-            // Keep the collapsed overlay window limited to the orb; no invisible touch shield.
-            // Keep the menu's measured footprint while collapsed. If it becomes GONE,
-            // the root window shrinks to the orb and gravity re-anchors it at the edge.
             visibility = View.INVISIBLE
             clipChildren = false
             clipToPadding = false
@@ -161,6 +157,8 @@ internal class FloatingControlBubble(
                                     (orbCenterX - dp(20)).coerceAtLeast(0)
                                 }
                                 root?.let { view -> runCatching { wm.updateViewLayout(view, layout) } }
+                                if (expanded) updatePanelWindowPosition()
+                                if (expanded) updatePanelWindowPosition()
                             }
                         }
                         true
@@ -208,7 +206,8 @@ internal class FloatingControlBubble(
                             } else {
                                 expanded = true
                                 panel.visibility = View.VISIBLE
-                                root?.let { view -> params?.let { layout -> runCatching { wm.updateViewLayout(view, layout) } } }
+                                updatePanelWindowPosition()
+                                panel.visibility = View.VISIBLE
                                 showDimLayer()
                                 animatePanelOpen()
                                 scheduleAutoCollapse()
@@ -225,21 +224,13 @@ internal class FloatingControlBubble(
                 }
             }
         }
-        val container = LinearLayout(app).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
+        val container = FrameLayout(app).apply {
             clipChildren = false
             clipToPadding = false
-            if (bubbleOnRight) {
-                addView(panel, LinearLayout.LayoutParams(dp(144), dp(132)).apply { marginEnd = dp(4) })
-                addView(orb, LinearLayout.LayoutParams(dp(40), dp(40)))
-            } else {
-                addView(orb, LinearLayout.LayoutParams(dp(40), dp(40)))
-                addView(panel, LinearLayout.LayoutParams(dp(144), dp(132)).apply { marginStart = dp(4) })
-            }
+            addView(orb, FrameLayout.LayoutParams(dp(40), dp(40)))
         }
         val window = WindowManager.LayoutParams(
-            WindowManager.LayoutParams.WRAP_CONTENT, WindowManager.LayoutParams.WRAP_CONTENT,
+            dp(40), dp(40),
             WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
                 WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
@@ -250,24 +241,22 @@ internal class FloatingControlBubble(
             x = prefs.getInt(SubtitleAppearancePrefs.BUBBLE_POSITION_X, dp(8)).coerceAtLeast(0)
             y = prefs.getInt(SubtitleAppearancePrefs.BUBBLE_POSITION_Y, app.resources.displayMetrics.heightPixels / 2).coerceAtLeast(0)
         }
-        container.setOnTouchListener { _, event ->
-            when (event.actionMasked) {
-                MotionEvent.ACTION_OUTSIDE, MotionEvent.ACTION_UP -> {
-                    if (expanded) collapsePanel()
-                    true
-                }
-                else -> false
-            }
-        }
         runCatching { wm.addView(container, window) }.onSuccess {
             root = container
             params = window
             orbView = orb
             controlPanel = panel
+            val menuWindow = WindowManager.LayoutParams(
+                dp(188), dp(132), WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL,
+                PixelFormat.TRANSLUCENT
+            ).apply { gravity = Gravity.TOP or Gravity.LEFT }
+            runCatching { wm.addView(panel, menuWindow) }.onSuccess {
+                panelWindowParams = menuWindow
+                updatePanelWindowPosition()
+            }
             updateOrbState()
             rebuildControlPanel()
-            // Create the delete target before the first drag. Adding a new overlay window
-            // while a pointer is down can cancel the active touch stream on Android.
             createTrashTarget()
         }
     }
@@ -377,28 +366,32 @@ internal class FloatingControlBubble(
 
     /** AZ-style radial menu: the fan mirrors toward the free side of the screen. */
     private fun arrangeBubbleSide(rightSide: Boolean) {
-        val container = root as? LinearLayout ?: return
-        val panel = controlPanel ?: return
-        val orb = orbView ?: return
         bubbleOnRight = rightSide
-        container.removeAllViews()
-        if (rightSide) {
-            container.addView(panel, LinearLayout.LayoutParams(dp(144), dp(132)).apply { marginEnd = dp(4) })
-            container.addView(orb, LinearLayout.LayoutParams(dp(40), dp(40)))
-        } else {
-            container.addView(orb, LinearLayout.LayoutParams(dp(40), dp(40)))
-            container.addView(panel, LinearLayout.LayoutParams(dp(144), dp(132)).apply { marginStart = dp(4) })
+        params?.let { layout ->
+            layout.gravity = Gravity.TOP or (if (rightSide) Gravity.RIGHT else Gravity.LEFT)
+            root?.let { view -> runCatching { wm.updateViewLayout(view, layout) } }
         }
-        params?.let { it.gravity = Gravity.TOP or (if (rightSide) Gravity.RIGHT else Gravity.LEFT) }
-        val wasExpanded = expanded
         rebuildControlPanel()
-        if (wasExpanded) animatePanelOpen()
-        params?.let { layout -> runCatching { wm.updateViewLayout(container, layout) } }
+        updatePanelWindowPosition()
+        if (expanded) animatePanelOpen()
+    }
+
+    /** Position the independent menu window beside the 40dp orb window. */
+    private fun updatePanelWindowPosition() {
+        val orbLayout = params ?: return
+        val menuLayout = panelWindowParams ?: return
+        val screenWidth = app.resources.displayMetrics.widthPixels
+        val screenHeight = app.resources.displayMetrics.heightPixels
+        val orbLeft = if (bubbleOnRight) screenWidth - orbLayout.x - dp(40) else orbLayout.x
+        menuLayout.x = (orbLeft - if (bubbleOnRight) dp(148) else dp(20))
+            .coerceIn(0, (screenWidth - dp(188)).coerceAtLeast(0))
+        menuLayout.y = (orbLayout.y - dp(46)).coerceIn(0, (screenHeight - dp(132)).coerceAtLeast(0))
+        controlPanel?.let { view -> runCatching { wm.updateViewLayout(view, menuLayout) } }
     }
 
     private fun animatePanelOpen() {
         val panel = controlPanel ?: return
-        val centerX = (if (bubbleOnRight) dp(168) else -dp(24)).toFloat()
+        val centerX = (if (bubbleOnRight) dp(168) else dp(20)).toFloat()
         val centerY = dp(66).toFloat()
         for (index in 0 until panel.childCount) {
             val child = panel.getChildAt(index)
@@ -617,6 +610,8 @@ internal class FloatingControlBubble(
         trash?.let { runCatching { wm.removeView(it) } }
         trash = null
         prefs.unregisterOnSharedPreferenceChangeListener(prefListener)
+        controlPanel?.let { runCatching { wm.removeView(it) } }
+        panelWindowParams = null
         root?.let { runCatching { wm.removeView(it) } }
         root = null
         orbView = null
