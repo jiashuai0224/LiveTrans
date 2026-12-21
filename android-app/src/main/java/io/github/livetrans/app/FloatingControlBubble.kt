@@ -4,10 +4,9 @@ import android.content.Context
 import android.content.Intent
 import android.graphics.Canvas
 import android.graphics.Paint
-import android.graphics.BitmapFactory
 import android.graphics.RectF
-import android.util.Base64
 import android.graphics.Path
+import android.graphics.RectF
 import android.graphics.PixelFormat
 import android.graphics.drawable.GradientDrawable
 import android.view.Gravity
@@ -491,58 +490,6 @@ internal class FloatingControlBubble(
         var fillColor: Int = 0xFFFFFFFF.toInt()
         var accentColor: Int = 0xFFEF5146.toInt()
         private val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply { style = Paint.Style.FILL }
-        private val startIconBitmap: android.graphics.Bitmap? = if (icon == "start") runCatching {
-            val encoded = (0..7).joinToString(separator = "") { index ->
-                context.assets.open("bubble_start_icon/part" + index.toString().padStart(2, '0') + ".txt")
-                    .bufferedReader().use { it.readText().trim() }
-            }
-            val bytes = Base64.decode(encoded, Base64.DEFAULT)
-            BitmapFactory.decodeByteArray(bytes, 0, bytes.size, BitmapFactory.Options().apply { inSampleSize = 4 })
-                ?.let { cropLightBorder(it) }
-        }.getOrNull() else null
-        private fun cropLightBorder(source: android.graphics.Bitmap): android.graphics.Bitmap {
-            val bitmap = source.copy(android.graphics.Bitmap.Config.ARGB_8888, true)
-            val width = bitmap.width
-            val height = bitmap.height
-            val pixels = IntArray(width * height)
-            bitmap.getPixels(pixels, 0, width, 0, 0, width, height)
-            val queue = java.util.ArrayDeque<Int>()
-            fun isEdgeBackground(color: Int): Boolean {
-                val a = android.graphics.Color.alpha(color)
-                if (a < 24) return true
-                val r = android.graphics.Color.red(color)
-                val g = android.graphics.Color.green(color)
-                val b = android.graphics.Color.blue(color)
-                return r > 238 && g > 238 && b > 238 && kotlin.math.abs(r - g) < 16 && kotlin.math.abs(g - b) < 16
-            }
-            fun enqueue(index: Int) {
-                if (index in pixels.indices && pixels[index] ushr 24 != 0 && isEdgeBackground(pixels[index])) {
-                    pixels[index] = 0
-                    queue.addLast(index)
-                }
-            }
-            for (x in 0 until width) { enqueue(x); enqueue((height - 1) * width + x) }
-            for (y in 0 until height) { enqueue(y * width); enqueue(y * width + width - 1) }
-            while (queue.isNotEmpty()) {
-                val index = queue.removeFirst()
-                val x = index % width
-                val y = index / width
-                if (x > 0) enqueue(index - 1)
-                if (x + 1 < width) enqueue(index + 1)
-                if (y > 0) enqueue(index - width)
-                if (y + 1 < height) enqueue(index + width)
-            }
-            var minX = width; var minY = height; var maxX = -1; var maxY = -1
-            for (y in 0 until height) for (x in 0 until width) {
-                if (pixels[y * width + x] ushr 24 > 16) {
-                    minX = minOf(minX, x); minY = minOf(minY, y)
-                    maxX = maxOf(maxX, x); maxY = maxOf(maxY, y)
-                }
-            }
-            if (maxX < minX || maxY < minY) return source
-            bitmap.setPixels(pixels, 0, width, 0, 0, width, height)
-            return android.graphics.Bitmap.createBitmap(bitmap, minX, minY, maxX - minX + 1, maxY - minY + 1)
-        }
         private val highlightPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             style = Paint.Style.STROKE
             color = 0xE6FFFFFF.toInt()
@@ -555,12 +502,26 @@ internal class FloatingControlBubble(
             val cx = width / 2f
             val cy = height / 2f
             val radius = minOf(width, height) * 0.48f
-            if (icon == "start" && startIconBitmap != null) {
-                paint.color = 0xFFFFFFFF.toInt()
+            if (icon == "start") {
+                // Vector recreation of the supplied original artwork:
+                // solid red disc with a white, rounded power symbol.
+                paint.style = Paint.Style.FILL
+                paint.color = 0xFFE40013.toInt()
                 canvas.drawCircle(cx, cy, radius, paint)
-                val iconRadius = radius * 0.68f
-                // Preserve the original start button artwork and its original colors.
-                canvas.drawBitmap(startIconBitmap, null, RectF(cx - iconRadius, cy - iconRadius, cx + iconRadius, cy + iconRadius), paint)
+
+                paint.style = Paint.Style.STROKE
+                paint.strokeCap = Paint.Cap.ROUND
+                paint.strokeJoin = Paint.Join.ROUND
+                paint.strokeWidth = radius * 0.13f
+                paint.color = 0xFFFFFFFF.toInt()
+                val arcRadius = radius * 0.53f
+                val powerArc = RectF(
+                    cx - arcRadius, cy - arcRadius,
+                    cx + arcRadius, cy + arcRadius
+                )
+                canvas.drawArc(powerArc, 135f, 270f, false, paint)
+                canvas.drawLine(cx, cy - radius * 0.67f, cx, cy - radius * 0.05f, paint)
+                paint.style = Paint.Style.FILL
                 return
             }
             paint.color = fillColor
