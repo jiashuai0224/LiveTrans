@@ -505,7 +505,7 @@ internal class FloatingControlBubble(
                 // Vector recreation of the supplied original artwork:
                 // solid red disc with a white, rounded power symbol.
                 paint.style = Paint.Style.FILL
-                paint.color = 0xFFE40013.toInt()
+                paint.color = 0xFFEF5146.toInt()
                 canvas.drawCircle(cx, cy, radius, paint)
 
                 paint.style = Paint.Style.STROKE
