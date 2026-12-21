@@ -202,8 +202,8 @@ class MainActivity : ComponentActivity() {
                     backgroundTintList = null
                     background = android.graphics.drawable.GradientDrawable().apply {
                         cornerRadius = dp(14).toFloat()
-                        setColor(if (selected) 0x33E1F3FF.toInt() else 0x00FFFFFF.toInt())
-                        setStroke(dp(if (selected) 2 else 1), if (selected) 0x8869BCEB.toInt() else 0x55FFFFFF.toInt())
+                        setColor(if (selected) 0xFFE1F3FF.toInt() else 0xFFF1F5F9.toInt())
+                        setStroke(dp(if (selected) 2 else 1), if (selected) 0xFF69BCEB.toInt() else 0xFFD7E0E8.toInt())
                     }
                     setOnClickListener { showPage(tab) }
                 }, LinearLayout.LayoutParams(0, dp(44), 1f).apply {
@@ -583,8 +583,8 @@ class MainActivity : ComponentActivity() {
             backgroundTintList = null
             background = android.graphics.drawable.GradientDrawable().apply {
                 cornerRadius = dp(16).toFloat()
-                setColor(if (accent) 0x885145E5.toInt() else 0x00FFFFFF.toInt())
-                if (!accent) setStroke(dp(1), 0x66FFFFFF.toInt())
+                setColor(if (accent) 0xFF5145E5.toInt() else 0xFFFFFFFF.toInt())
+                if (!accent) setStroke(dp(1), 0xFFDCE5EF.toInt())
             }
             setTextColor(if (accent) 0xFFFFFFFF.toInt() else 0xFF202A35.toInt())
             setOnClickListener { onClick() }
@@ -865,8 +865,8 @@ class MainActivity : ComponentActivity() {
             backgroundTintList = null
             background = android.graphics.drawable.GradientDrawable().apply {
                 cornerRadius = dp(14).toFloat()
-                setColor(0x00FFFFFF.toInt())
-                setStroke(dp(1), 0x55FFFFFF.toInt())
+                setColor(0xFFFFFFFF.toInt())
+                setStroke(dp(1), 0xFFDCE5EF.toInt())
             }
             elevation = 0f
             translationZ = 0f
