@@ -227,8 +227,8 @@ class SubtitleForegroundService : Service() {
                 ?: IllegalStateException("Audio capture startup failed without a cause")
             Log.e(TAG, "Unable to start audio capture sources; cleaning up service runtime", error)
             DiagnosticLogger.error(this, "AudioCapture", "Unable to start audio capture sources; runtime cleanup requested", error)
-            // Do not leave the foreground service, MediaProjection, AudioRecord, or local socket
-            // partially alive after a source fails to bind during startup.
+            // Tear down capture and translation resources after a source failure, but retain
+            // the foreground MediaProjection session so the user is not prompted again.
             runCatching { stopRuntime(keepProjection = true) }
                 .onFailure { cleanupError ->
                     error.addSuppressed(cleanupError)

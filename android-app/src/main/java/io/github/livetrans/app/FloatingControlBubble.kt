@@ -74,7 +74,7 @@ internal class FloatingControlBubble(
                     .setStartDelay((lastIndex - index).coerceAtLeast(0) * 22L)
                     .setDuration(210L)
                     .setInterpolator(PathInterpolator(0.4f, 0f, 1f, 1f))
-                    .withEndAction { if (!expanded && index == lastIndex) menu.visibility = View.GONE }
+                    .withEndAction { if (!expanded && index == 0) menu.visibility = View.GONE }
                     .start()
             }
         }
@@ -240,7 +240,7 @@ internal class FloatingControlBubble(
         val buttonSize = dp(38)
         val centerX = if (bubbleOnRight) dp(168) else -dp(20)
         val centerY = dp(66)
-        val radius = dp(42)
+        val radius = dp(if (bubbleOnRight) 42 else 62)
         val angles = when (actions.size) {
             1 -> listOf(180.0)
             2 -> listOf(145.0, 215.0)
