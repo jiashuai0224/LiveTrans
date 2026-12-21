@@ -938,7 +938,7 @@ class MainActivity : ComponentActivity() {
                 },
                 onStop = {
                     ContextCompat.startForegroundService(app, Intent(app, SubtitleForegroundService::class.java)
-                        .setAction(SubtitleForegroundService.ACTION_STOP_TRANSLATION))
+                        .setAction(SubtitleForegroundService.ACTION_STOP))
                 },
                 onHome = {
                     app.startActivity(Intent(app, MainActivity::class.java).apply {
