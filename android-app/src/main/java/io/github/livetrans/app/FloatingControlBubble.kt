@@ -249,10 +249,12 @@ internal class FloatingControlBubble(
         }
         container.setOnTouchListener { _, event ->
             when (event.actionMasked) {
-                MotionEvent.ACTION_OUTSIDE -> if (expanded) collapsePanel()
-                MotionEvent.ACTION_UP -> if (expanded) collapsePanel()
+                MotionEvent.ACTION_OUTSIDE, MotionEvent.ACTION_UP -> {
+                    if (expanded) collapsePanel()
+                    true
+                }
+                else -> false
             }
-            false
         }
         runCatching { wm.addView(container, window) }.onSuccess {
             root = container
