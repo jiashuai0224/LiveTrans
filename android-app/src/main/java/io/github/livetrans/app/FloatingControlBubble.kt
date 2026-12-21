@@ -74,7 +74,7 @@ internal class FloatingControlBubble(
                 val targetY = lp.topMargin + child.height.coerceAtLeast(dp(38)) / 2f
                 child.animate().cancel()
                 child.animate().alpha(0f).scaleX(0.72f).scaleY(0.72f)
-                    .translationX((if (bubbleOnRight) dp(168) else dp(20)).toFloat() - targetX)
+                    .translationX((if (bubbleOnRight) dp(168) else -dp(20)).toFloat() - targetX)
                     .translationY(dp(66).toFloat() - targetY)
                     .setStartDelay((lastIndex - index).coerceAtLeast(0) * 22L)
                     .setDuration(210L)
@@ -245,7 +245,7 @@ internal class FloatingControlBubble(
             orbView = orb
             controlPanel = panel
             val menuWindow = WindowManager.LayoutParams(
-                dp(188), dp(132), WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+                dp(148), dp(132), WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
                 WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL,
                 PixelFormat.TRANSLUCENT
             ).apply { gravity = Gravity.TOP or Gravity.LEFT }
@@ -381,15 +381,15 @@ internal class FloatingControlBubble(
         val screenWidth = app.resources.displayMetrics.widthPixels
         val screenHeight = app.resources.displayMetrics.heightPixels
         val orbLeft = if (bubbleOnRight) screenWidth - orbLayout.x - dp(40) else orbLayout.x
-        menuLayout.x = (orbLeft - if (bubbleOnRight) dp(148) else dp(20))
-            .coerceIn(0, (screenWidth - dp(188)).coerceAtLeast(0))
+        menuLayout.x = (orbLeft + if (bubbleOnRight) -dp(148) else dp(40))
+            .coerceIn(0, (screenWidth - dp(148)).coerceAtLeast(0))
         menuLayout.y = (orbLayout.y - dp(46)).coerceIn(0, (screenHeight - dp(132)).coerceAtLeast(0))
         controlPanel?.let { view -> runCatching { wm.updateViewLayout(view, menuLayout) } }
     }
 
     private fun animatePanelOpen() {
         val panel = controlPanel ?: return
-        val centerX = (if (bubbleOnRight) dp(168) else dp(20)).toFloat()
+        val centerX = (if (bubbleOnRight) dp(168) else -dp(20)).toFloat()
         val centerY = dp(66).toFloat()
         for (index in 0 until panel.childCount) {
             val child = panel.getChildAt(index)
