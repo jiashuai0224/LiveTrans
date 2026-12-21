@@ -1,6 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <layer-list xmlns:android="http://schemas.android.com/apk/res/android">
-    <!-- Keep the source artwork at its original aspect ratio. Negative insets
-         enlarged it beyond the adaptive-icon safe area and clipped the design. -->
-    <item android:drawable="@drawable/ic_launcher_reference" />
+    <!-- Crop only the plain white outer margin of the source artwork.
+         The colored rounded-square mark remains fully visible at launcher size. -->
+    <item
+        android:drawable="@drawable/ic_launcher_reference"
+        android:left="-7dp"
+        android:top="-7dp"
+        android:right="-7dp"
+        android:bottom="-7dp" />
 </layer-list>
