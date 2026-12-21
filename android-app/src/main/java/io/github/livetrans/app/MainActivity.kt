@@ -202,7 +202,7 @@ class MainActivity : ComponentActivity() {
                     backgroundTintList = null
                     background = android.graphics.drawable.GradientDrawable().apply {
                         cornerRadius = dp(14).toFloat()
-                        setColor(if (selected) 0x66E1F3FF.toInt() else 0x33FFFFFF.toInt())
+                        setColor(if (selected) 0x33E1F3FF.toInt() else 0x00FFFFFF.toInt())
                         setStroke(dp(if (selected) 2 else 1), if (selected) 0x8869BCEB.toInt() else 0x55FFFFFF.toInt())
                     }
                     setOnClickListener { showPage(tab) }
@@ -279,7 +279,7 @@ class MainActivity : ComponentActivity() {
             clipToPadding = false
             setPadding(dp(14), dp(12), dp(14), dp(12))
             background = android.graphics.drawable.GradientDrawable().apply {
-                setColor(0x44FFFFFF.toInt())
+                setColor(0x00FFFFFF.toInt())
                 cornerRadius = dp(14).toFloat()
                 setStroke(dp(1), 0x55FFFFFF.toInt())
             }
@@ -291,7 +291,7 @@ class MainActivity : ComponentActivity() {
             minimumHeight = dp(132)
             background = android.graphics.drawable.GradientDrawable(
                 android.graphics.drawable.GradientDrawable.Orientation.TOP_BOTTOM,
-                intArrayOf(0x8855555E.toInt(), 0x8825252B.toInt())
+                intArrayOf(0x6655555E.toInt(), 0x6625252B.toInt())
             ).apply { cornerRadius = dp(10).toFloat() }
         }
         val previewHolder = FrameLayout(this).apply {
@@ -365,7 +365,7 @@ class MainActivity : ComponentActivity() {
                     setPadding(dp(8), dp(7), dp(8), dp(7))
                     background = android.graphics.drawable.GradientDrawable().apply {
                         cornerRadius = dp(22).toFloat()
-                        setColor(0x55FFFFFF.toInt())
+                        setColor(0x00FFFFFF.toInt())
                         setStroke(dp(if (chosen) 2 else 1), if (chosen) 0xAAFFFFFF.toInt() else 0x55FFFFFF.toInt())
                     }
                     contentDescription = palette.name + if (chosen) "，已选" else ""
@@ -583,7 +583,7 @@ class MainActivity : ComponentActivity() {
             backgroundTintList = null
             background = android.graphics.drawable.GradientDrawable().apply {
                 cornerRadius = dp(16).toFloat()
-                setColor(if (accent) 0xFF5145E5.toInt() else 0x55FFFFFF.toInt())
+                setColor(if (accent) 0xFF5145E5.toInt() else 0x00FFFFFF.toInt())
                 if (!accent) setStroke(dp(1), 0x66FFFFFF.toInt())
             }
             setTextColor(if (accent) 0xFFFFFFFF.toInt() else 0xFF202A35.toInt())
@@ -602,7 +602,7 @@ class MainActivity : ComponentActivity() {
         }, matchWidth())
         apiKeyInput.background = android.graphics.drawable.GradientDrawable().apply {
             cornerRadius = dp(14).toFloat()
-            setColor(0x55FFFFFF.toInt())
+            setColor(0x22FFFFFF.toInt())
             setStroke(dp(1), 0x66FFFFFF.toInt())
         }
         apiKeyInput.setPadding(dp(14), dp(12), dp(14), dp(12))
@@ -682,7 +682,7 @@ class MainActivity : ComponentActivity() {
             setPadding(dp(12), dp(4), dp(12), dp(4))
             background = android.graphics.drawable.GradientDrawable().apply {
                 cornerRadius = dp(18).toFloat()
-                setColor(0x55FFFFFF.toInt())
+                setColor(0x00FFFFFF.toInt())
                 setStroke(dp(1), 0x66FFFFFF.toInt())
             }
         }
@@ -854,7 +854,7 @@ class MainActivity : ComponentActivity() {
             setPadding(dp(14), dp(10), dp(14), dp(10))
             background = android.graphics.drawable.GradientDrawable().apply {
                 cornerRadius = dp(18).toFloat()
-                setColor(0x55FFFFFF.toInt())
+                setColor(0x00FFFFFF.toInt())
                 setStroke(dp(1), 0x66FFFFFF.toInt())
             }
         }
@@ -865,7 +865,8 @@ class MainActivity : ComponentActivity() {
             backgroundTintList = null
             background = android.graphics.drawable.GradientDrawable().apply {
                 cornerRadius = dp(14).toFloat()
-                setColor(0x55FFFFFF.toInt())
+                setColor(0x00FFFFFF.toInt())
+                setStroke(dp(1), 0x55FFFFFF.toInt())
             }
             elevation = 0f
             translationZ = 0f
