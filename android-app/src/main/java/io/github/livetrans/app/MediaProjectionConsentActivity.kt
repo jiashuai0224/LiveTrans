@@ -1,7 +1,7 @@
 package io.github.livetrans.app
 
 import android.Manifest
-import android.app.MediaProjectionManager
+import android.media.projection.MediaProjectionManager
 import android.content.Intent
 import android.os.Bundle
 import android.provider.Settings

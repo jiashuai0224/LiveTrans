@@ -913,8 +913,11 @@ class MainActivity : ComponentActivity() {
                     val canRequestProjectionInPlace = key.isNotBlank() &&
                         checkSelfPermission(Manifest.permission.RECORD_AUDIO) == android.content.pm.PackageManager.PERMISSION_GRANTED &&
                         OverlayPermissionCompat.hasPermission(app) && hasNotificationListenerAccess()
-                    if (canRequestProjectionInPlace) {
+                    val keySaved = if (canRequestProjectionInPlace) runCatching {
                         vault.save(key)
+                        true
+                    }.getOrDefault(false) else false
+                    if (canRequestProjectionInPlace && keySaved) {
                         app.startActivity(Intent(app, MediaProjectionConsentActivity::class.java).apply {
                             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                             putExtra(MediaProjectionConsentActivity.EXTRA_API_KEY, key)
