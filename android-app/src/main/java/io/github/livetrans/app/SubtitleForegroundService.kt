@@ -630,6 +630,12 @@ class SubtitleForegroundService : Service() {
     }
 
     override fun onTaskRemoved(rootIntent: Intent?) {
+        if (rootIntent?.component?.className == MediaProjectionConsentActivity::class.java.name) {
+            // The transparent consent task is intentionally short-lived; finishing it must not
+            // release the app-session projection retained by this foreground service.
+            super.onTaskRemoved(rootIntent)
+            return
+        }
         DiagnosticLogger.info(this, "Service", "App task removed; releasing retained MediaProjection")
         stopRuntime()
         stopForeground(STOP_FOREGROUND_REMOVE)
