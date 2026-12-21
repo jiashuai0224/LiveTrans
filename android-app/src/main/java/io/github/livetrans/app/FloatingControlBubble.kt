@@ -288,7 +288,7 @@ internal class FloatingControlBubble(
 
         // Arrange controls on an arc around the main orb.
         val buttonSize = dp(38)
-        val centerX = if (bubbleOnRight) dp(168) else -dp(24)
+        val centerX = if (bubbleOnRight) dp(168) else dp(20)
         val centerY = dp(66)
         val radius = dp(58)
         val angles = when (actions.size) {
@@ -343,7 +343,7 @@ internal class FloatingControlBubble(
 
     private fun animatePanelOpen() {
         val panel = controlPanel ?: return
-        val centerX = (if (bubbleOnRight) dp(168) else -dp(24)).toFloat()
+        val centerX = (if (bubbleOnRight) dp(168) else dp(20)).toFloat()
         val centerY = dp(66).toFloat()
         for (index in 0 until panel.childCount) {
             val child = panel.getChildAt(index)
