@@ -265,7 +265,7 @@ internal class FloatingControlBubble(
         val radius = dp(58)
         val angles = when (actions.size) {
             1 -> listOf(180.0)
-            2 -> listOf(145.0, 215.0)
+            2 -> listOf(145.0, 235.0)
             3 -> listOf(135.0, 180.0, 225.0)
             else -> listOf(125.0, 165.0, 205.0, 245.0)
         }
