@@ -119,6 +119,10 @@ internal class FloatingControlBubble(
             clipToPadding = false
         }
         controlPanel = panel
+        panel.setOnTouchListener { _, event ->
+            if (event.actionMasked == MotionEvent.ACTION_UP && expanded) collapsePanel()
+            true
+        }
         rebuildControlPanel()
 
         val orb = BubbleIconView(app, "voice").apply {
