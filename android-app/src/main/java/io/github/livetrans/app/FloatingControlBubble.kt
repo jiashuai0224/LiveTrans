@@ -74,7 +74,7 @@ internal class FloatingControlBubble(
                 val targetY = lp.topMargin + child.height.coerceAtLeast(dp(38)) / 2f
                 child.animate().cancel()
                 child.animate().alpha(0f).scaleX(0.72f).scaleY(0.72f)
-                    .translationX((if (bubbleOnRight) dp(168) else -dp(24)).toFloat() - targetX)
+                    .translationX((if (bubbleOnRight) dp(168) else dp(20)).toFloat() - targetX)
                     .translationY(dp(66).toFloat() - targetY)
                     .setStartDelay((lastIndex - index).coerceAtLeast(0) * 22L)
                     .setDuration(210L)
@@ -158,7 +158,6 @@ internal class FloatingControlBubble(
                                 }
                                 root?.let { view -> runCatching { wm.updateViewLayout(view, layout) } }
                                 if (expanded) updatePanelWindowPosition()
-                                if (expanded) updatePanelWindowPosition()
                             }
                         }
                         true
@@ -205,7 +204,6 @@ internal class FloatingControlBubble(
                                 collapsePanel()
                             } else {
                                 expanded = true
-                                panel.visibility = View.VISIBLE
                                 updatePanelWindowPosition()
                                 panel.visibility = View.VISIBLE
                                 showDimLayer()
