@@ -323,8 +323,9 @@ internal class FloatingControlBubble(
         val layout = params ?: return
         val view = root ?: return
         val animator = android.animation.ValueAnimator.ofInt(startX, 0).apply {
-            duration = 420L
-            interpolator = PathInterpolator(0.22f, 1f, 0.36f, 1f)
+            // A slower, eased dock keeps the release motion deliberate rather than snapping.
+            duration = 680L
+            interpolator = PathInterpolator(0.18f, 0.72f, 0.24f, 1f)
             addUpdateListener {
                 layout.x = it.animatedValue as Int
                 runCatching { wm.updateViewLayout(view, layout) }
@@ -558,7 +559,13 @@ internal class FloatingControlBubble(
                 paint.color = 0xFFFFFFFF.toInt()
                 canvas.drawCircle(cx, cy, radius, paint)
                 val iconRadius = radius * 0.68f
+                // Keep the supplied start-symbol silhouette, but render it in the
+                // exact accent color used by the other radial-menu controls.
+                paint.colorFilter = android.graphics.PorterDuffColorFilter(
+                    accentColor, android.graphics.PorterDuff.Mode.SRC_IN
+                )
                 canvas.drawBitmap(startIconBitmap, null, RectF(cx - iconRadius, cy - iconRadius, cx + iconRadius, cy + iconRadius), paint)
+                paint.colorFilter = null
                 return
             }
             paint.color = fillColor
@@ -595,16 +602,33 @@ internal class FloatingControlBubble(
                     }
                 }
                 "play" -> {
-                    canvas.drawRoundRect(
-                        cx - unit * 0.82f, cy - unit * 0.52f,
-                        cx + unit * 0.35f, cy + unit * 0.52f,
-                        unit * 0.12f, unit * 0.12f, paint
-                    )
+                    // Rounded triangular play mark, using the same filled,
+                    // compact visual weight and accent color as the pause bars.
                     canvas.drawPath(Path().apply {
-                        moveTo(cx + unit * 0.35f, cy - unit * 0.30f)
-                        lineTo(cx + unit * 0.95f, cy - unit * 0.65f)
-                        lineTo(cx + unit * 0.95f, cy + unit * 0.65f)
-                        lineTo(cx + unit * 0.35f, cy + unit * 0.30f)
+                        moveTo(cx + unit * 0.88f, cy)
+                        cubicTo(
+                            cx + unit * 0.88f, cy + unit * 0.16f,
+                            cx + unit * 0.76f, cy + unit * 0.25f,
+                            cx + unit * 0.60f, cy + unit * 0.34f
+                        )
+                        lineTo(cx - unit * 0.48f, cy + unit * 0.86f)
+                        cubicTo(
+                            cx - unit * 0.72f, cy + unit * 0.98f,
+                            cx - unit * 0.86f, cy + unit * 0.84f,
+                            cx - unit * 0.86f, cy + unit * 0.58f
+                        )
+                        lineTo(cx - unit * 0.86f, cy - unit * 0.58f)
+                        cubicTo(
+                            cx - unit * 0.86f, cy - unit * 0.84f,
+                            cx - unit * 0.72f, cy - unit * 0.98f,
+                            cx - unit * 0.48f, cy - unit * 0.86f
+                        )
+                        lineTo(cx + unit * 0.60f, cy - unit * 0.34f)
+                        cubicTo(
+                            cx + unit * 0.76f, cy - unit * 0.25f,
+                            cx + unit * 0.88f, cy - unit * 0.16f,
+                            cx + unit * 0.88f, cy
+                        )
                         close()
                     }, paint)
                 }
