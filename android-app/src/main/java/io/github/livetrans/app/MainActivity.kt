@@ -587,7 +587,7 @@ class MainActivity : ComponentActivity() {
                 setColor(if (accent) 0xFFE8E1FF.toInt() else 0xFFF0F1F4.toInt())
                 if (!accent) setStroke(dp(1), 0xFFE0E3E8.toInt())
             }
-            setTextColor(if (accent) 0xFF5145E5.toInt() else 0xFF202A35.toInt())
+            setTextColor(if (accent) 0xFFFFFFFF.toInt() else 0xFF202A35.toInt())
             setOnClickListener { onClick() }
         }
 
