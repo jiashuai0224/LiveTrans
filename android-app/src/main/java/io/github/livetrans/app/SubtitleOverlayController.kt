@@ -325,7 +325,8 @@ class SubtitleOverlayController(
             }
         }
         panel.addView(handle, FrameLayout.LayoutParams(dp(28), dp(28), gravity).apply {
-            setMargins(dp(3), dp(3), dp(3), dp(3))
+            // Keep resize marks close to their respective card corners.
+            setMargins(0, 0, 0, 0)
         })
         cornerHandles += handle
     }
