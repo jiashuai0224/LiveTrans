@@ -44,6 +44,7 @@ class SubtitleOverlayController(
     }
     private var root: LinearLayout? = null
     private var cardPanel: FrameLayout? = null
+    private var cardBackground: GradientDrawable? = null
     private var scroll: ScrollView? = null
     private var content: SubtitleCardView? = null
     private var toolbar: LinearLayout? = null
@@ -145,8 +146,9 @@ class SubtitleOverlayController(
         }
 
         // SimulSub structure: caption card and toolbar are separate vertical siblings.
+        val cardBg = GradientDrawable().apply { cornerRadius = dp(12).toFloat() }
         val card = FrameLayout(appContext).apply {
-            background = GradientDrawable().apply { cornerRadius = dp(12).toFloat() }
+            background = cardBg
             // In automatic-height mode the scroll view must wrap its actual text
             // content. MATCH_PARENT here can make a transparent card/window occupy the
             // full AT_MOST measurement area, intercepting taps below the visible captions.
@@ -220,6 +222,7 @@ class SubtitleOverlayController(
         windowManager.addView(panel, params)
         root = panel
         cardPanel = card
+        cardBackground = cardBg
         scroll = scroller
         content = text
         toolbar = tools
@@ -397,6 +400,10 @@ class SubtitleOverlayController(
         val appliedHeightDelta = newHeight - resizeStartHeight
         if (!top) params.y = resizeStartWindowY - appliedHeightDelta
 
+        // Once a corner is dragged, make the entire resized card a real touch target,
+        // including the blank background below/around the translated text.
+        prefs.edit().putBoolean(SubtitleAppearancePrefs.HEIGHT_MANUAL, true).apply()
+        scroll?.layoutParams = scroll?.layoutParams?.apply { height = FrameLayout.LayoutParams.MATCH_PARENT }
         cardPanel?.layoutParams = cardPanel?.layoutParams?.apply { height = newHeight }
         updateWindowHeight(newHeight)
         root?.let { runCatching { windowManager.updateViewLayout(it, params) } }
@@ -506,6 +513,7 @@ class SubtitleOverlayController(
         // Match SimulSub's card styling; idle overlay keeps only the text and shadow visible.
         card.applyStyle(fontSize(), palette, 0,
             prefs.getInt(SubtitleAppearancePrefs.TEXT_ALIGNMENT, 1))
+        applyFullCardBackground(palette, 0)
         root?.invalidate()
         root?.post {
             val panel = root ?: return@post
@@ -515,6 +523,14 @@ class SubtitleOverlayController(
                 runCatching { windowManager.updateViewLayout(panel, params) }
             }
         }
+    }
+
+    private fun applyFullCardBackground(paletteIndex: Int, alphaPercent: Int) {
+        val palette = SubtitleCardView.PALETTES[paletteIndex.coerceIn(SubtitleCardView.PALETTES.indices)]
+        val alpha = (alphaPercent.coerceIn(0, 100) * 255 / 100) shl 24
+        cardBackground?.setColor((palette.background and 0x00FFFFFF) or alpha)
+        cardBackground?.setStroke(dp(1), if (alphaPercent >= 20) 0x1AFFFFFF else Color.TRANSPARENT)
+        cardPanel?.invalidate()
     }
 
     private fun applyWindowSize() {
@@ -551,6 +567,7 @@ class SubtitleOverlayController(
             .coerceIn(SubtitleCardView.PALETTES.indices)
         content?.applyStyle(fontSize(), palette, alpha,
             prefs.getInt(SubtitleAppearancePrefs.TEXT_ALIGNMENT, 1))
+        applyFullCardBackground(palette, alpha)
         updateCornerVisibility()
         root?.invalidate()
         handler.postDelayed({
@@ -663,6 +680,7 @@ class SubtitleOverlayController(
         runCatching { windowManager.removeView(current) }
         root = null
         cardPanel = null
+        cardBackground = null
         scroll = null
         content = null
         toolbar = null
