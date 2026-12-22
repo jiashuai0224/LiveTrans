@@ -243,8 +243,6 @@ class SubtitleOverlayController(
         addView(toolbarRow(
             tool("A−") { adjustFont(-1f) },
             tool("A+") { adjustFont(1f) },
-            tool("背景−") { adjustAlpha(-15) },
-            tool("背景+") { adjustAlpha(15) },
             tool("主题") { cyclePalette() },
         ))
         addView(toolbarRow(
@@ -455,7 +453,6 @@ class SubtitleOverlayController(
         tools.removeAllViews()
         tools.addView(toolbarRow(
             tool("A−") { adjustFont(-1f) }, tool("A+") { adjustFont(1f) },
-            tool("背景−") { adjustAlpha(-15) }, tool("背景+") { adjustAlpha(15) },
             tool("主题") { cyclePalette() },
         ))
         tools.addView(toolbarRow(
