@@ -62,6 +62,8 @@ class SubtitleOverlayController(
     private var renderGeneration = AtomicLong(0L)
     private var dragRawX = 0f
     private var dragRawY = 0f
+    private var downRawX = 0f
+    private var downRawY = 0f
     private var dragStartX = 0
     private var dragStartY = 0
     private var draggingFromContent = false
@@ -103,45 +105,43 @@ class SubtitleOverlayController(
                 val child = (view as ScrollView).getChildAt(0)
                 pinnedToBottom = child == null || scrollY + view.height >= child.height - dp(24)
             }
-            isLongClickable = true
+            // The ScrollView fills the caption card, so it must own the gesture stream.
+            // Returning true here deliberately prevents ScrollView from consuming drags as scrolls.
             setOnTouchListener { _, event ->
                 when (event.actionMasked) {
                     MotionEvent.ACTION_DOWN -> {
                         revealBackground()
                         dragRawX = event.rawX
                         dragRawY = event.rawY
+                        downRawX = event.rawX
+                        downRawY = event.rawY
                         draggingFromContent = false
-                        handler.removeCallbacks(startContentDrag)
-                        if (!locked) handler.postDelayed(startContentDrag, LONG_PRESS_DRAG_MS)
-                        false
+                        true
                     }
                     MotionEvent.ACTION_MOVE -> {
-                        if (draggingFromContent && !locked) {
-                            val dx = event.rawX - dragRawX
-                            val dy = event.rawY - dragRawY
-                            moveWindow(dx, dy)
+                        val dx = event.rawX - dragRawX
+                        val dy = event.rawY - dragRawY
+                        if (!locked && (kotlin.math.abs(event.rawX - downRawX) > dp(8) ||
+                                    kotlin.math.abs(event.rawY - downRawY) > dp(8))) {
+                            draggingFromContent = true
+                            if (dx != 0f || dy != 0f) moveWindow(dx, dy)
                             dragRawX = event.rawX
                             dragRawY = event.rawY
-                            true
-                        } else {
-                            if (kotlin.math.abs(event.rawX - dragRawX) > dp(10) ||
-                                kotlin.math.abs(event.rawY - dragRawY) > dp(10)
-                            ) handler.removeCallbacks(startContentDrag)
-                            false
                         }
+                        true
                     }
                     MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
-                        handler.removeCallbacks(startContentDrag)
                         if (draggingFromContent) {
-                            draggingFromContent = false
                             persistWindowPosition()
-                            true
-                        } else false
+                            draggingFromContent = false
+                        } else if (event.actionMasked == MotionEvent.ACTION_UP) {
+                            toggleToolbar()
+                        }
+                        true
                     }
-                    else -> false
+                    else -> true
                 }
             }
-            setOnClickListener { revealBackground(); toggleToolbar() }
         }
 
         // SimulSub structure: caption card and toolbar are separate vertical siblings.
@@ -200,38 +200,8 @@ class SubtitleOverlayController(
             Gravity.BOTTOM or Gravity.RIGHT
         ).apply { setMargins(0, 0, dp(8), dp(8)) })
 
-        card.setOnTouchListener { _, event ->
-            when (event.actionMasked) {
-                MotionEvent.ACTION_DOWN -> {
-                    revealBackground()
-                    dragRawX = event.rawX
-                    dragRawY = event.rawY
-                    draggingFromContent = false
-                    true
-                }
-                MotionEvent.ACTION_MOVE -> {
-                    val dx = event.rawX - dragRawX
-                    val dy = event.rawY - dragRawY
-                    if (!locked && (kotlin.math.abs(dx) > dp(8) || kotlin.math.abs(dy) > dp(8))) {
-                        draggingFromContent = true
-                        moveWindow(dx, dy)
-                        dragRawX = event.rawX
-                        dragRawY = event.rawY
-                    }
-                    true
-                }
-                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
-                    if (draggingFromContent) {
-                        persistWindowPosition()
-                        draggingFromContent = false
-                    } else if (event.actionMasked == MotionEvent.ACTION_UP) {
-                        toggleToolbar()
-                    }
-                    true
-                }
-                else -> true
-            }
-        }
+        // Gesture handling is attached to the full-size ScrollView above; the card
+        // listener used to be shadowed by that child and never received caption touches.
 
         val width = prefs.getInt(SubtitleAppearancePrefs.WINDOW_WIDTH,
             (appContext.resources.displayMetrics.widthPixels * 0.92f).toInt())
