@@ -34,7 +34,13 @@ internal class SubtitleCardView(context: Context) : TextView(context) {
         applyStyle(13f, 0, 78)
     }
 
-    fun applyStyle(sizeSp: Float, paletteIndex: Int, alphaPercent: Int, alignment: Int = 1) {
+    fun applyStyle(
+        sizeSp: Float,
+        paletteIndex: Int,
+        alphaPercent: Int,
+        alignment: Int = 1,
+        drawBackground: Boolean = true,
+    ) {
         gravity = (when (alignment.coerceIn(0, 2)) {
             0 -> Gravity.LEFT
             2 -> Gravity.RIGHT
@@ -44,16 +50,25 @@ internal class SubtitleCardView(context: Context) : TextView(context) {
         setTextSize(TypedValue.COMPLEX_UNIT_SP, sizeSp.coerceIn(5f, 36f))
         setTextColor(palette.foreground)
         val alpha = alphaPercent.coerceIn(0, 100)
-        // The floating card container paints the full subtitle background.
-        // Keep this TextView transparent so the theme is not limited to glyph bounds.
-        cardBackground.setColor(Color.TRANSPARENT)
+        // The in-app appearance preview draws the original rounded subtitle background.
+        // The floating overlay delegates its full-card background to the outer container.
+        cardBackground.setColor(
+            if (drawBackground) {
+                (palette.background and 0x00FFFFFF) or ((alpha * 255 / 100) shl 24)
+            } else {
+                Color.TRANSPARENT
+            }
+        )
         if (palette.shadow) {
             val radius = if (alpha < 20) dp(4f).toFloat() else dp(3f).toFloat()
             setShadowLayer(radius, 0f, dp(1f).toFloat(), 0xEE000000.toInt())
         } else {
             setShadowLayer(0f, 0f, 0f, Color.TRANSPARENT)
         }
-        cardBackground.setStroke(dp(0.5f).coerceAtLeast(1), Color.TRANSPARENT)
+        cardBackground.setStroke(
+            dp(0.5f).coerceAtLeast(1),
+            if (drawBackground && palette.shadow && alpha >= 20) 0x1AFFFFFF else Color.TRANSPARENT
+        )
         invalidate()
     }
 
