@@ -265,7 +265,7 @@ class SubtitleForegroundService : Service() {
                         compositeSource?.selectSource(AudioSourceKind.LSPOSED_HOOK)
                         val currentKey = activeBridge.activeSession()?.mediaKey
                         if (currentKey != mediaKey) {
-                            val token = activeBridge.beginMedia(mediaKey, GeminiLiveConfig(key), listener!!)
+                            val token = activeBridge.beginMedia(mediaKey, GeminiLiveConfig(key), listener!!, acceptAudio = !subtitlesPaused)
                             DiagnosticLogger.info(this@SubtitleForegroundService, "MediaIdentity",
                                 "TikTok MediaSession detected with fresh Hook PCM; keeping LSPOSED_HOOK source and binding media identity key=${mediaKey.value} token=$token")
                         } else {
@@ -277,7 +277,7 @@ class SubtitleForegroundService : Service() {
                         // No fresh Hook PCM is available: use Android Playback Capture as fallback.
                         compositeSource?.selectSource(AudioSourceKind.ANDROID_PLAYBACK)
                         Log.i(TAG, "TikTok media session detected; selecting Android playback PCM source: ${mediaKey.value}; hookTimestamp=${hookAudioSource?.latestCaptureTimestampMs()} playbackTimestamp=${compositeSource?.latestCaptureTimestampMs()}")
-                        val token = activeBridge.beginMedia(mediaKey, GeminiLiveConfig(key), listener!!)
+                        val token = activeBridge.beginMedia(mediaKey, GeminiLiveConfig(key), listener!!, acceptAudio = !subtitlesPaused)
                         Log.i(TAG, "TikTok media session started token=$token")
                     }
                     mediaKey == null && recentHookAudio -> {
@@ -291,7 +291,7 @@ class SubtitleForegroundService : Service() {
                     else -> {
                         compositeSource?.selectSource(AudioSourceKind.ANDROID_PLAYBACK)
                         Log.i(TAG, "Starting Android playback translation session: ${mediaKey.value}; playbackTimestamp=${compositeSource?.latestCaptureTimestampMs()}")
-                        val token = activeBridge.beginMedia(mediaKey, GeminiLiveConfig(key), listener!!)
+                        val token = activeBridge.beginMedia(mediaKey, GeminiLiveConfig(key), listener!!, acceptAudio = !subtitlesPaused)
                         Log.i(TAG, "Android playback media session started token=$token")
                     }
                 }
@@ -380,7 +380,7 @@ class SubtitleForegroundService : Service() {
         overlay?.clear()
         DiagnosticLogger.info(this, "SubtitleOverlay", "Cleared overlay before automatic TikTok video epoch switch track=" + trackId + " forceBoundary=" + forceBoundary)
         activeBridge.stopMedia(activeListener)
-        val token = activeBridge.beginMedia(key, GeminiLiveConfig(apiKey ?: return), activeListener)
+        val token = activeBridge.beginMedia(key, GeminiLiveConfig(apiKey ?: return), activeListener, acceptAudio = !subtitlesPaused)
         DiagnosticLogger.info(this, "MediaIdentity", "Auto TikTok video session started key=" + key.value + " token=" + token + " source=LSPOSED_HOOK")
     }
 
