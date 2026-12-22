@@ -100,38 +100,25 @@ class SubtitleOverlayController(
                 val child = (view as ScrollView).getChildAt(0)
                 pinnedToBottom = child == null || scrollY + view.height >= child.height - dp(24)
             }
-            setOnClickListener { revealBackground(); toggleToolbar() }
             setOnTouchListener { _, event ->
                 when (event.actionMasked) {
                     MotionEvent.ACTION_DOWN -> {
                         revealBackground()
-                        if (!locked) {
-                            dragRawX = event.rawX
-                            dragRawY = event.rawY
-                            windowParams?.let { dragStartX = it.x; dragStartY = it.y }
-                            handler.removeCallbacks(startContentDrag)
-                            handler.postDelayed(startContentDrag, LONG_PRESS_DRAG_MS)
-                        }
-                        false
+                        dragRawX = event.rawX
+                        dragRawY = event.rawY
+                        true
                     }
                     MotionEvent.ACTION_MOVE -> {
-                        if (draggingFromContent) {
-                            val params = windowParams
-                            if (params != null) {
-                                params.x = dragStartX + (event.rawX - dragRawX).toInt()
-                                params.y = dragStartY - (event.rawY - dragRawY).toInt()
-                                root?.let { runCatching { windowManager.updateViewLayout(it, params) } }
-                            }
+                        if (draggingFromContent && !locked) {
+                            val dx = event.rawX - dragRawX
+                            val dy = event.rawY - dragRawY
+                            moveWindow(dx, dy)
+                            dragRawX = event.rawX
+                            dragRawY = event.rawY
                             true
-                        } else {
-                            if (kotlin.math.abs(event.rawX - dragRawX) > dp(10) ||
-                                kotlin.math.abs(event.rawY - dragRawY) > dp(10)
-                            ) handler.removeCallbacks(startContentDrag)
-                            false
-                        }
+                        } else false
                     }
                     MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
-                        handler.removeCallbacks(startContentDrag)
                         if (draggingFromContent) {
                             draggingFromContent = false
                             persistWindowPosition()
@@ -141,6 +128,14 @@ class SubtitleOverlayController(
                     else -> false
                 }
             }
+            setOnLongClickListener {
+                if (!locked) {
+                    draggingFromContent = true
+                    revealBackground()
+                    true
+                } else false
+            }
+            setOnClickListener { revealBackground(); toggleToolbar() }
         }
 
         // SimulSub structure: caption card and toolbar are separate vertical siblings.
@@ -200,22 +195,35 @@ class SubtitleOverlayController(
         ).apply { setMargins(0, 0, dp(8), dp(8)) })
 
         card.setOnTouchListener { _, event ->
-            if (event.actionMasked == MotionEvent.ACTION_DOWN) {
-                revealBackground()
-                dragRawX = event.rawX
-                dragRawY = event.rawY
-                windowParams?.let { dragStartX = it.x; dragStartY = it.y }
-                true
-            } else if (event.actionMasked == MotionEvent.ACTION_MOVE && !locked) {
-                val params = windowParams
-                if (params != null) {
-                    params.x = dragStartX + (event.rawX - dragRawX).toInt()
-                    params.y = dragStartY - (event.rawY - dragRawY).toInt()
-                    runCatching { windowManager.updateViewLayout(panel, params) }
+            when (event.actionMasked) {
+                MotionEvent.ACTION_DOWN -> {
+                    revealBackground()
+                    dragRawX = event.rawX
+                    dragRawY = event.rawY
+                    draggingFromContent = false
+                    true
                 }
-                true
-            } else {
-                event.actionMasked == MotionEvent.ACTION_UP || event.actionMasked == MotionEvent.ACTION_CANCEL
+                MotionEvent.ACTION_MOVE -> {
+                    val dx = event.rawX - dragRawX
+                    val dy = event.rawY - dragRawY
+                    if (!locked && (kotlin.math.abs(dx) > dp(8) || kotlin.math.abs(dy) > dp(8))) {
+                        draggingFromContent = true
+                        moveWindow(dx, dy)
+                        dragRawX = event.rawX
+                        dragRawY = event.rawY
+                    }
+                    true
+                }
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                    if (draggingFromContent) {
+                        persistWindowPosition()
+                        draggingFromContent = false
+                    } else if (event.actionMasked == MotionEvent.ACTION_UP) {
+                        toggleToolbar()
+                    }
+                    true
+                }
+                else -> true
             }
         }
 
@@ -265,13 +273,6 @@ class SubtitleOverlayController(
             tool(if (locked) "解锁" else "锁定") { setLocked(!locked) },
             tool("停止") { onStopRequested() },
             tool("收起") { hideToolbar() },
-        ))
-        runtimeStatus = label("音频：等待  ·  Gemini：等待", 10f).apply {
-            setTextColor(0xFFE0E0E0.toInt())
-            setPadding(dp(7), dp(4), dp(7), dp(2))
-        }
-        addView(runtimeStatus, LinearLayout.LayoutParams(
-            LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
         ))
     }
 
@@ -382,12 +383,24 @@ class SubtitleOverlayController(
         val params = windowParams ?: return
         val maxW = appContext.resources.displayMetrics.widthPixels
         val maxH = (appContext.resources.displayMetrics.heightPixels * 0.4f).toInt()
-        val horizontal = if (resizeCorner == Corner.TOP_LEFT || resizeCorner == Corner.BOTTOM_LEFT) -dx else dx
-        val vertical = if (resizeCorner == Corner.TOP_LEFT || resizeCorner == Corner.TOP_RIGHT) -dy else dy
+        val left = resizeCorner == Corner.TOP_LEFT || resizeCorner == Corner.BOTTOM_LEFT
+        val top = resizeCorner == Corner.TOP_LEFT || resizeCorner == Corner.TOP_RIGHT
+        val horizontal = if (left) -dx else dx
+        val vertical = if (top) -dy else dy
+        val oldWidth = params.width
         params.width = (resizeStartWidth + horizontal.toInt()).coerceIn(dp(160), maxW)
+        if (left) params.x += (oldWidth - params.width) / 2
         val cardHeight = (resizeStartHeight + vertical.toInt()).coerceIn(dp(100), maxH)
+        if (!top) params.y += cardHeight - resizeStartHeight
         cardPanel?.layoutParams = cardPanel?.layoutParams?.apply { height = cardHeight }
         updateWindowHeight(cardHeight)
+        root?.let { runCatching { windowManager.updateViewLayout(it, params) } }
+    }
+
+    private fun moveWindow(dx: Float, dy: Float) {
+        val params = windowParams ?: return
+        params.x += dx.toInt()
+        params.y -= dy.toInt()
         root?.let { runCatching { windowManager.updateViewLayout(it, params) } }
     }
 
@@ -437,9 +450,6 @@ class SubtitleOverlayController(
             tool(if (locked) "解锁" else "锁定") { setLocked(!locked) },
             tool("停止") { onStopRequested() }, tool("收起") { hideToolbar() },
         ))
-        runtimeStatus?.let { tools.addView(it, LinearLayout.LayoutParams(
-            LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
-        )) }
     }
 
     private fun setLocked(value: Boolean) {
@@ -564,10 +574,7 @@ class SubtitleOverlayController(
         }
     }
 
-    fun setRuntimeStatus(audio: String, gemini: String, detail: String? = null) {
-        val value = "音频：$audio  ·  Gemini：$gemini" + (detail?.takeIf { it.isNotBlank() }?.let { "  ·  $it" } ?: "")
-        runtimeStatus?.post { runtimeStatus?.text = value }
-    }
+    fun setRuntimeStatus(audio: String, gemini: String, detail: String? = null) = Unit
 
     fun render(snapshot: CoordinatorSnapshot) {
         latestSnapshot = snapshot
@@ -655,7 +662,6 @@ class SubtitleOverlayController(
         content = null
         toolbar = null
         unlockChip = null
-        runtimeStatus = null
         timingStatus = null
         windowParams = null
         cornerHandles.clear()
