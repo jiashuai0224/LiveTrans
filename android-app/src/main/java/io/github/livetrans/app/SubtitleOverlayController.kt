@@ -697,7 +697,7 @@ class SubtitleOverlayController(
         private const val MAX_HISTORY_SEGMENTS = 10
         private const val EMPTY_OVERLAY_TEXT = "LiveTrans 已就绪，等待媒体音频…"
         private const val REVEAL_DURATION_MS = 3_000L
-        private const val TOOLBAR_TIMEOUT_MS = 4_000L
+        private const val TOOLBAR_TIMEOUT_MS = REVEAL_DURATION_MS
         private const val LONG_PRESS_DRAG_MS = 350L
         private const val UNLOCK_CHIP_TIMEOUT_MS = 3_000L
     }
