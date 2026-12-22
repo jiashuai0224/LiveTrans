@@ -44,19 +44,16 @@ internal class SubtitleCardView(context: Context) : TextView(context) {
         setTextSize(TypedValue.COMPLEX_UNIT_SP, sizeSp.coerceIn(5f, 36f))
         setTextColor(palette.foreground)
         val alpha = alphaPercent.coerceIn(0, 100)
-        cardBackground.setColor(
-            (palette.background and 0x00FFFFFF) or ((alpha * 255 / 100) shl 24)
-        )
+        // The floating card container paints the full subtitle background.
+        // Keep this TextView transparent so the theme is not limited to glyph bounds.
+        cardBackground.setColor(Color.TRANSPARENT)
         if (palette.shadow) {
             val radius = if (alpha < 20) dp(4f).toFloat() else dp(3f).toFloat()
             setShadowLayer(radius, 0f, dp(1f).toFloat(), 0xEE000000.toInt())
         } else {
             setShadowLayer(0f, 0f, 0f, Color.TRANSPARENT)
         }
-        cardBackground.setStroke(
-            dp(0.5f).coerceAtLeast(1),
-            if (palette.shadow && alpha >= 20) 0x1AFFFFFF else Color.TRANSPARENT
-        )
+        cardBackground.setStroke(dp(0.5f).coerceAtLeast(1), Color.TRANSPARENT)
         invalidate()
     }
 
