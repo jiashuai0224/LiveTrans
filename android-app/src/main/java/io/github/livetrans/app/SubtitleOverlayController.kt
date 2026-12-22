@@ -102,13 +102,17 @@ class SubtitleOverlayController(
                 val child = (view as ScrollView).getChildAt(0)
                 pinnedToBottom = child == null || scrollY + view.height >= child.height - dp(24)
             }
+            isLongClickable = true
             setOnTouchListener { _, event ->
                 when (event.actionMasked) {
                     MotionEvent.ACTION_DOWN -> {
                         revealBackground()
                         dragRawX = event.rawX
                         dragRawY = event.rawY
-                        true
+                        draggingFromContent = false
+                        handler.removeCallbacks(startContentDrag)
+                        if (!locked) handler.postDelayed(startContentDrag, LONG_PRESS_DRAG_MS)
+                        false
                     }
                     MotionEvent.ACTION_MOVE -> {
                         if (draggingFromContent && !locked) {
@@ -118,9 +122,15 @@ class SubtitleOverlayController(
                             dragRawX = event.rawX
                             dragRawY = event.rawY
                             true
-                        } else false
+                        } else {
+                            if (kotlin.math.abs(event.rawX - dragRawX) > dp(10) ||
+                                kotlin.math.abs(event.rawY - dragRawY) > dp(10)
+                            ) handler.removeCallbacks(startContentDrag)
+                            false
+                        }
                     }
                     MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                        handler.removeCallbacks(startContentDrag)
                         if (draggingFromContent) {
                             draggingFromContent = false
                             persistWindowPosition()
@@ -129,13 +139,6 @@ class SubtitleOverlayController(
                     }
                     else -> false
                 }
-            }
-            setOnLongClickListener {
-                if (!locked) {
-                    draggingFromContent = true
-                    revealBackground()
-                    true
-                } else false
             }
             setOnClickListener { revealBackground(); toggleToolbar() }
         }
