@@ -68,6 +68,8 @@ class SubtitleOverlayController(
     private var resizeRawY = 0f
     private var resizeStartWidth = 0
     private var resizeStartHeight = 0
+    private var resizeStartWindowX = 0
+    private var resizeStartWindowY = 0
     private var resizeCorner = Corner.BOTTOM_RIGHT
 
     private enum class Corner { TOP_LEFT, TOP_RIGHT, BOTTOM_LEFT, BOTTOM_RIGHT }
@@ -314,7 +316,11 @@ class SubtitleOverlayController(
                         resizeCorner = corner
                         resizeRawX = event.rawX
                         resizeRawY = event.rawY
-                        windowParams?.let { resizeStartWidth = it.width }
+                        windowParams?.let {
+                            resizeStartWidth = it.width
+                            resizeStartWindowX = it.x
+                            resizeStartWindowY = it.y
+                        }
                         resizeStartHeight = cardPanel?.measuredHeight?.takeIf { it > 0 } ?: dp(180)
                         true
                     }
@@ -389,9 +395,9 @@ class SubtitleOverlayController(
         val vertical = if (top) -dy else dy
         val oldWidth = params.width
         params.width = (resizeStartWidth + horizontal.toInt()).coerceIn(dp(160), maxW)
-        if (left) params.x += (oldWidth - params.width) / 2
+        if (left) params.x = resizeStartWindowX + (resizeStartWidth - params.width) / 2
         val cardHeight = (resizeStartHeight + vertical.toInt()).coerceIn(dp(100), maxH)
-        if (!top) params.y += cardHeight - resizeStartHeight
+        if (!top) params.y = resizeStartWindowY + cardHeight - resizeStartHeight
         cardPanel?.layoutParams = cardPanel?.layoutParams?.apply { height = cardHeight }
         updateWindowHeight(cardHeight)
         root?.let { runCatching { windowManager.updateViewLayout(it, params) } }
