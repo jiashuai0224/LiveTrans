@@ -513,7 +513,7 @@ class SubtitleOverlayController(
             .coerceIn(SubtitleCardView.PALETTES.indices)
         // Match SimulSub's card styling; idle overlay keeps only the text and shadow visible.
         card.applyStyle(fontSize(), palette, 0,
-            prefs.getInt(SubtitleAppearancePrefs.TEXT_ALIGNMENT, 1))
+            prefs.getInt(SubtitleAppearancePrefs.TEXT_ALIGNMENT, 1), drawBackground = false)
         applyFullCardBackground(palette, 0)
         root?.invalidate()
         root?.post {
@@ -567,7 +567,7 @@ class SubtitleOverlayController(
         val palette = prefs.getInt(SubtitleAppearancePrefs.PALETTE, 0)
             .coerceIn(SubtitleCardView.PALETTES.indices)
         content?.applyStyle(fontSize(), palette, alpha,
-            prefs.getInt(SubtitleAppearancePrefs.TEXT_ALIGNMENT, 1))
+            prefs.getInt(SubtitleAppearancePrefs.TEXT_ALIGNMENT, 1), drawBackground = false)
         applyFullCardBackground(palette, alpha)
         updateCornerVisibility()
         root?.invalidate()
