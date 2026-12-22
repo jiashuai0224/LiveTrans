@@ -12,6 +12,7 @@ import android.view.MotionEvent
 import android.view.View
 import android.view.WindowManager
 import android.widget.FrameLayout
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
@@ -307,11 +308,21 @@ class SubtitleOverlayController(
     }
 
     private fun addCornerHandle(panel: FrameLayout, glyph: String, gravity: Int, corner: Corner) {
-        val handle = label(glyph, 20f).apply {
-            this.gravity = Gravity.CENTER
-            setTextColor(Color.WHITE)
-            setPadding(dp(7), dp(2), dp(7), dp(2))
+        // Match SimulSub's small outward-facing chevron marks instead of text glyphs.
+        val rotation = when (corner) {
+            Corner.TOP_LEFT -> 225f
+            Corner.TOP_RIGHT -> 315f
+            Corner.BOTTOM_RIGHT -> 45f
+            Corner.BOTTOM_LEFT -> 135f
+        }
+        val handle = ImageView(appContext).apply {
+            setImageResource(R.drawable.ic_chevron_right)
+            rotation = rotation
+            alpha = 0.5f
+            setColorFilter(0xFFFFFFFF.toInt())
+            scaleType = ImageView.ScaleType.FIT_CENTER
             visibility = View.GONE
+            contentDescription = "拖动调整字幕框大小"
             setOnTouchListener { _, event ->
                 when (event.actionMasked) {
                     MotionEvent.ACTION_DOWN -> {
@@ -340,10 +351,10 @@ class SubtitleOverlayController(
                 }
             }
         }
-        panel.addView(handle, FrameLayout.LayoutParams(
-            FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT, gravity
-        ))
-        cornerHandles += handle
+        panel.addView(handle, FrameLayout.LayoutParams(dp(14), dp(14), gravity).apply {
+            setMargins(dp(3), dp(3), dp(3), dp(3))
+        })
+        cornerHandles += handle as? TextView ?: label("", 1f).also { it.visibility = View.GONE }
     }
 
     private val cornerHandles = mutableListOf<TextView>()
