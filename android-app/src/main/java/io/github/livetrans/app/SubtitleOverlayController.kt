@@ -309,7 +309,7 @@ class SubtitleOverlayController(
 
     private fun addCornerHandle(panel: FrameLayout, gravity: Int, corner: Corner) {
         // Match SimulSub's small outward-facing chevron marks instead of text glyphs.
-        val rotation = when (corner) {
+        val handleRotation = when (corner) {
             Corner.TOP_LEFT -> 225f
             Corner.TOP_RIGHT -> 315f
             Corner.BOTTOM_RIGHT -> 45f
@@ -317,7 +317,7 @@ class SubtitleOverlayController(
         }
         val handle = ImageView(appContext).apply {
             setImageResource(R.drawable.ic_chevron_right)
-            rotation = rotation
+            this.rotation = handleRotation
             alpha = 0.5f
             setColorFilter(0xFFFFFFFF.toInt())
             scaleType = ImageView.ScaleType.FIT_CENTER
