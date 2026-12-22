@@ -249,7 +249,6 @@ class SubtitleOverlayController(
             tool(if (paused) "继续" else "暂停") { togglePause() },
             tool(if (locked) "解锁" else "锁定") { setLocked(!locked) },
             tool("停止") { onStopRequested() },
-            tool("收起") { hideToolbar() },
         ))
     }
 
@@ -458,7 +457,7 @@ class SubtitleOverlayController(
         tools.addView(toolbarRow(
             tool(if (paused) "继续" else "暂停") { togglePause() },
             tool(if (locked) "解锁" else "锁定") { setLocked(!locked) },
-            tool("停止") { onStopRequested() }, tool("收起") { hideToolbar() },
+            tool("停止") { onStopRequested() },
         ))
     }
 
