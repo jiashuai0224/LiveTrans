@@ -403,9 +403,9 @@ class SubtitleOverlayController(
         val appliedWidthDelta = newWidth - resizeStartWidth
         params.width = newWidth
         params.x = if (left) {
-            resizeStartWindowX + appliedWidthDelta / 2
-        } else {
             resizeStartWindowX - appliedWidthDelta / 2
+        } else {
+            resizeStartWindowX + appliedWidthDelta / 2
         }
 
         // The panel is bottom-gravity aligned. A top-corner drag changes the card's
