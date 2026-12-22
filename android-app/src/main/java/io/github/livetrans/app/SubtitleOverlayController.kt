@@ -351,7 +351,7 @@ class SubtitleOverlayController(
                 }
             }
         }
-        panel.addView(handle, FrameLayout.LayoutParams(dp(14), dp(14), gravity).apply {
+        panel.addView(handle, FrameLayout.LayoutParams(dp(28), dp(28), gravity).apply {
             setMargins(dp(3), dp(3), dp(3), dp(3))
         })
         cornerHandles += handle
