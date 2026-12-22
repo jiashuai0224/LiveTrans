@@ -333,6 +333,7 @@ class SubtitleOverlayController(
                     }
                     MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
                         persistWindowSize()
+                        persistWindowPosition()
                         true
                     }
                     else -> true
@@ -394,15 +395,29 @@ class SubtitleOverlayController(
         val maxH = (appContext.resources.displayMetrics.heightPixels * 0.4f).toInt()
         val left = resizeCorner == Corner.TOP_LEFT || resizeCorner == Corner.BOTTOM_LEFT
         val top = resizeCorner == Corner.TOP_LEFT || resizeCorner == Corner.TOP_RIGHT
-        val horizontal = if (left) -dx else dx
-        val vertical = if (top) -dy else dy
-        val oldWidth = params.width
-        params.width = (resizeStartWidth + horizontal.toInt()).coerceIn(dp(160), maxW)
-        if (left) params.x = resizeStartWindowX + (resizeStartWidth - params.width) / 2
-        val cardHeight = (resizeStartHeight + vertical.toInt()).coerceIn(dp(100), maxH)
-        if (!top) params.y = resizeStartWindowY + cardHeight - resizeStartHeight
-        cardPanel?.layoutParams = cardPanel?.layoutParams?.apply { height = cardHeight }
-        updateWindowHeight(cardHeight)
+
+        // Layout gravity is BOTTOM | CENTER_HORIZONTAL. Keep the opposite edge fixed:
+        // left corners move the window right as it grows; right corners move it left.
+        val widthDelta = if (left) -dx else dx
+        val newWidth = (resizeStartWidth + widthDelta.toInt()).coerceIn(dp(160), maxW)
+        val appliedWidthDelta = newWidth - resizeStartWidth
+        params.width = newWidth
+        params.x = if (left) {
+            resizeStartWindowX + appliedWidthDelta / 2
+        } else {
+            resizeStartWindowX - appliedWidthDelta / 2
+        }
+
+        // The panel is bottom-gravity aligned. A top-corner drag changes the card's
+        // height while keeping its bottom edge fixed. A bottom-corner drag keeps the
+        // card's top edge fixed, so the window's bottom offset moves oppositely.
+        val heightDelta = if (top) -dy else dy
+        val newHeight = (resizeStartHeight + heightDelta.toInt()).coerceIn(dp(100), maxH)
+        val appliedHeightDelta = newHeight - resizeStartHeight
+        if (!top) params.y = resizeStartWindowY - appliedHeightDelta
+
+        cardPanel?.layoutParams = cardPanel?.layoutParams?.apply { height = newHeight }
+        updateWindowHeight(newHeight)
         root?.let { runCatching { windowManager.updateViewLayout(it, params) } }
     }
 
