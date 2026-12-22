@@ -354,10 +354,10 @@ class SubtitleOverlayController(
         panel.addView(handle, FrameLayout.LayoutParams(dp(14), dp(14), gravity).apply {
             setMargins(dp(3), dp(3), dp(3), dp(3))
         })
-        cornerHandles += handle as? TextView ?: label("", 1f).also { it.visibility = View.GONE }
+        cornerHandles += handle
     }
 
-    private val cornerHandles = mutableListOf<TextView>()
+    private val cornerHandles = mutableListOf<View>()
 
     private val startContentDrag = Runnable {
         if (!locked && root != null) {
