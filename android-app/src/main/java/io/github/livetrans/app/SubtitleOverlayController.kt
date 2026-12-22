@@ -184,10 +184,10 @@ class SubtitleOverlayController(
             ).apply { topMargin = dp(6) })
         }
 
-        addCornerHandle(card, "↖", Gravity.TOP or Gravity.LEFT, Corner.TOP_LEFT)
-        addCornerHandle(card, "↗", Gravity.TOP or Gravity.RIGHT, Corner.TOP_RIGHT)
-        addCornerHandle(card, "↙", Gravity.BOTTOM or Gravity.LEFT, Corner.BOTTOM_LEFT)
-        addCornerHandle(card, "↘", Gravity.BOTTOM or Gravity.RIGHT, Corner.BOTTOM_RIGHT)
+        addCornerHandle(card, Gravity.TOP or Gravity.LEFT, Corner.TOP_LEFT)
+        addCornerHandle(card, Gravity.TOP or Gravity.RIGHT, Corner.TOP_RIGHT)
+        addCornerHandle(card, Gravity.BOTTOM or Gravity.LEFT, Corner.BOTTOM_LEFT)
+        addCornerHandle(card, Gravity.BOTTOM or Gravity.RIGHT, Corner.BOTTOM_RIGHT)
 
         val unlock = label("解锁", 11f).apply {
             setPadding(dp(10), dp(5), dp(10), dp(5))
@@ -307,7 +307,7 @@ class SubtitleOverlayController(
         }
     }
 
-    private fun addCornerHandle(panel: FrameLayout, glyph: String, gravity: Int, corner: Corner) {
+    private fun addCornerHandle(panel: FrameLayout, gravity: Int, corner: Corner) {
         // Match SimulSub's small outward-facing chevron marks instead of text glyphs.
         val rotation = when (corner) {
             Corner.TOP_LEFT -> 225f
@@ -408,7 +408,7 @@ class SubtitleOverlayController(
         val top = resizeCorner == Corner.TOP_LEFT || resizeCorner == Corner.TOP_RIGHT
 
         // Layout gravity is BOTTOM | CENTER_HORIZONTAL. Keep the opposite edge fixed:
-        // left corners move the window right as it grows; right corners move it left.
+        // left corners move the window left as it grows; right corners move it right.
         val widthDelta = if (left) -dx else dx
         val newWidth = (resizeStartWidth + widthDelta.toInt()).coerceIn(dp(160), maxW)
         val appliedWidthDelta = newWidth - resizeStartWidth
