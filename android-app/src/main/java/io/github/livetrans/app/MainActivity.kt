@@ -532,22 +532,16 @@ class MainActivity : ComponentActivity() {
             setPadding(dp(6), dp(12), dp(6), dp(18))
         }, matchWidth())
 
-        host.addView(Button(this).apply {
+        host.addView(TextView(this).apply {
             text = "恢复默认"
-            isAllCaps = false
             textSize = 14f
+            gravity = Gravity.CENTER
             minHeight = dp(48)
             setPadding(dp(14), dp(8), dp(14), dp(8))
-            elevation = 0f
-            translationZ = 0f
-            stateListAnimator = null
-            backgroundTintList = null
-            background = android.graphics.drawable.GradientDrawable().apply {
-                cornerRadius = dp(16).toFloat()
-                setColor(0xFFF0F1F4.toInt())
-                setStroke(dp(1), 0xFFE0E3E8.toInt())
-            }
             setTextColor(0xFF202A35.toInt())
+            background = null
+            isClickable = true
+            isFocusable = true
             setOnClickListener {
                 fontSize = 13f
                 selectedPalette = 0
@@ -571,6 +565,7 @@ class MainActivity : ComponentActivity() {
                 }
                 buildSubtitlePage(host)
             }
+
         }, LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.WRAP_CONTENT, dp(48)
         ).apply { gravity = Gravity.END })
