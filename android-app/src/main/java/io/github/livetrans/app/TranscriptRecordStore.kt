@@ -47,13 +47,19 @@ object TranscriptRecordStore {
         }
     }
 
-    fun appendSourceTranscript(context: Context, sessionId: String, text: String) {
-        append(context, sessionId, text, true)
-    }
+    fun appendSourceTranscript(
+        context: Context,
+        sessionId: String,
+        mediaLabel: String,
+        text: String,
+    ): Boolean = append(context, sessionId, mediaLabel, text, true)
 
-    fun appendTranslationTranscript(context: Context, sessionId: String, text: String) {
-        append(context, sessionId, text, false)
-    }
+    fun appendTranslationTranscript(
+        context: Context,
+        sessionId: String,
+        mediaLabel: String,
+        text: String,
+    ): Boolean = append(context, sessionId, mediaLabel, text, false)
 
     fun clearAllRecords(context: Context): Boolean = synchronized(lock) {
         runCatching {
@@ -112,20 +118,34 @@ object TranscriptRecordStore {
         }
     }
 
-    private fun append(context: Context, sessionId: String, text: String, isSource: Boolean) {
-        if (sessionId.isBlank() || text.isBlank()) return
-        synchronized(lock) {
+    /**
+     * Materialize a record only after Gemini has produced actual transcript content.
+     * Media identity callbacks can be transient (for example during TikTok preview changes);
+     * creating records at that point would leave empty records for sessions with no transcript.
+     * The unique session ID still keeps every genuine re-entry as a separate record.
+     */
+    private fun append(
+        context: Context,
+        sessionId: String,
+        mediaLabel: String,
+        text: String,
+        isSource: Boolean,
+    ): Boolean {
+        if (sessionId.isBlank() || text.isBlank()) return false
+        return synchronized(lock) {
             runCatching {
                 ensureLoaded(context)
+                val isNewRecord = sessionId !in records
                 val record = records[sessionId] ?: SessionRecord(
                     sessionId = sessionId,
-                    mediaLabel = "媒体会话",
+                    mediaLabel = mediaLabel.ifBlank { "媒体会话" },
                     startedAt = System.currentTimeMillis(),
                 ).also { records[sessionId] = it }
                 if (isSource) record.sourceText = merge(record.sourceText, text)
                 else record.translationText = merge(record.translationText, text)
                 persist(context)
-            }
+                isNewRecord
+            }.getOrElse { false }
         }
     }
 
