@@ -999,13 +999,13 @@ class MainActivity : ComponentActivity() {
             setPadding(0, dp(12), 0, dp(8))
         }, matchWidth())
         host.addView(TextView(this).apply {
-            text = "记录本次点击开始翻译后收到的原文与中文译文。每次重新开始翻译都会清空上一轮记录，可分别导出原文和译文进行准确性对照。"
+            text = "分别连续记录本轮收到的原文和中文译文，不按句子配对。每次重新开始翻译都会清空上一轮记录，可一次性导出到同一个 TXT 文件中对照。"
             textSize = 13f
             setPadding(0, 0, 0, dp(10))
         }, matchWidth())
 
-        fun transcriptExportButton(title: String, export: () -> String) = Button(this).apply {
-            text = title
+        host.addView(Button(this).apply {
+            text = "导出原文和译文"
             isAllCaps = false
             textSize = 14f
             minHeight = dp(48)
@@ -1021,7 +1021,7 @@ class MainActivity : ComponentActivity() {
             }
             setTextColor(0xFF202A35.toInt())
             setOnClickListener {
-                runCatching { export() }
+                runCatching { TranscriptRecordStore.exportCombinedToDownloads(this@MainActivity) }
                     .onSuccess { name ->
                         statusMessage("已保存：Download/$name")
                         Toast.makeText(this@MainActivity, "已导出到 Download/$name", Toast.LENGTH_LONG).show()
@@ -1031,9 +1031,7 @@ class MainActivity : ComponentActivity() {
                         Toast.makeText(this@MainActivity, "导出失败：" + error.message, Toast.LENGTH_LONG).show()
                     }
             }
-        }
-        host.addView(transcriptExportButton("导出原文", { TranscriptRecordStore.exportSourceToDownloads(this@MainActivity) }), matchWidth())
-        host.addView(transcriptExportButton("导出中文翻译", { TranscriptRecordStore.exportTranslationToDownloads(this@MainActivity) }), matchWidth())
+        }, matchWidth())
 
         host.addView(TextView(this).apply {
             text = "诊断记录"
