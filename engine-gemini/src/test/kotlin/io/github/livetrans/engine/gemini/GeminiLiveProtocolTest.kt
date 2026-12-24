@@ -84,6 +84,10 @@ class GeminiLiveProtocolTest {
         assertTrue(instruction.contains("simplified chinese"))
         assertTrue(instruction.contains("ignore background music"))
         assertTrue(instruction.contains("output the chinese translation only"))
+        assertTrue(instruction.contains("online broadcast"))
+        assertTrue(instruction.contains("do not translate them as ordinary words"))
+        assertTrue(instruction.contains("do not complete a sentence or guess a name"))
+        assertTrue(instruction.contains("现场演出"))
     }
 
 }
