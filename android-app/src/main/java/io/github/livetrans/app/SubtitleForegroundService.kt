@@ -545,7 +545,6 @@ class SubtitleForegroundService : Service() {
         effects.forEach { effect ->
             when (effect) {
                 is CoordinatorEffect.Render -> {
-                    TranscriptRecordStore.recordSnapshot(this, effect.snapshot)
                     DiagnosticLogger.info(this, "SubtitlePipeline",
                         "Render snapshot active=" + (effect.snapshot.activeToken != null) +
                             " liveSegments=" + effect.snapshot.liveSegments.size +
