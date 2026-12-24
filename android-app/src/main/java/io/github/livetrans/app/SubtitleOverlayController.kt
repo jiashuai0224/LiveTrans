@@ -239,7 +239,7 @@ class SubtitleOverlayController(
     private fun buildToolbar(): LinearLayout = LinearLayout(appContext).apply {
         orientation = LinearLayout.VERTICAL
         background = rounded(0xEE202020.toInt(), dp(8).toFloat())
-        setPadding(dp(4), dp(3), dp(4), dp(3))
+        setPadding(dp(4), dp(2), dp(4), dp(2))
         addView(toolbarRow(
             tool("A−") { adjustFont(-1f) },
             tool("A+") { adjustFont(1f) },
@@ -255,8 +255,8 @@ class SubtitleOverlayController(
     private fun toolbarRow(vararg views: View) = LinearLayout(appContext).apply {
         orientation = LinearLayout.HORIZONTAL
         gravity = Gravity.CENTER_VERTICAL
-        views.forEach { addView(it, LinearLayout.LayoutParams(0, dp(32), 1f).apply {
-            setMargins(dp(3), dp(1), dp(3), dp(1))
+        views.forEach { addView(it, LinearLayout.LayoutParams(0, dp(28), 1f).apply {
+            setMargins(dp(2), 0, dp(2), 0)
         }) }
     }
 
