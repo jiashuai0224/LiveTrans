@@ -182,8 +182,11 @@ class SubtitleOverlayController(
                 LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
             ))
             addView(tools, LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
-            ).apply { topMargin = dp(6) })
+                (width * TOOLBAR_WIDTH_RATIO).toInt(), LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply {
+                gravity = Gravity.CENTER_HORIZONTAL
+                topMargin = dp(6)
+            })
         }
 
         addCornerHandle(card, Gravity.TOP or Gravity.LEFT, Corner.TOP_LEFT)
@@ -239,7 +242,7 @@ class SubtitleOverlayController(
     private fun buildToolbar(): LinearLayout = LinearLayout(appContext).apply {
         orientation = LinearLayout.VERTICAL
         background = rounded(0xEE202020.toInt(), dp(8).toFloat())
-        setPadding(dp(5), dp(4), dp(5), dp(4))
+        setPadding(dp(4), dp(3), dp(4), dp(3))
         addView(toolbarRow(
             tool("A−") { adjustFont(-1f) },
             tool("A+") { adjustFont(1f) },
@@ -255,8 +258,8 @@ class SubtitleOverlayController(
     private fun toolbarRow(vararg views: View) = LinearLayout(appContext).apply {
         orientation = LinearLayout.HORIZONTAL
         gravity = Gravity.CENTER_VERTICAL
-        views.forEach { addView(it, LinearLayout.LayoutParams(0, dp(34), 1f).apply {
-            setMargins(dp(2), dp(1), dp(2), dp(1))
+        views.forEach { addView(it, LinearLayout.LayoutParams(0, dp(32), 1f).apply {
+            setMargins(dp(3), dp(1), dp(3), dp(1))
         }) }
     }
 
@@ -384,6 +387,10 @@ class SubtitleOverlayController(
         val newWidth = (resizeStartWidth + widthDelta.toInt()).coerceIn(dp(160), maxW)
         val appliedWidthDelta = newWidth - resizeStartWidth
         params.width = newWidth
+        toolbar?.layoutParams = toolbar?.layoutParams?.apply {
+            width = (newWidth * TOOLBAR_WIDTH_RATIO).toInt()
+            gravity = Gravity.CENTER_HORIZONTAL
+        }
         params.x = if (left) {
             resizeStartWindowX - appliedWidthDelta / 2
         } else {
@@ -545,6 +552,10 @@ class SubtitleOverlayController(
         ).coerceIn(dp(100), (metrics.heightPixels * 0.4f).toInt())
         else LinearLayout.LayoutParams.WRAP_CONTENT
         params.width = width
+        toolbar?.layoutParams = toolbar?.layoutParams?.apply {
+            this.width = (width * TOOLBAR_WIDTH_RATIO).toInt()
+            gravity = Gravity.CENTER_HORIZONTAL
+        }
         card.layoutParams = card.layoutParams.apply { this.height = height }
         params.height = if (manualHeight) height else WindowManager.LayoutParams.WRAP_CONTENT
         if (toolbar?.visibility == View.VISIBLE) updateWindowHeight(if (manualHeight) height else card.measuredHeight)
@@ -692,6 +703,7 @@ class SubtitleOverlayController(
     companion object {
         private const val MAX_HISTORY_SEGMENTS = 10
         private const val EMPTY_OVERLAY_TEXT = "LiveTrans 已就绪，等待媒体音频…"
+        private const val TOOLBAR_WIDTH_RATIO = 0.78f
         private const val REVEAL_DURATION_MS = 3_000L
         private const val TOOLBAR_TIMEOUT_MS = REVEAL_DURATION_MS
         private const val LONG_PRESS_DRAG_MS = 350L
