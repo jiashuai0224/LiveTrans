@@ -132,8 +132,8 @@ class SubtitleForegroundService : Service() {
             return
         }
         apiKey = key
-        val transcriptReset = TranscriptRecordStore.resetForNewRun(this)
-        DiagnosticLogger.info(this, "TranscriptRecords", "New translation run transcript reset success=$transcriptReset")
+        DiagnosticLogger.info(this, "TranscriptRecords",
+            "Starting translation runtime; existing per-session transcript records are preserved")
         DiagnosticLogger.info(this, "Service", "Runtime startup sdk=" + Build.VERSION.SDK_INT + " projectionDataPresent=true apiKeyPresent=true overlayAllowed=" + OverlayPermissionCompat.hasPermission(this))
         Log.i(TAG, "Runtime startup sdk=${Build.VERSION.SDK_INT} package=$packageName projectionResultCode=$resultCode projectionDataPresent=${data != null} apiKeyPresent=${!key.isNullOrBlank()} overlaySettings=${OverlayPermissionCompat.hasPermission(this)}")
         createNotificationChannel()
@@ -451,6 +451,13 @@ class SubtitleForegroundService : Service() {
             }
             lastMediaKey = current.mediaKey
             mediaPrefs.edit().putString(PREF_LAST_MEDIA_KEY, current.mediaKey.value).apply()
+            TranscriptRecordStore.beginSession(
+                this@SubtitleForegroundService,
+                current.sessionId.value,
+                current.mediaKey.value,
+            )
+            DiagnosticLogger.info(this@SubtitleForegroundService, "TranscriptRecords",
+                "Created independent transcript record sessionId=${current.sessionId.value} media=${current.mediaKey.value}")
             applyEffects(pairer?.activate(current).orEmpty())
         }
 
@@ -473,7 +480,7 @@ class SubtitleForegroundService : Service() {
                     overlay?.setRuntimeStatus(audioRuntimeStatus, geminiRuntimeStatus)
                 }
                 is GeminiLiveEvent.InputTranscript -> {
-                    TranscriptRecordStore.appendSourceTranscript(this@SubtitleForegroundService, event.text)
+                    TranscriptRecordStore.appendSourceTranscript(this@SubtitleForegroundService, event.token.sessionId.value, event.text)
                     val capturedAt = bridge?.latestCaptureTimestampMs() ?: 0L
                     if (capturedAt > 0L) {
                         recognitionResponseLatencyMs =
@@ -484,7 +491,7 @@ class SubtitleForegroundService : Service() {
                     }
                 }
                 is GeminiLiveEvent.OutputTranscript -> {
-                    TranscriptRecordStore.appendTranslationTranscript(this@SubtitleForegroundService, event.text)
+                    TranscriptRecordStore.appendTranslationTranscript(this@SubtitleForegroundService, event.token.sessionId.value, event.text)
                     val capturedAt = bridge?.latestCaptureTimestampMs() ?: 0L
                     if (capturedAt > 0L) {
                         val totalResponse = (audioClockNowMs() - capturedAt).coerceAtLeast(0L)
