@@ -74,4 +74,16 @@ class GeminiLiveProtocolTest {
         assertEquals("你好", parsed.outputTranscript)
     }
 
+    @Test fun defaultTranslationInstructionCoversMultilingualSemanticAccuracy() {
+        val instruction = GeminiLiveConfig(apiKey = "test-key").systemInstruction.lowercase()
+        assertTrue(instruction.contains("automatically identify the language"))
+        assertTrue(instruction.contains("double negatives"))
+        assertTrue(instruction.contains("colloquial"))
+        assertTrue(instruction.contains("switch languages"))
+        assertTrue(instruction.contains("do not fabricate missing words"))
+        assertTrue(instruction.contains("simplified chinese"))
+        assertTrue(instruction.contains("ignore background music"))
+        assertTrue(instruction.contains("output the chinese translation only"))
+    }
+
 }
