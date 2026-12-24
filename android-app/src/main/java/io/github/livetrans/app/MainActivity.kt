@@ -999,7 +999,7 @@ class MainActivity : ComponentActivity() {
             setPadding(0, dp(12), 0, dp(8))
         }, matchWidth())
         host.addView(TextView(this).apply {
-            text = "分别连续记录本轮收到的原文和中文译文，不按句子配对。每次重新开始翻译都会清空上一轮记录，可一次性导出到同一个 TXT 文件中对照。"
+            text = "每次进入媒体会话都会创建独立记录；再次进入同一个直播间也会重新记录。原文和中文译文分别连续保存，可一次性导出所有会话，或清空全部记录。"
             textSize = 13f
             setPadding(0, 0, 0, dp(10))
         }, matchWidth())
@@ -1030,6 +1030,37 @@ class MainActivity : ComponentActivity() {
                         statusMessage("导出失败：" + error.message)
                         Toast.makeText(this@MainActivity, "导出失败：" + error.message, Toast.LENGTH_LONG).show()
                     }
+            }
+        }, matchWidth())
+
+        host.addView(Button(this).apply {
+            text = "清空全部记录"
+            isAllCaps = false
+            textSize = 14f
+            minHeight = dp(48)
+            setPadding(dp(14), dp(8), dp(14), dp(8))
+            elevation = 0f
+            translationZ = 0f
+            stateListAnimator = null
+            backgroundTintList = null
+            background = android.graphics.drawable.GradientDrawable().apply {
+                cornerRadius = dp(16).toFloat()
+                setColor(0xFFF0F1F4.toInt())
+                setStroke(dp(1), 0xFFE0E3E8.toInt())
+            }
+            setTextColor(0xFF202A35.toInt())
+            setOnClickListener {
+                android.app.AlertDialog.Builder(this@MainActivity)
+                    .setTitle("清空全部翻译记录？")
+                    .setMessage("这会删除所有直播间和历史会话的原文、中文译文记录，且无法恢复。")
+                    .setNegativeButton("取消", null)
+                    .setPositiveButton("清空") { _, _ ->
+                        val cleared = TranscriptRecordStore.clearAllRecords(this@MainActivity)
+                        val message = if (cleared) "全部翻译记录已清空" else "清空失败，请稍后重试"
+                        statusMessage(message)
+                        Toast.makeText(this@MainActivity, message, Toast.LENGTH_LONG).show()
+                    }
+                    .show()
             }
         }, matchWidth())
 
