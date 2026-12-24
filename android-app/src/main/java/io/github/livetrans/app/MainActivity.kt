@@ -994,6 +994,48 @@ class MainActivity : ComponentActivity() {
 
     private fun buildRecordsPage(host: LinearLayout) {
         host.addView(TextView(this).apply {
+            text = "翻译文本记录"
+            textSize = 18f
+            setPadding(0, dp(12), 0, dp(8))
+        }, matchWidth())
+        host.addView(TextView(this).apply {
+            text = "记录本次点击开始翻译后收到的原文与中文译文。每次重新开始翻译都会清空上一轮记录，可分别导出原文和译文进行准确性对照。"
+            textSize = 13f
+            setPadding(0, 0, 0, dp(10))
+        }, matchWidth())
+
+        fun transcriptExportButton(title: String, export: () -> String) = Button(this).apply {
+            text = title
+            isAllCaps = false
+            textSize = 14f
+            minHeight = dp(48)
+            setPadding(dp(14), dp(8), dp(14), dp(8))
+            elevation = 0f
+            translationZ = 0f
+            stateListAnimator = null
+            backgroundTintList = null
+            background = android.graphics.drawable.GradientDrawable().apply {
+                cornerRadius = dp(16).toFloat()
+                setColor(0xFFF0F1F4.toInt())
+                setStroke(dp(1), 0xFFE0E3E8.toInt())
+            }
+            setTextColor(0xFF202A35.toInt())
+            setOnClickListener {
+                runCatching { export() }
+                    .onSuccess { name ->
+                        statusMessage("已保存：Download/$name")
+                        Toast.makeText(this@MainActivity, "已导出到 Download/$name", Toast.LENGTH_LONG).show()
+                    }
+                    .onFailure { error ->
+                        statusMessage("导出失败：" + error.message)
+                        Toast.makeText(this@MainActivity, "导出失败：" + error.message, Toast.LENGTH_LONG).show()
+                    }
+            }
+        }
+        host.addView(transcriptExportButton("导出原文", { TranscriptRecordStore.exportSourceToDownloads(this@MainActivity) }), matchWidth())
+        host.addView(transcriptExportButton("导出中文翻译", { TranscriptRecordStore.exportTranslationToDownloads(this@MainActivity) }), matchWidth())
+
+        host.addView(TextView(this).apply {
             text = "诊断记录"
             textSize = 18f
             setPadding(0, dp(12), 0, dp(8))
