@@ -473,6 +473,7 @@ class SubtitleForegroundService : Service() {
                     overlay?.setRuntimeStatus(audioRuntimeStatus, geminiRuntimeStatus)
                 }
                 is GeminiLiveEvent.InputTranscript -> {
+                    TranscriptRecordStore.appendSourceTranscript(this@SubtitleForegroundService, event.text)
                     val capturedAt = bridge?.latestCaptureTimestampMs() ?: 0L
                     if (capturedAt > 0L) {
                         recognitionResponseLatencyMs =
@@ -483,6 +484,7 @@ class SubtitleForegroundService : Service() {
                     }
                 }
                 is GeminiLiveEvent.OutputTranscript -> {
+                    TranscriptRecordStore.appendTranslationTranscript(this@SubtitleForegroundService, event.text)
                     val capturedAt = bridge?.latestCaptureTimestampMs() ?: 0L
                     if (capturedAt > 0L) {
                         val totalResponse = (audioClockNowMs() - capturedAt).coerceAtLeast(0L)
