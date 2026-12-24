@@ -132,6 +132,8 @@ class SubtitleForegroundService : Service() {
             return
         }
         apiKey = key
+        val transcriptReset = TranscriptRecordStore.resetForNewRun(this)
+        DiagnosticLogger.info(this, "TranscriptRecords", "New translation run transcript reset success=$transcriptReset")
         DiagnosticLogger.info(this, "Service", "Runtime startup sdk=" + Build.VERSION.SDK_INT + " projectionDataPresent=true apiKeyPresent=true overlayAllowed=" + OverlayPermissionCompat.hasPermission(this))
         Log.i(TAG, "Runtime startup sdk=${Build.VERSION.SDK_INT} package=$packageName projectionResultCode=$resultCode projectionDataPresent=${data != null} apiKeyPresent=${!key.isNullOrBlank()} overlaySettings=${OverlayPermissionCompat.hasPermission(this)}")
         createNotificationChannel()
@@ -541,6 +543,7 @@ class SubtitleForegroundService : Service() {
         effects.forEach { effect ->
             when (effect) {
                 is CoordinatorEffect.Render -> {
+                    TranscriptRecordStore.recordSnapshot(this, effect.snapshot)
                     DiagnosticLogger.info(this, "SubtitlePipeline",
                         "Render snapshot active=" + (effect.snapshot.activeToken != null) +
                             " liveSegments=" + effect.snapshot.liveSegments.size +
