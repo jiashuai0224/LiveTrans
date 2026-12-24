@@ -8,53 +8,83 @@ import android.provider.MediaStore
 import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
+import java.util.LinkedHashMap
 import java.util.Locale
 
 /**
- * Stores independent source and translated transcript streams for the current run.
- * The two streams are intentionally not aligned or paired into subtitle segments.
+ * Persists one independent transcript record for every media-session epoch.
+ * Re-entering the same room creates a new session ID and therefore a new record.
  */
 object TranscriptRecordStore {
     private const val FILE_NAME = "translation-records.txtdata"
+    private const val FORMAT_HEADER = "LIVETRANS_RECORDS_V2"
     private val lock = Any()
-    private var sourceText = ""
-    private var translationText = ""
+    private val records = LinkedHashMap<String, SessionRecord>()
     private var loaded = false
 
-    fun resetForNewRun(context: Context): Boolean = synchronized(lock) {
-        runCatching {
-            sourceText = ""
-            translationText = ""
-            loaded = true
-            val file = recordFile(context)
-            file.parentFile?.let { parent ->
-                if (!parent.exists() && !parent.mkdirs()) {
-                    throw IllegalStateException("无法创建翻译记录目录")
-                }
+    private data class SessionRecord(
+        val sessionId: String,
+        val mediaLabel: String,
+        val startedAt: Long,
+        var sourceText: String = "",
+        var translationText: String = "",
+    )
+
+    fun beginSession(context: Context, sessionId: String, mediaLabel: String) {
+        if (sessionId.isBlank()) return
+        synchronized(lock) {
+            runCatching {
+                ensureLoaded(context)
+                // Session IDs are unique per media epoch. Do not reuse an older record,
+                // even when the user enters the same room again.
+                records[sessionId] = SessionRecord(
+                    sessionId = sessionId,
+                    mediaLabel = mediaLabel.ifBlank { "媒体会话" },
+                    startedAt = System.currentTimeMillis(),
+                )
+                persist(context)
             }
-            file.writeText("")
-            file.length() == 0L
+        }
+    }
+
+    fun appendSourceTranscript(context: Context, sessionId: String, text: String) {
+        append(context, sessionId, text, true)
+    }
+
+    fun appendTranslationTranscript(context: Context, sessionId: String, text: String) {
+        append(context, sessionId, text, false)
+    }
+
+    fun clearAllRecords(context: Context): Boolean = synchronized(lock) {
+        runCatching {
+            ensureLoaded(context)
+            records.clear()
+            persist(context)
+            true
         }.getOrElse { false }
-    }
-
-    fun appendSourceTranscript(context: Context, text: String) {
-        append(context, text, true)
-    }
-
-    fun appendTranslationTranscript(context: Context, text: String) {
-        append(context, text, false)
     }
 
     fun exportCombinedToDownloads(context: Context): String = synchronized(lock) {
         ensureLoaded(context)
         val timestamp = SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(Date())
-        val outputName = "LiveTrans-原文和中文译文-$timestamp.txt"
+        val outputName = "LiveTrans-全部直播间记录-$timestamp.txt"
+        val dateFormat = SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.getDefault())
         val content = buildString {
-            append("========== 原文记录 ==========\n\n")
-            append(sourceText.ifBlank { "（本次翻译暂无原文记录）" })
-            append("\n\n========== 中文译文记录 ==========\n\n")
-            append(translationText.ifBlank { "（本次翻译暂无中文译文记录）" })
-            append('\n')
+            append("LiveTrans 全部翻译记录\n")
+            append("会话数量：").append(records.size).append("\n\n")
+            records.values.forEachIndexed { index, record ->
+                append("==================================================\n")
+                append("第 ").append(index + 1).append(" 次会话\n")
+                append("媒体/直播间：").append(record.mediaLabel).append("\n")
+                append("进入时间：").append(dateFormat.format(Date(record.startedAt))).append("\n")
+                append("会话编号：").append(record.sessionId).append("\n")
+                append("========== 原文记录 ==========\n\n")
+                append(record.sourceText.ifBlank { "（暂无原文记录）" })
+                append("\n\n========== 中文译文记录 ==========\n\n")
+                append(record.translationText.ifBlank { "（暂无中文译文记录）" })
+                append("\n\n")
+            }
+            if (records.isEmpty()) append("（暂无翻译记录）\n")
         }
         val values = ContentValues().apply {
             put(MediaStore.MediaColumns.DISPLAY_NAME, outputName)
@@ -82,13 +112,18 @@ object TranscriptRecordStore {
         }
     }
 
-    private fun append(context: Context, text: String, isSource: Boolean) {
-        if (text.isBlank()) return
+    private fun append(context: Context, sessionId: String, text: String, isSource: Boolean) {
+        if (sessionId.isBlank() || text.isBlank()) return
         synchronized(lock) {
             runCatching {
                 ensureLoaded(context)
-                if (isSource) sourceText = merge(sourceText, text)
-                else translationText = merge(translationText, text)
+                val record = records[sessionId] ?: SessionRecord(
+                    sessionId = sessionId,
+                    mediaLabel = "媒体会话",
+                    startedAt = System.currentTimeMillis(),
+                ).also { records[sessionId] = it }
+                if (isSource) record.sourceText = merge(record.sourceText, text)
+                else record.translationText = merge(record.translationText, text)
                 persist(context)
             }
         }
@@ -96,15 +131,36 @@ object TranscriptRecordStore {
 
     private fun ensureLoaded(context: Context) {
         if (loaded) return
-        sourceText = ""
-        translationText = ""
+        records.clear()
         val file = recordFile(context)
         if (file.exists()) {
             val lines = file.readLines(Charsets.UTF_8)
-            if (lines.size >= 2) {
+            if (lines.firstOrNull() == FORMAT_HEADER) {
+                var index = 1
+                while (index + 4 < lines.size) {
+                    runCatching {
+                        val id = decode(lines[index])
+                        val label = decode(lines[index + 1])
+                        val startedAt = lines[index + 2].toLong()
+                        val source = decode(lines[index + 3])
+                        val translation = decode(lines[index + 4])
+                        if (id.isNotBlank()) {
+                            records[id] = SessionRecord(id, label, startedAt, source, translation)
+                        }
+                    }
+                    index += 5
+                }
+            } else if (lines.size >= 2) {
+                // Preserve the previous single-session format during upgrade.
                 runCatching {
-                    sourceText = decode(lines[0])
-                    translationText = decode(lines[1])
+                    val source = decode(lines[0])
+                    val translation = decode(lines[1])
+                    if (source.isNotBlank() || translation.isNotBlank()) {
+                        val id = "legacy-" + System.currentTimeMillis()
+                        records[id] = SessionRecord(
+                            id, "升级前的历史记录", System.currentTimeMillis(), source, translation
+                        )
+                    }
                 }
             }
         }
@@ -118,15 +174,22 @@ object TranscriptRecordStore {
                 throw IllegalStateException("无法创建翻译记录目录")
             }
         }
-        file.writeText(
-            encode(sourceText) + "\n" + encode(translationText),
-            Charsets.UTF_8
-        )
+        val lines = buildList {
+            add(FORMAT_HEADER)
+            records.values.forEach { record ->
+                add(encode(record.sessionId))
+                add(encode(record.mediaLabel))
+                add(record.startedAt.toString())
+                add(encode(record.sourceText))
+                add(encode(record.translationText))
+            }
+        }
+        file.writeText(lines.joinToString("\n"), Charsets.UTF_8)
     }
 
     /**
-     * Gemini may send either cumulative transcript snapshots or incremental chunks.
-     * Merge overlapping text so repeated snapshots are not duplicated.
+     * Gemini may send cumulative snapshots or incremental chunks.
+     * Merge overlapping text without attempting sentence-level alignment.
      */
     private fun merge(current: String, incoming: String): String {
         val next = incoming.trim()
