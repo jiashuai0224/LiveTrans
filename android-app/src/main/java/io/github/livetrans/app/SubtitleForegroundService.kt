@@ -131,9 +131,18 @@ class SubtitleForegroundService : Service() {
             stopSelf()
             return
         }
-        apiKey = key
+        // A deliberate start begins a new recording run: discard every record from
+        // the previous run once here, while keeping all per-media sessions created
+        // during this runtime. Never clear records from media-change callbacks.
+        if (!TranscriptRecordStore.clearAllRecords(this)) {
+            DiagnosticLogger.error(this, "TranscriptRecords",
+                "Unable to clear previous run records; translation startup aborted to avoid mixing runs")
+            stopSelf()
+            return
+        }
         DiagnosticLogger.info(this, "TranscriptRecords",
-            "Starting translation runtime; existing per-session transcript records are preserved")
+            "Cleared all previous-run transcript records before starting a new translation runtime")
+        apiKey = key
         DiagnosticLogger.info(this, "Service", "Runtime startup sdk=" + Build.VERSION.SDK_INT + " projectionDataPresent=true apiKeyPresent=true overlayAllowed=" + OverlayPermissionCompat.hasPermission(this))
         Log.i(TAG, "Runtime startup sdk=${Build.VERSION.SDK_INT} package=$packageName projectionResultCode=$resultCode projectionDataPresent=${data != null} apiKeyPresent=${!key.isNullOrBlank()} overlaySettings=${OverlayPermissionCompat.hasPermission(this)}")
         createNotificationChannel()
