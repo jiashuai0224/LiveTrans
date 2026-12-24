@@ -5,33 +5,26 @@ import android.content.Context
 import android.os.Build
 import android.os.Environment
 import android.provider.MediaStore
-import io.github.livetrans.domain.CoordinatorSnapshot
-import io.github.livetrans.domain.SubtitleSegment
 import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
-import java.util.LinkedHashMap
 import java.util.Locale
 
 /**
- * Keeps paired source/translation segments for the current user-started translation run.
- * It is deliberately separate from diagnostic logs and from the overlay's short display window.
+ * Stores independent source and translated transcript streams for the current run.
+ * The two streams are intentionally not aligned or paired into subtitle segments.
  */
 object TranscriptRecordStore {
-    private data class PairRecord(
-        val id: String,
-        val source: String,
-        val translation: String,
-    )
-
-    private const val FILE_NAME = "translation-records.tsv"
+    private const val FILE_NAME = "translation-records.txtdata"
     private val lock = Any()
-    private val records = LinkedHashMap<String, PairRecord>()
+    private var sourceText = ""
+    private var translationText = ""
     private var loaded = false
 
     fun resetForNewRun(context: Context): Boolean = synchronized(lock) {
-        return@synchronized runCatching {
-            records.clear()
+        runCatching {
+            sourceText = ""
+            translationText = ""
             loaded = true
             val file = recordFile(context)
             file.parentFile?.let { parent ->
@@ -44,46 +37,24 @@ object TranscriptRecordStore {
         }.getOrElse { false }
     }
 
-    fun recordSnapshot(context: Context, snapshot: CoordinatorSnapshot) {
-        synchronized(lock) {
-            runCatching {
-                ensureLoaded(context)
-                val segments = snapshot.committedSegments + snapshot.liveSegments
-                segments.forEach { segment ->
-                    if (segment.translatedText.isNotBlank()) {
-                        records[segment.id.value] = PairRecord(
-                            segment.id.value,
-                            segment.sourceText,
-                            segment.translatedText,
-                        )
-                    }
-                }
-                persist(context)
-            }
-        }
+    fun appendSourceTranscript(context: Context, text: String) {
+        append(context, text, true)
     }
 
-    fun exportSourceToDownloads(context: Context): String =
-        export(context, "原文", "text") { it.source }
+    fun appendTranslationTranscript(context: Context, text: String) {
+        append(context, text, false)
+    }
 
-    fun exportTranslationToDownloads(context: Context): String =
-        export(context, "中文翻译", "translation") { it.translation }
-
-    private fun export(
-        context: Context,
-        label: String,
-        suffix: String,
-        value: (PairRecord) -> String,
-    ): String = synchronized(lock) {
+    fun exportCombinedToDownloads(context: Context): String = synchronized(lock) {
         ensureLoaded(context)
         val timestamp = SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(Date())
-        val outputName = "LiveTrans-$suffix-$timestamp.txt"
-        val content = if (records.isEmpty()) {
-            "本次翻译暂无可导出的记录。\n"
-        } else {
-            records.values.mapIndexed { index, item ->
-                "%04d. %s".format(Locale.US, index + 1, value(item))
-            }.joinToString("\n\n", postfix = "\n")
+        val outputName = "LiveTrans-原文和中文译文-$timestamp.txt"
+        val content = buildString {
+            append("========== 原文记录 ==========\n\n")
+            append(sourceText.ifBlank { "（本次翻译暂无原文记录）" })
+            append("\n\n========== 中文译文记录 ==========\n\n")
+            append(translationText.ifBlank { "（本次翻译暂无中文译文记录）" })
+            append('\n')
         }
         val values = ContentValues().apply {
             put(MediaStore.MediaColumns.DISPLAY_NAME, outputName)
@@ -111,18 +82,29 @@ object TranscriptRecordStore {
         }
     }
 
+    private fun append(context: Context, text: String, isSource: Boolean) {
+        if (text.isBlank()) return
+        synchronized(lock) {
+            runCatching {
+                ensureLoaded(context)
+                if (isSource) sourceText = merge(sourceText, text)
+                else translationText = merge(translationText, text)
+                persist(context)
+            }
+        }
+    }
+
     private fun ensureLoaded(context: Context) {
         if (loaded) return
-        records.clear()
+        sourceText = ""
+        translationText = ""
         val file = recordFile(context)
         if (file.exists()) {
-            file.forEachLine(Charsets.UTF_8) { line ->
-                val fields = line.split('\t')
-                if (fields.size == 3) {
-                    runCatching {
-                        val id = decode(fields[0])
-                        records[id] = PairRecord(id, decode(fields[1]), decode(fields[2]))
-                    }
+            val lines = file.readLines(Charsets.UTF_8)
+            if (lines.size >= 2) {
+                runCatching {
+                    sourceText = decode(lines[0])
+                    translationText = decode(lines[1])
                 }
             }
         }
@@ -136,13 +118,36 @@ object TranscriptRecordStore {
                 throw IllegalStateException("无法创建翻译记录目录")
             }
         }
-        file.bufferedWriter(Charsets.UTF_8).use { writer ->
-            records.values.forEach { item ->
-                writer.append(encode(item.id)).append('\t')
-                    .append(encode(item.source)).append('\t')
-                    .append(encode(item.translation)).append('\n')
+        file.writeText(
+            encode(sourceText) + "\n" + encode(translationText),
+            Charsets.UTF_8
+        )
+    }
+
+    /**
+     * Gemini may send either cumulative transcript snapshots or incremental chunks.
+     * Merge overlapping text so repeated snapshots are not duplicated.
+     */
+    private fun merge(current: String, incoming: String): String {
+        val next = incoming.trim()
+        if (next.isEmpty() || current == next || current.endsWith(next)) return current
+        if (current.isEmpty() || next.startsWith(current)) return next
+        if (current.startsWith(next)) return current
+        val overlapLimit = minOf(current.length, next.length, 256)
+        for (overlap in overlapLimit downTo 1) {
+            if (current.regionMatches(current.length - overlap, next, 0, overlap, ignoreCase = false)) {
+                return current + next.substring(overlap)
             }
         }
+        val commonPrefix = current.zip(next).takeWhile { it.first == it.second }.size
+        if (current.length >= 8 && commonPrefix >= minOf(current.length, next.length) * 0.6) {
+            return next
+        }
+        val needsSpace = current.lastOrNull()?.isLetterOrDigit() == true &&
+            next.firstOrNull()?.isLetterOrDigit() == true &&
+            current.any { it in 'A'..'Z' || it in 'a'..'z' } &&
+            next.any { it in 'A'..'Z' || it in 'a'..'z' }
+        return current + (if (needsSpace) " " else "") + next
     }
 
     private fun recordFile(context: Context) =
