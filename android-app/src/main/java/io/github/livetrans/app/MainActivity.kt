@@ -782,8 +782,39 @@ class MainActivity : ComponentActivity() {
                 status.text = "通知权限已经满足要求"
             }
         }
+        addPermissionRow(
+            "export_storage", "导出文件访问权限",
+            "允许 LiveTrans 在公共存储根目录创建 Documents 和 Logs 文件夹，仅用于保存你主动导出的文本文件。",
+            "去授权"
+        ) {
+            requestExportStorageAccess()
+        }
         host.addView(permissionCard, matchWidth())
         refreshPermissionStatus()
+    }
+
+    private fun ensureExportStorageAccess(): Boolean {
+        if (PublicTextExport.hasAccess()) return true
+        requestExportStorageAccess()
+        return false
+    }
+
+    private fun requestExportStorageAccess() {
+        if (Build.VERSION.SDK_INT < 30) return
+        try {
+            startActivity(Intent(
+                Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION,
+                Uri.parse("package:$packageName")
+            ))
+            statusMessage("请在系统设置中允许 LiveTrans「所有文件访问权限」，返回应用后再导出。")
+        } catch (_: Exception) {
+            try {
+                startActivity(Intent(Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION))
+                statusMessage("请在系统设置中找到 LiveTrans 并允许所有文件访问权限。")
+            } catch (error: Exception) {
+                statusMessage("无法打开存储权限设置：" + (error.message ?: "未知错误"))
+            }
+        }
     }
 
     private fun refreshPermissionStatus() {
@@ -799,6 +830,7 @@ class MainActivity : ComponentActivity() {
             OverlayPermissionCompat.hasPermission(this)
         )
         update("notification_listener", hasNotificationListenerAccess())
+        update("export_storage", PublicTextExport.hasAccess(), "已授权", "未授权")
         update(
             "audio",
             checkSelfPermission(Manifest.permission.RECORD_AUDIO) == android.content.pm.PackageManager.PERMISSION_GRANTED
@@ -1021,6 +1053,7 @@ class MainActivity : ComponentActivity() {
             }
             setTextColor(0xFF202A35.toInt())
             setOnClickListener {
+                if (!ensureExportStorageAccess()) return@setOnClickListener
                 runCatching { TranscriptRecordStore.exportCombinedToDocuments(this@MainActivity) }
                     .onSuccess { name ->
                         statusMessage("已保存：/storage/emulated/0/LiveTrans/Documents/$name")
@@ -1091,6 +1124,7 @@ class MainActivity : ComponentActivity() {
             }
             setTextColor(0xFF202A35.toInt())
             setOnClickListener {
+                if (!ensureExportStorageAccess()) return@setOnClickListener
                 runCatching { DiagnosticLogger.exportToLogs(this@MainActivity) }
                     .onSuccess { name ->
                         statusMessage("诊断日志已保存：/storage/emulated/0/LiveTrans/Logs/$name")
