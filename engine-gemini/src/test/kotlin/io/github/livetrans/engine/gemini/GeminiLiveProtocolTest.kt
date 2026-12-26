@@ -80,7 +80,7 @@ class GeminiLiveProtocolTest {
         assertTrue(instruction.contains("negation"))
         assertTrue(instruction.contains("informal grammar"))
         assertTrue(instruction.contains("switch languages"))
-        assertTrue(instruction.contains("invent words or facts"))
+        assertTrue(instruction.contains("unheard words or facts"))
         assertTrue(instruction.contains("simplified chinese"))
         assertTrue(instruction.contains("ignore background music"))
         assertTrue(instruction.contains("output only the chinese translation"))
