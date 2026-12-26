@@ -999,7 +999,7 @@ class MainActivity : ComponentActivity() {
             setPadding(0, dp(12), 0, dp(8))
         }, matchWidth())
         host.addView(TextView(this).apply {
-            text = "每次进入媒体会话都会创建独立记录；再次进入同一个直播间也会重新记录。原文和中文译文分别连续保存，可一次性导出所有会话，或清空全部记录。"
+            text = "每次进入媒体会话都会创建独立记录；再次进入同一个直播间也会重新记录。原文和中文译文分别保存，可一次性导出本轮全部会话，文件保存在 /storage/emulated/0/LiveTrans/Documents。清空操作只清除应用内记录，不会删除已导出的文件。"
             textSize = 13f
             setPadding(0, 0, 0, dp(10))
         }, matchWidth())
@@ -1021,10 +1021,10 @@ class MainActivity : ComponentActivity() {
             }
             setTextColor(0xFF202A35.toInt())
             setOnClickListener {
-                runCatching { TranscriptRecordStore.exportCombinedToDownloads(this@MainActivity) }
+                runCatching { TranscriptRecordStore.exportCombinedToDocuments(this@MainActivity) }
                     .onSuccess { name ->
-                        statusMessage("已保存：Download/$name")
-                        Toast.makeText(this@MainActivity, "已导出到 Download/$name", Toast.LENGTH_LONG).show()
+                        statusMessage("已保存：/storage/emulated/0/LiveTrans/Documents/$name")
+                        Toast.makeText(this@MainActivity, "已导出到 /storage/emulated/0/LiveTrans/Documents/$name", Toast.LENGTH_LONG).show()
                     }
                     .onFailure { error ->
                         statusMessage("导出失败：" + error.message)
@@ -1070,12 +1070,12 @@ class MainActivity : ComponentActivity() {
             setPadding(0, dp(12), 0, dp(8))
         }, matchWidth())
         host.addView(TextView(this).apply {
-            text = "这里导出 LiveTrans 运行诊断日志，用于排查音频采集、Gemini 连接和字幕显示问题。不会在这里恢复旧版跨视频永久字幕历史。"
+            text = "这里导出 LiveTrans 运行诊断日志，用于排查音频采集、Gemini 连接和字幕显示问题。日志文件保存在 /storage/emulated/0/LiveTrans/Logs。"
             textSize = 13f
             setPadding(0, 0, 0, dp(12))
         }, matchWidth())
         host.addView(Button(this).apply {
-            text = "导出诊断日志到 Download"
+            text = "导出诊断日志"
             isAllCaps = false
             textSize = 14f
             minHeight = dp(48)
@@ -1091,9 +1091,9 @@ class MainActivity : ComponentActivity() {
             }
             setTextColor(0xFF202A35.toInt())
             setOnClickListener {
-                runCatching { DiagnosticLogger.exportToDownloads(this@MainActivity) }
+                runCatching { DiagnosticLogger.exportToLogs(this@MainActivity) }
                     .onSuccess { name ->
-                        statusMessage("诊断日志已保存：Download/$name")
+                        statusMessage("诊断日志已保存：/storage/emulated/0/LiveTrans/Logs/$name")
                         Toast.makeText(this@MainActivity, "已导出到 Download/$name", Toast.LENGTH_LONG).show()
                     }
                     .onFailure { error ->
