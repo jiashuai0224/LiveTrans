@@ -1094,7 +1094,7 @@ class MainActivity : ComponentActivity() {
                 runCatching { DiagnosticLogger.exportToLogs(this@MainActivity) }
                     .onSuccess { name ->
                         statusMessage("诊断日志已保存：/storage/emulated/0/LiveTrans/Logs/$name")
-                        Toast.makeText(this@MainActivity, "已导出到 Download/$name", Toast.LENGTH_LONG).show()
+                        Toast.makeText(this@MainActivity, "已导出到 /storage/emulated/0/LiveTrans/Logs/$name", Toast.LENGTH_LONG).show()
                     }
                     .onFailure { error ->
                         DiagnosticLogger.error(this@MainActivity, "Diagnostics", "Export failed", error)
