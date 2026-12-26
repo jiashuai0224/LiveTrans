@@ -19,14 +19,15 @@ object PublicTextExport {
                 put(MediaStore.MediaColumns.IS_PENDING, 1)
             }
             val resolver = context.contentResolver
-            val uri = resolver.insert(MediaStore.Files.getContentUri("external"), values)
-                ?: throw IllegalStateException("无法创建导出文件")
+            val uri = resolver.insert(MediaStore.Files.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY), values)
+                ?: throw IllegalStateException("无法在公共存储目录 LiveTrans/$folder 创建导出文件")
             try {
                 resolver.openOutputStream(uri)?.use(writer)
                     ?: throw IllegalStateException("无法写入导出文件")
-                resolver.update(uri, ContentValues().apply {
+                val published = resolver.update(uri, ContentValues().apply {
                     put(MediaStore.MediaColumns.IS_PENDING, 0)
                 }, null, null)
+                if (published <= 0) throw IllegalStateException("导出文件写入完成，但发布到公共目录失败")
             } catch (error: Throwable) {
                 resolver.delete(uri, null, null)
                 throw error
