@@ -46,6 +46,13 @@ class SubtitleForegroundService : Service() {
     private var pairer: GeminiTranscriptPairer? = null
     private var monitor: MediaSessionIdentityMonitor? = null
     private var overlay: SubtitleOverlayController? = null
+    @Volatile private var subtitlesPaused = false
+    @Volatile private var audioRuntimeStatus = "等待"
+    @Volatile private var geminiRuntimeStatus = "等待"
+    private var mediaSessionStartedAtMs = 0L
+    private var firstTranslationLatencyLogged = false
+    private var recognitionResponseLatencyMs: Long? = null
+    private var translationResponseLatencyMs: Long? = null
     private var listener: MediaSessionListener? = null
     private var apiKey: String? = null
     private val mainHandler = Handler(Looper.getMainLooper())
@@ -64,6 +71,9 @@ class SubtitleForegroundService : Service() {
                 "Heartbeat runtime=" + runtimeStarted + " sessionActive=" + (session != null) +
                     " media=" + (session?.mediaKey?.value ?: "none") + " hookMediaActive=" + hookMediaActive +
                     " playbackTimestamp=" + playbackAt + " hookTimestamp=" + hookAt +
+                    " elapsedRealtimeMs=" + SystemClock.elapsedRealtime() +
+                    " monotonicMs=" + (System.nanoTime() / 1_000_000L) +
+                    " clockOffsetMs=" + (SystemClock.elapsedRealtime() - System.nanoTime() / 1_000_000L) +
                     " hookFrameAgeMs=" + hookAge + " selectedSource=" + (compositeSource?.selectedSourceKind()?.name ?: "unknown"))
             diagnosticHandler.postDelayed(this, 15_000L)
         }
@@ -72,7 +82,16 @@ class SubtitleForegroundService : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         when (intent?.action) {
             ACTION_STOP -> {
-                DiagnosticLogger.info(this, "Service", "Stop action received")
+                DiagnosticLogger.info(this, "Service", "Full stop action received; releasing MediaProjection")
+                stopRuntime()
+                stopForeground(STOP_FOREGROUND_REMOVE)
+                stopSelf(startId)
+                return START_NOT_STICKY
+            }
+            ACTION_STOP_TRANSLATION -> {
+                // A user-initiated stop must release the system MediaProjection too.
+                // Retaining consent here left Android's system audio-capture session active.
+                DiagnosticLogger.info(this, "Service", "Translation stop requested; releasing MediaProjection and stopping foreground service")
                 stopRuntime()
                 stopForeground(STOP_FOREGROUND_REMOVE)
                 stopSelf(startId)
@@ -80,6 +99,18 @@ class SubtitleForegroundService : Service() {
             }
             ACTION_START -> {
                 if (!runtimeStarted) startRuntime(intent)
+                return START_STICKY
+            }
+            ACTION_TOGGLE_PAUSE -> {
+                if (runtimeStarted) {
+                    subtitlesPaused = !subtitlesPaused
+                    compositeSource?.setAcceptingAudio(!subtitlesPaused)
+                    audioRuntimeStatus = if (subtitlesPaused) "已暂停" else "采集中"
+                    getSharedPreferences(SubtitleAppearancePrefs.FILE_NAME, MODE_PRIVATE).edit()
+                        .putBoolean(SubtitleAppearancePrefs.BUBBLE_PAUSED, subtitlesPaused).apply()
+                    overlay?.setRuntimeStatus(audioRuntimeStatus, geminiRuntimeStatus)
+                    DiagnosticLogger.info(this, "Service", "Audio forwarding toggled from app bubble paused=$subtitlesPaused")
+                }
                 return START_STICKY
             }
             ACTION_HOOK_MEDIA_CHANGED -> {
@@ -95,29 +126,49 @@ class SubtitleForegroundService : Service() {
         @Suppress("DEPRECATION")
         val data = intent.getParcelableExtra<Intent>(EXTRA_PROJECTION_DATA)
         val key = intent.getStringExtra(EXTRA_API_KEY) ?: ApiKeyVault(this).read()
-        if (data == null || key.isNullOrBlank()) {
-            DiagnosticLogger.error(this, "Service", "Startup aborted; projection data or API key missing")
+        if ((projection == null && data == null) || key.isNullOrBlank()) {
+            DiagnosticLogger.error(this, "Service", "Startup aborted; existing projection or new consent data and API key required")
             stopSelf()
             return
         }
+        // A deliberate start begins a new recording run: discard every record from
+        // the previous run once here, while keeping all per-media sessions created
+        // during this runtime. Never clear records from media-change callbacks.
+        if (!TranscriptRecordStore.clearAllRecords(this)) {
+            DiagnosticLogger.error(this, "TranscriptRecords",
+                "Unable to clear previous run records; translation startup aborted to avoid mixing runs")
+            stopSelf()
+            return
+        }
+        DiagnosticLogger.info(this, "TranscriptRecords",
+            "Cleared all previous-run transcript records before starting a new translation runtime")
         apiKey = key
         DiagnosticLogger.info(this, "Service", "Runtime startup sdk=" + Build.VERSION.SDK_INT + " projectionDataPresent=true apiKeyPresent=true overlayAllowed=" + OverlayPermissionCompat.hasPermission(this))
         Log.i(TAG, "Runtime startup sdk=${Build.VERSION.SDK_INT} package=$packageName projectionResultCode=$resultCode projectionDataPresent=${data != null} apiKeyPresent=${!key.isNullOrBlank()} overlaySettings=${OverlayPermissionCompat.hasPermission(this)}")
         createNotificationChannel()
         startAsForeground()
-        val manager = getSystemService(MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
-        projection = runCatching { manager.getMediaProjection(resultCode, data) }.getOrNull()
-        val mediaProjection = projection
+        val mediaProjection = projection ?: run {
+            val manager = getSystemService(MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
+            runCatching { manager.getMediaProjection(resultCode, data!!) }.getOrNull()
+        }
         if (mediaProjection == null) {
             DiagnosticLogger.error(this, "MediaProjection", "getMediaProjection returned null")
             stopSelf()
             return
         }
-        mediaProjection.registerCallback(object : MediaProjection.Callback() {
-            override fun onStop() {
-                mainHandler.post { stopSelf() }
-            }
-        }, mainHandler)
+        if (projection == null) {
+            projection = mediaProjection
+            mediaProjection.registerCallback(object : MediaProjection.Callback() {
+                override fun onStop() {
+                    mainHandler.post {
+                        projection = null
+                        projectionReady = false
+                        stopSelf()
+                    }
+                }
+            }, mainHandler)
+        }
+        projectionReady = true
 
         // Subtitle state is entirely in-memory; a fresh runtime starts empty.
         lastMediaKey = null
@@ -140,6 +191,8 @@ class SubtitleForegroundService : Service() {
             engineFactory = LiveTranslationEngineFactory { Gemini4LiveTranslationEngine() },
             onCaptureError = { message, error ->
                 Log.e(TAG, message, error)
+                audioRuntimeStatus = "故障"
+                overlay?.setRuntimeStatus(audioRuntimeStatus, geminiRuntimeStatus, error?.javaClass?.simpleName)
                 DiagnosticLogger.error(this, "AudioCapture", message, error)
             },
         )
@@ -147,7 +200,26 @@ class SubtitleForegroundService : Service() {
         pairer = GeminiTranscriptPairer(SubtitleCoordinator()) {
             activeBridge.latestCaptureTimestampMs()
         }
-        overlay = SubtitleOverlayController(this).also { controller ->
+        overlay = SubtitleOverlayController(
+            context = this,
+            onPauseChanged = { paused ->
+                subtitlesPaused = paused
+                compositeSource?.setAcceptingAudio(!paused)
+                audioRuntimeStatus = if (paused) "已暂停" else "采集中"
+                getSharedPreferences(SubtitleAppearancePrefs.FILE_NAME, MODE_PRIVATE).edit()
+                    .putBoolean(SubtitleAppearancePrefs.BUBBLE_PAUSED, paused).apply()
+                overlay?.setRuntimeStatus(audioRuntimeStatus, geminiRuntimeStatus)
+                DiagnosticLogger.info(this, "SubtitleOverlay", "Audio forwarding ${if (paused) "paused" else "resumed"} from floating toolbar")
+            },
+            onStopRequested = {
+                DiagnosticLogger.info(this, "SubtitleOverlay", "Stop requested from subtitle toolbar; releasing system audio capture")
+                mainHandler.post {
+                    stopRuntime()
+                    stopForeground(STOP_FOREGROUND_REMOVE)
+                    stopSelf()
+                }
+            },
+        ).also { controller ->
             if (OverlayPermissionCompat.hasPermission(this)) {
                 runCatching { controller.show() }
                     .onSuccess { Log.i(TAG, "Subtitle overlay attached successfully") }
@@ -159,6 +231,8 @@ class SubtitleForegroundService : Service() {
         listener = createSessionListener()
         val captureStartResult = runCatching { activeBridge.startCapture() }
         if (captureStartResult.isSuccess) {
+            audioRuntimeStatus = "采集中"
+            overlay?.setRuntimeStatus(audioRuntimeStatus, geminiRuntimeStatus)
             Log.i(TAG, "Audio capture sources started; waiting for media identity")
             DiagnosticLogger.info(this, "AudioCapture", "Capture sources started; waiting for media identity")
         } else {
@@ -166,15 +240,15 @@ class SubtitleForegroundService : Service() {
                 ?: IllegalStateException("Audio capture startup failed without a cause")
             Log.e(TAG, "Unable to start audio capture sources; cleaning up service runtime", error)
             DiagnosticLogger.error(this, "AudioCapture", "Unable to start audio capture sources; runtime cleanup requested", error)
-            // Do not leave the foreground service, MediaProjection, AudioRecord, or local socket
-            // partially alive after a source fails to bind during startup.
-            runCatching { stopRuntime() }
+            // Tear down capture and translation resources after a source failure, but retain
+            // the foreground MediaProjection session so the user is not prompted again.
+            runCatching { stopRuntime(keepProjection = true) }
                 .onFailure { cleanupError ->
                     error.addSuppressed(cleanupError)
                     DiagnosticLogger.error(this, "AudioCapture", "Runtime cleanup after capture startup failure also failed", cleanupError)
                 }
-            stopForeground(STOP_FOREGROUND_REMOVE)
-            stopSelf()
+            getSystemService(NotificationManager::class.java)
+                .notify(NOTIFICATION_ID, buildNotification(idle = true))
             return
         }
         monitor = MediaSessionIdentityMonitor(this) { mediaKey ->
@@ -202,7 +276,7 @@ class SubtitleForegroundService : Service() {
                         compositeSource?.selectSource(AudioSourceKind.LSPOSED_HOOK)
                         val currentKey = activeBridge.activeSession()?.mediaKey
                         if (currentKey != mediaKey) {
-                            val token = activeBridge.beginMedia(mediaKey, GeminiLiveConfig(key), listener!!)
+                            val token = activeBridge.beginMedia(mediaKey, GeminiLiveConfig(key), listener!!, acceptAudio = !subtitlesPaused)
                             DiagnosticLogger.info(this@SubtitleForegroundService, "MediaIdentity",
                                 "TikTok MediaSession detected with fresh Hook PCM; keeping LSPOSED_HOOK source and binding media identity key=${mediaKey.value} token=$token")
                         } else {
@@ -214,7 +288,7 @@ class SubtitleForegroundService : Service() {
                         // No fresh Hook PCM is available: use Android Playback Capture as fallback.
                         compositeSource?.selectSource(AudioSourceKind.ANDROID_PLAYBACK)
                         Log.i(TAG, "TikTok media session detected; selecting Android playback PCM source: ${mediaKey.value}; hookTimestamp=${hookAudioSource?.latestCaptureTimestampMs()} playbackTimestamp=${compositeSource?.latestCaptureTimestampMs()}")
-                        val token = activeBridge.beginMedia(mediaKey, GeminiLiveConfig(key), listener!!)
+                        val token = activeBridge.beginMedia(mediaKey, GeminiLiveConfig(key), listener!!, acceptAudio = !subtitlesPaused)
                         Log.i(TAG, "TikTok media session started token=$token")
                     }
                     mediaKey == null && recentHookAudio -> {
@@ -228,7 +302,7 @@ class SubtitleForegroundService : Service() {
                     else -> {
                         compositeSource?.selectSource(AudioSourceKind.ANDROID_PLAYBACK)
                         Log.i(TAG, "Starting Android playback translation session: ${mediaKey.value}; playbackTimestamp=${compositeSource?.latestCaptureTimestampMs()}")
-                        val token = activeBridge.beginMedia(mediaKey, GeminiLiveConfig(key), listener!!)
+                        val token = activeBridge.beginMedia(mediaKey, GeminiLiveConfig(key), listener!!, acceptAudio = !subtitlesPaused)
                         Log.i(TAG, "Android playback media session started token=$token")
                     }
                 }
@@ -238,6 +312,10 @@ class SubtitleForegroundService : Service() {
             monitor?.start()
             runtimeStarted = true
             running = true
+            getSharedPreferences(SubtitleAppearancePrefs.FILE_NAME, MODE_PRIVATE).edit()
+                .putBoolean(SubtitleAppearancePrefs.BUBBLE_RUNNING, true)
+                .putBoolean(SubtitleAppearancePrefs.BUBBLE_PAUSED, false)
+                .apply()
             DiagnosticLogger.info(this, "Service", "Runtime started; 15-second health heartbeat enabled")
             diagnosticHandler.removeCallbacks(diagnosticHeartbeat)
             diagnosticHandler.post(diagnosticHeartbeat)
@@ -313,7 +391,7 @@ class SubtitleForegroundService : Service() {
         overlay?.clear()
         DiagnosticLogger.info(this, "SubtitleOverlay", "Cleared overlay before automatic TikTok video epoch switch track=" + trackId + " forceBoundary=" + forceBoundary)
         activeBridge.stopMedia(activeListener)
-        val token = activeBridge.beginMedia(key, GeminiLiveConfig(apiKey ?: return), activeListener)
+        val token = activeBridge.beginMedia(key, GeminiLiveConfig(apiKey ?: return), activeListener, acceptAudio = !subtitlesPaused)
         DiagnosticLogger.info(this, "MediaIdentity", "Auto TikTok video session started key=" + key.value + " token=" + token + " source=LSPOSED_HOOK")
     }
 
@@ -360,6 +438,18 @@ class SubtitleForegroundService : Service() {
         override fun onMediaChanged(previous: SessionToken?, current: SessionToken) {
             val oldKey = previous?.mediaKey ?: lastMediaKey
             val changed = previous == null || previous.mediaKey != current.mediaKey
+            if (changed) {
+                mediaSessionStartedAtMs = SystemClock.elapsedRealtime()
+                firstTranslationLatencyLogged = false
+                recognitionResponseLatencyMs = null
+                translationResponseLatencyMs = null
+                overlay?.setTimingMetrics(null, null)
+                geminiRuntimeStatus = "连接中"
+                // beginMedia() enables forwarding for a new epoch; preserve an explicit
+                // user pause across media switches rather than silently resuming audio.
+                if (subtitlesPaused) compositeSource?.setAcceptingAudio(false)
+                overlay?.setRuntimeStatus(audioRuntimeStatus, geminiRuntimeStatus)
+            }
             // Clear the visible overlay synchronously at the media-epoch boundary. The
             // coordinator activation below invalidates the old token, so late old-media
             // transcripts cannot repopulate this blank overlay.
@@ -370,10 +460,78 @@ class SubtitleForegroundService : Service() {
             }
             lastMediaKey = current.mediaKey
             mediaPrefs.edit().putString(PREF_LAST_MEDIA_KEY, current.mediaKey.value).apply()
+            // Transcript records are materialized lazily on the first non-empty Gemini transcript.
+            // Temporary media identity changes that produce no transcript therefore leave no empty record.
             applyEffects(pairer?.activate(current).orEmpty())
         }
 
         override fun onEngineEvent(event: GeminiLiveEvent) {
+            when (event) {
+                is GeminiLiveEvent.Ready -> {
+                    geminiRuntimeStatus = "已连接"
+                    overlay?.setRuntimeStatus(audioRuntimeStatus, geminiRuntimeStatus)
+                }
+                is GeminiLiveEvent.Failed -> {
+                    geminiRuntimeStatus = "故障"
+                    overlay?.setRuntimeStatus(audioRuntimeStatus, geminiRuntimeStatus, event.category)
+                }
+                is GeminiLiveEvent.Closed -> {
+                    geminiRuntimeStatus = "已断开"
+                    overlay?.setRuntimeStatus(audioRuntimeStatus, geminiRuntimeStatus)
+                }
+                is GeminiLiveEvent.GoAway -> {
+                    geminiRuntimeStatus = "准备重连"
+                    overlay?.setRuntimeStatus(audioRuntimeStatus, geminiRuntimeStatus)
+                }
+                is GeminiLiveEvent.InputTranscript -> {
+                    val createdRecord = TranscriptRecordStore.appendSourceTranscript(
+                        this@SubtitleForegroundService,
+                        event.token.sessionId.value,
+                        event.token.mediaKey.value,
+                        event.text,
+                    )
+                    if (createdRecord) {
+                        DiagnosticLogger.info(this@SubtitleForegroundService, "TranscriptRecords",
+                            "Created transcript record on first source transcript sessionId=${event.token.sessionId.value} media=${event.token.mediaKey.value}")
+                    }
+                    val capturedAt = bridge?.latestCaptureTimestampMs() ?: 0L
+                    if (capturedAt > 0L) {
+                        recognitionResponseLatencyMs =
+                            (audioClockNowMs() - capturedAt).coerceAtLeast(0L)
+                        overlay?.setTimingMetrics(recognitionResponseLatencyMs, translationResponseLatencyMs)
+                        DiagnosticLogger.info(this@SubtitleForegroundService, "TranslationTiming",
+                            "Input transcription response latency from latest captured audio=${recognitionResponseLatencyMs}ms")
+                    }
+                }
+                is GeminiLiveEvent.OutputTranscript -> {
+                    val createdRecord = TranscriptRecordStore.appendTranslationTranscript(
+                        this@SubtitleForegroundService,
+                        event.token.sessionId.value,
+                        event.token.mediaKey.value,
+                        event.text,
+                    )
+                    if (createdRecord) {
+                        DiagnosticLogger.info(this@SubtitleForegroundService, "TranscriptRecords",
+                            "Created transcript record on first translation transcript sessionId=${event.token.sessionId.value} media=${event.token.mediaKey.value}")
+                    }
+                    val capturedAt = bridge?.latestCaptureTimestampMs() ?: 0L
+                    if (capturedAt > 0L) {
+                        val totalResponse = (audioClockNowMs() - capturedAt).coerceAtLeast(0L)
+                        translationResponseLatencyMs = totalResponse
+                        overlay?.setTimingMetrics(recognitionResponseLatencyMs, translationResponseLatencyMs)
+                        if (!firstTranslationLatencyLogged && mediaSessionStartedAtMs > 0L) {
+                            firstTranslationLatencyLogged = true
+                            val sessionLatency = (SystemClock.elapsedRealtime() - mediaSessionStartedAtMs).coerceAtLeast(0L)
+                            overlay?.setRuntimeStatus(audioRuntimeStatus, geminiRuntimeStatus, "首译响应 ${sessionLatency}ms")
+                            DiagnosticLogger.info(this@SubtitleForegroundService, "TranslationTiming",
+                                "First output transcript latency from media-session start=${sessionLatency}ms")
+                        }
+                        DiagnosticLogger.info(this@SubtitleForegroundService, "TranslationTiming",
+                            "Output translation response latency=${translationResponseLatencyMs}ms totalFromLatestAudio=${totalResponse}ms")
+                    }
+                }
+                else -> Unit
+            }
             val payloadChars = when (event) {
                 is GeminiLiveEvent.InputTranscript -> event.text.length
                 is GeminiLiveEvent.OutputTranscript -> event.text.length
@@ -399,6 +557,17 @@ class SubtitleForegroundService : Service() {
                     "Cleared floating subtitle overlay after session stop media=${previous.mediaKey.value}")
             }
         }
+    }
+
+    /**
+     * Capture timestamps use source-specific monotonic clocks:
+     * Android AudioRecord timestamps use TIMEBASE_MONOTONIC (System.nanoTime),
+     * while the LSPosed producer timestamps use SystemClock.elapsedRealtime.
+     */
+    private fun audioClockNowMs(): Long = when (compositeSource?.selectedSourceKind()) {
+        AudioSourceKind.ANDROID_PLAYBACK -> System.nanoTime() / 1_000_000L
+        AudioSourceKind.LSPOSED_HOOK -> SystemClock.elapsedRealtime()
+        null -> SystemClock.elapsedRealtime()
     }
 
     private fun applyEffects(effects: List<CoordinatorEffect>) {
@@ -441,7 +610,7 @@ class SubtitleForegroundService : Service() {
         }
     }
 
-    private fun buildNotification(): Notification {
+    private fun buildNotification(idle: Boolean = false): Notification {
         val stopIntent = PendingIntent.getService(
             this,
             1,
@@ -450,35 +619,87 @@ class SubtitleForegroundService : Service() {
         )
         return NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(android.R.drawable.ic_media_play)
-            .setContentTitle("LiveTrans 正在运行")
-            .setContentText("等待活动媒体会话并翻译音频")
+            .setContentTitle(if (idle) "LiveTrans 已授权，待命中" else "LiveTrans 正在运行")
+            .setContentText(if (idle) "本次应用运行期间保留音频授权；点击悬浮球可再次开始" else "等待活动媒体会话并翻译音频")
             .setOngoing(true)
             .setCategory(NotificationCompat.CATEGORY_SERVICE)
             .addAction(android.R.drawable.ic_media_pause, "停止", stopIntent)
             .build()
     }
 
-    private fun stopRuntime() {
-        if (!runtimeStarted && bridge == null && projection == null) return
+    private fun stopRuntime(keepProjection: Boolean = false) {
+        if (!runtimeStarted && bridge == null && compositeSource == null && hookAudioSource == null &&
+            (projection == null || keepProjection)
+        ) return
         running = false
+        getSharedPreferences(SubtitleAppearancePrefs.FILE_NAME, MODE_PRIVATE).edit()
+            .putBoolean(SubtitleAppearancePrefs.BUBBLE_RUNNING, false)
+            .putBoolean(SubtitleAppearancePrefs.BUBBLE_PAUSED, false)
+            .apply()
         diagnosticHandler.removeCallbacks(diagnosticHeartbeat)
         DiagnosticLogger.info(this, "Service", "Runtime stopping")
-        monitor?.stop()
+        runCatching { monitor?.stop() }
+            .onFailure { DiagnosticLogger.error(this, "Service", "Media session monitor stop failed", it) }
         monitor = null
         hookMediaActive = false
-        bridge?.stopMedia(listener)
-        bridge?.close()
+        runCatching { bridge?.stopMedia(listener) }
+            .onFailure { DiagnosticLogger.error(this, "Service", "Translation bridge media stop failed", it) }
+        val activeBridge = bridge
+        if (activeBridge != null) {
+            runCatching { activeBridge.close() }
+                .onFailure {
+                    DiagnosticLogger.error(this, "Service", "Translation bridge close failed; forcing capture source cleanup", it)
+                    runCatching { compositeSource?.close() }
+                        .onFailure { fallbackError -> DiagnosticLogger.error(this, "Service", "Fallback composite audio source close failed", fallbackError) }
+                }
+        } else {
+            runCatching { compositeSource?.close() }
+                .onFailure { DiagnosticLogger.error(this, "Service", "Composite audio source close failed", it) }
+        }
         bridge = null
         compositeSource = null
         hookAudioSource = null
         pairer = null
         overlay?.close()
         overlay = null
-        projection?.stop()
-        projection = null
+        if (!keepProjection) {
+            val projectionToStop = projection
+            // Clear the published state before stop(); MediaProjection invokes its callback
+            // asynchronously, and a stop failure must not leave a stale authorization flag.
+            projection = null
+            projectionReady = false
+            runCatching { projectionToStop?.stop() }
+                .onSuccess {
+                    DiagnosticLogger.info(this, "MediaProjection", "System playback-capture projection stop requested; projectionWasPresent=" + (projectionToStop != null))
+                }
+                .onFailure {
+                    DiagnosticLogger.error(this, "MediaProjection", "Unable to stop system playback-capture projection", it)
+                }
+        }
         listener = null
         runtimeStarted = false
+        subtitlesPaused = false
+        audioRuntimeStatus = "已停止"
+        geminiRuntimeStatus = "已停止"
+        mediaSessionStartedAtMs = 0L
+        firstTranslationLatencyLogged = false
+        recognitionResponseLatencyMs = null
+        translationResponseLatencyMs = null
         DiagnosticLogger.info(this, "Service", "Runtime stopped")
+    }
+
+    override fun onTaskRemoved(rootIntent: Intent?) {
+        if (rootIntent?.component?.className == MediaProjectionConsentActivity::class.java.name) {
+            // The transparent consent task is intentionally short-lived; finishing it must not
+            // release the app-session projection retained by this foreground service.
+            super.onTaskRemoved(rootIntent)
+            return
+        }
+        DiagnosticLogger.info(this, "Service", "App task removed; releasing retained MediaProjection")
+        stopRuntime()
+        stopForeground(STOP_FOREGROUND_REMOVE)
+        stopSelf()
+        super.onTaskRemoved(rootIntent)
     }
 
     override fun onDestroy() {
@@ -494,6 +715,9 @@ class SubtitleForegroundService : Service() {
 
         const val ACTION_START = "io.github.livetrans.app.action.START"
         const val ACTION_STOP = "io.github.livetrans.app.action.STOP"
+        const val ACTION_STOP_TRANSLATION = "io.github.livetrans.app.action.STOP_TRANSLATION"
+        @Volatile var projectionReady: Boolean = false
+        const val ACTION_TOGGLE_PAUSE = "io.github.livetrans.app.action.TOGGLE_PAUSE"
         const val ACTION_HOOK_MEDIA_CHANGED = "io.github.livetrans.app.action.HOOK_MEDIA_CHANGED_INTERNAL"
         const val EXTRA_RESULT_CODE = "projection_result_code"
         const val EXTRA_PROJECTION_DATA = "projection_data"

@@ -1,10 +1,6 @@
 package io.github.livetrans.app
 
-import android.content.ContentValues
 import android.content.Context
-import android.os.Build
-import android.os.Environment
-import android.provider.MediaStore
 import android.util.Log
 import java.io.File
 import java.io.FileOutputStream
@@ -84,43 +80,23 @@ object DiagnosticLogger {
     fun error(context: Context, component: String, message: String, error: Throwable? = null) =
         record(context, "E", component, message, error)
 
-    fun exportToDownloads(context: Context): String {
+    fun exportToLogs(context: Context): String {
         val source = File(File(context.filesDir, "diagnostics"), FILE_NAME)
         if (!source.exists()) info(context, "Diagnostics", "Export requested before any service run")
         val outputName = "LiveTrans-diagnostic-${SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(Date())}.txt"
-        val values = ContentValues().apply {
-            put(MediaStore.MediaColumns.DISPLAY_NAME, outputName)
-            put(MediaStore.MediaColumns.MIME_TYPE, "text/plain")
-            if (Build.VERSION.SDK_INT >= 29) {
-                put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS)
-                put(MediaStore.MediaColumns.IS_PENDING, 1)
-            }
-        }
-        val resolver = context.contentResolver
-        val uri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
-            ?: throw IllegalStateException("无法创建下载文件")
-        try {
-            resolver.openOutputStream(uri)?.use { output ->
-                if (source.exists()) source.inputStream().use { input ->
-                    val buffer = ByteArray(16 * 1024)
-                    var remaining = MAX_BYTES
-                    while (remaining > 0) {
-                        val count = input.read(buffer, 0, minOf(buffer.size.toLong(), remaining).toInt())
-                        if (count <= 0) break
-                        output.write(buffer, 0, count)
-                        remaining -= count
-                    }
-                } else {
-                    output.write("尚无诊断记录。请启动服务并复现问题后再次导出。\n".toByteArray())
+        return PublicTextExport.write(context, "Logs", outputName) { output ->
+            if (source.exists()) source.inputStream().use { input ->
+                val buffer = ByteArray(16 * 1024)
+                var remaining = MAX_BYTES
+                while (remaining > 0) {
+                    val count = input.read(buffer, 0, minOf(buffer.size.toLong(), remaining).toInt())
+                    if (count <= 0) break
+                    output.write(buffer, 0, count)
+                    remaining -= count
                 }
-            } ?: throw IllegalStateException("无法写入下载文件")
-            if (Build.VERSION.SDK_INT >= 29) {
-                resolver.update(uri, ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING, 0) }, null, null)
+            } else {
+                output.write("尚无诊断记录。请启动服务并复现问题后再次导出。\n".toByteArray())
             }
-            return outputName
-        } catch (t: Throwable) {
-            resolver.delete(uri, null, null)
-            throw t
         }
     }
 }
