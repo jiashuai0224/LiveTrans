@@ -1,10 +1,6 @@
 package io.github.livetrans.app
 
-import android.content.ContentValues
 import android.content.Context
-import android.os.Build
-import android.os.Environment
-import android.provider.MediaStore
 import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -70,7 +66,7 @@ object TranscriptRecordStore {
         }.getOrElse { false }
     }
 
-    fun exportCombinedToDownloads(context: Context): String = synchronized(lock) {
+    fun exportCombinedToDocuments(context: Context): String = synchronized(lock) {
         ensureLoaded(context)
         val timestamp = SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(Date())
         val outputName = "LiveTrans-全部直播间记录-$timestamp.txt"
@@ -92,29 +88,8 @@ object TranscriptRecordStore {
             }
             if (records.isEmpty()) append("（暂无翻译记录）\n")
         }
-        val values = ContentValues().apply {
-            put(MediaStore.MediaColumns.DISPLAY_NAME, outputName)
-            put(MediaStore.MediaColumns.MIME_TYPE, "text/plain")
-            if (Build.VERSION.SDK_INT >= 29) {
-                put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS)
-                put(MediaStore.MediaColumns.IS_PENDING, 1)
-            }
-        }
-        val resolver = context.contentResolver
-        val uri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
-            ?: throw IllegalStateException("无法创建下载文件")
-        try {
-            resolver.openOutputStream(uri)?.use { it.write(content.toByteArray(Charsets.UTF_8)) }
-                ?: throw IllegalStateException("无法写入下载文件")
-            if (Build.VERSION.SDK_INT >= 29) {
-                resolver.update(uri, ContentValues().apply {
-                    put(MediaStore.MediaColumns.IS_PENDING, 0)
-                }, null, null)
-            }
-            outputName
-        } catch (error: Throwable) {
-            resolver.delete(uri, null, null)
-            throw error
+        return PublicTextExport.write(context, "Documents", outputName) { output ->
+            output.write(content.toByteArray(Charsets.UTF_8))
         }
     }
 
