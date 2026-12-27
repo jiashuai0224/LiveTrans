@@ -68,7 +68,7 @@ class GeminiTranscriptPairer(
 
     private fun acceptOutput(text: String): List<CoordinatorEffect> {
         val before = outputFull
-        val merged = merge(before, text)
+        val merged = TranscriptTextMerger.merge(before, text)
         runCatching { onOutputChunkMerged(text, before, merged) }
         if (merged == before) return emptyList()
         outputFull = merged
@@ -192,26 +192,4 @@ class GeminiTranscriptPairer(
         return null
     }
 
-    /** Accepts cumulative snapshots or incremental chunks and suppresses repeated overlap. */
-    private fun merge(current: String, incoming: String): String {
-        val next = incoming.trim()
-        if (next.isEmpty() || current == next || current.endsWith(next)) return current
-        if (current.isEmpty() || next.startsWith(current)) return next
-        if (current.startsWith(next)) return current
-        val overlapLimit = minOf(current.length, next.length, 256)
-        for (overlap in overlapLimit downTo 1) {
-            if (current.regionMatches(current.length - overlap, next, 0, overlap, ignoreCase = false)) {
-                return current + next.substring(overlap)
-            }
-        }
-        val commonPrefix = current.zip(next).takeWhile { it.first == it.second }.size
-        if (current.length >= 8 && commonPrefix >= minOf(current.length, next.length) * 0.6) {
-            return next
-        }
-        val needsSpace = current.lastOrNull()?.isLetterOrDigit() == true &&
-            next.firstOrNull()?.isLetterOrDigit() == true &&
-            current.any { it in 'A'..'Z' || it in 'a'..'z' } &&
-            next.any { it in 'A'..'Z' || it in 'a'..'z' }
-        return current + (if (needsSpace) " " else "") + next
-    }
 }
