@@ -15,6 +15,8 @@ import io.github.livetrans.engine.gemini.GeminiLiveEvent
  */
 class GeminiTranscriptPairer(
     private val coordinator: SubtitleCoordinator,
+    /** Called for every raw translated chunk before the merge result is applied. */
+    private val onOutputChunkMerged: (raw: String, before: String, after: String) -> Unit = { _, _, _ -> },
     /** Must return the latest monotonic audio-capture timestamp, not wall-clock time. */
     private val audioClockMs: () -> Long,
 ) {
@@ -65,8 +67,10 @@ class GeminiTranscriptPairer(
     }
 
     private fun acceptOutput(text: String): List<CoordinatorEffect> {
-        val merged = merge(outputFull, text)
-        if (merged == outputFull) return emptyList()
+        val before = outputFull
+        val merged = TranscriptTextMerger.merge(before, text)
+        runCatching { onOutputChunkMerged(text, before, merged) }
+        if (merged == before) return emptyList()
         outputFull = merged
         val effects = processStableClauses()
         effects += emitDraft()
@@ -188,26 +192,4 @@ class GeminiTranscriptPairer(
         return null
     }
 
-    /** Accepts cumulative snapshots or incremental chunks and suppresses repeated overlap. */
-    private fun merge(current: String, incoming: String): String {
-        val next = incoming.trim()
-        if (next.isEmpty() || current == next || current.endsWith(next)) return current
-        if (current.isEmpty() || next.startsWith(current)) return next
-        if (current.startsWith(next)) return current
-        val overlapLimit = minOf(current.length, next.length, 256)
-        for (overlap in overlapLimit downTo 1) {
-            if (current.regionMatches(current.length - overlap, next, 0, overlap, ignoreCase = false)) {
-                return current + next.substring(overlap)
-            }
-        }
-        val commonPrefix = current.zip(next).takeWhile { it.first == it.second }.size
-        if (current.length >= 8 && commonPrefix >= minOf(current.length, next.length) * 0.6) {
-            return next
-        }
-        val needsSpace = current.lastOrNull()?.isLetterOrDigit() == true &&
-            next.firstOrNull()?.isLetterOrDigit() == true &&
-            current.any { it in 'A'..'Z' || it in 'a'..'z' } &&
-            next.any { it in 'A'..'Z' || it in 'a'..'z' }
-        return current + (if (needsSpace) " " else "") + next
-    }
 }

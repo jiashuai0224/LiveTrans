@@ -13,6 +13,7 @@ import io.github.livetrans.domain.SubtitleSegment
  * Committed segments remain in the active in-memory snapshot only.
  */
 class SubtitleCoordinator {
+    private companion object { const val MAX_COMMITTED_SEGMENTS = 10 }
     private var activeToken: SessionToken? = null
     private val live = linkedMapOf<String, SubtitleSegment>()
     private val committed = linkedMapOf<String, SubtitleSegment>()
@@ -97,6 +98,9 @@ class SubtitleCoordinator {
         )
         live.remove(key)
         committed[key] = finalSegment
+        while (committed.size > MAX_COMMITTED_SEGMENTS) {
+            committed.remove(committed.keys.first())
+        }
         return listOf(CoordinatorEffect.Render(snapshot()))
     }
 

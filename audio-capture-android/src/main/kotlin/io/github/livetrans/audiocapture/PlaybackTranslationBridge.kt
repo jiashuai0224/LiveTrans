@@ -28,6 +28,7 @@ class PlaybackTranslationBridge(
         mediaKey: MediaKey,
         config: GeminiLiveConfig,
         listener: MediaSessionListener,
+        acceptAudio: Boolean = true,
     ): SessionToken {
         val token = sessions.start(
             mediaKey = mediaKey,
@@ -35,7 +36,9 @@ class PlaybackTranslationBridge(
             listener = listener,
             audioTimestampAtMediaSwitchMs = audioSource.latestCaptureTimestampMs(),
         )
-        audioSource.setAcceptingAudio(true)
+        // Media changes must not override an explicit user pause. The caller supplies
+        // the service-level pause state for every newly created media epoch.
+        audioSource.setAcceptingAudio(acceptAudio)
         return token
     }
 

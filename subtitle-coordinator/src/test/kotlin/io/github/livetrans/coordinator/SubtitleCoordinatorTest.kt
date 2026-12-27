@@ -92,5 +92,22 @@ class SubtitleCoordinatorTest {
         assertEquals(SegmentStatus.DRAFT, c.snapshot().liveSegments.single().status)
     }
 
+    @Test fun committedHistoryIsBoundedToTenSegments() {
+        val c = SubtitleCoordinator()
+        val active = token()
+        c.activate(active)
+        for (index in 0L..10L) {
+            val id = SegmentId("segment-$index")
+            val update = LiveTranslationEvent.PairUpdate(
+                active, id, index, 1, "", "译文$index", true, index * 100
+            )
+            c.accept(update)
+            c.accept(LiveTranslationEvent.Commit(active, id, index, 1, index * 100))
+        }
+        val committed = c.snapshot().committedSegments
+        assertEquals(10, committed.size)
+        assertEquals("segment-1", committed.first().id.value)
+        assertEquals("segment-10", committed.last().id.value)
+    }
 
 }

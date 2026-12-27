@@ -136,8 +136,9 @@ class TikTokRoomEventReceiver : BroadcastReceiver() {
         if (!decision.accepted) {
             DiagnosticLogger.info(context, "TikTokRoomEvent",
                 "Ignored lifecycle event owner=$owner method=$method active=$active " +
-                    "instance=$instanceId reason=${decision.reason} " +
-                    "currentInstance=${previous.activeInstanceId} room=room-${previous.epoch}")
+                    "instance=$instanceId forceNewRoom=${intent.getBooleanExtra("force_new_room", false)} " +
+                    "eventTimeMs=$now eventAgeMs=${(System.currentTimeMillis() - now).coerceAtLeast(0L)} " +
+                    "reason=${decision.reason} currentInstance=${previous.activeInstanceId} room=room-${previous.epoch}")
             return
         }
 
@@ -156,7 +157,9 @@ class TikTokRoomEventReceiver : BroadcastReceiver() {
         DiagnosticLogger.info(context, "TikTokRoomEvent",
             "type=$type owner=$owner method=$method active=$active " +
                 "decision=${decision.reason} roomChanged=${decision.roomChanged} " +
-                "room=$roomId instance=$instanceId activeInstance=${next.activeInstanceId}")
+                "room=$roomId instance=$instanceId activeInstance=${next.activeInstanceId} " +
+                "forceNewRoom=${intent.getBooleanExtra("force_new_room", false)} " +
+                "eventTimeMs=$now eventAgeMs=${(System.currentTimeMillis() - now).coerceAtLeast(0L)}")
         Log.i(TAG, "TikTok LIVE event owner=$owner method=$method decision=${decision.reason} room=$roomId")
 
         // Persist the identity even if LiveTrans is not running. The service reads it on startup.
