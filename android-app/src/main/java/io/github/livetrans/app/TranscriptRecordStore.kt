@@ -6,6 +6,7 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.LinkedHashMap
 import java.util.Locale
+import io.github.livetrans.coordinator.TranscriptTextMerger
 import org.json.JSONObject
 
 /**
@@ -119,7 +120,7 @@ object TranscriptRecordStore {
                 ).also { records[sessionId] = it }
                 val channel = if (isSource) "source" else "translation"
                 val before = if (isSource) record.sourceText else record.translationText
-                val after = merge(before, text)
+                val after = TranscriptTextMerger.merge(before, text)
                 if (isSource) record.sourceText = after else record.translationText = after
                 DiagnosticLogger.info(
                     context,
@@ -188,32 +189,6 @@ object TranscriptRecordStore {
             }
         }
         file.writeText(lines.joinToString("\n"), Charsets.UTF_8)
-    }
-
-    /**
-     * Gemini may send cumulative snapshots or incremental chunks.
-     * Merge overlapping text without attempting sentence-level alignment.
-     */
-    private fun merge(current: String, incoming: String): String {
-        val next = incoming.trim()
-        if (next.isEmpty() || current == next || current.endsWith(next)) return current
-        if (current.isEmpty() || next.startsWith(current)) return next
-        if (current.startsWith(next)) return current
-        val overlapLimit = minOf(current.length, next.length, 256)
-        for (overlap in overlapLimit downTo 1) {
-            if (current.regionMatches(current.length - overlap, next, 0, overlap, ignoreCase = false)) {
-                return current + next.substring(overlap)
-            }
-        }
-        val commonPrefix = current.zip(next).takeWhile { it.first == it.second }.size
-        if (current.length >= 8 && commonPrefix >= minOf(current.length, next.length) * 0.6) {
-            return next
-        }
-        val needsSpace = current.lastOrNull()?.isLetterOrDigit() == true &&
-            next.firstOrNull()?.isLetterOrDigit() == true &&
-            current.any { it in 'A'..'Z' || it in 'a'..'z' } &&
-            next.any { it in 'A'..'Z' || it in 'a'..'z' }
-        return current + (if (needsSpace) " " else "") + next
     }
 
     private fun recordFile(context: Context) =
