@@ -40,8 +40,8 @@ object TranscriptTextMerger {
         }
 
         val needsPunctuationSpace =
-            current.lastOrNull() in ASCII_WORD_SEPARATORS &&
-                incoming.firstOrNull()?.isAsciiWordCharacter() == true
+            current.lastOrNull()?.let { it in ASCII_WORD_SEPARATORS } == true &&
+                incoming.firstOrNull().isAsciiWordCharacter()
 
         return current + (if (needsPunctuationSpace) " " else "") + incoming
     }
