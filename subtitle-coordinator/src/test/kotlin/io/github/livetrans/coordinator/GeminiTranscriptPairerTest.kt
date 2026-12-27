@@ -47,6 +47,7 @@ class GeminiTranscriptPairerTest {
         assertEquals("I'm", chunks[1].second)
         assertEquals("I'm mad.", chunks[1].third)
         assertEquals(coordinator.snapshot().liveSegments.single().translatedText, chunks[1].third)
+        assertTrue(chunks.all { it.third == it.second + it.first })
     }
 
     @Test fun inputTranscriptNeverCreatesOrChangesSubtitle() {
@@ -60,13 +61,13 @@ class GeminiTranscriptPairerTest {
         assertTrue(coordinator.snapshot().committedSegments.isEmpty())
     }
 
-    @Test fun cumulativeOutputRevisionsUpdateTheSameLiveSegment() {
+    @Test fun incrementalOutputChunksAppendToTheSameLiveSegment() {
         val coordinator = SubtitleCoordinator()
         val pairer = GeminiTranscriptPairer(coordinator) { 500L }
         val active = token()
         pairer.activate(active)
         pairer.accept(GeminiLiveEvent.OutputTranscript("大家好", active))
-        pairer.accept(GeminiLiveEvent.OutputTranscript("大家好，欢迎来到直播间", active))
+        pairer.accept(GeminiLiveEvent.OutputTranscript("，欢迎来到直播间", active))
 
         val state = coordinator.snapshot()
         assertEquals(1, state.liveSegments.size)
@@ -127,7 +128,7 @@ class GeminiTranscriptPairerTest {
         assertEquals("下一句", state.liveSegments.single().translatedText)
     }
 
-    @Test fun incrementalChunksAreJoinedWithoutDuplicatingTheirOverlap() {
+    @Test fun incrementalChunksPreserveRepeatedBoundaryText() {
         val coordinator = SubtitleCoordinator()
         val pairer = GeminiTranscriptPairer(coordinator) { 1300L }
         val active = token()
@@ -135,7 +136,18 @@ class GeminiTranscriptPairerTest {
         pairer.accept(GeminiLiveEvent.OutputTranscript("欢迎来到", active))
         pairer.accept(GeminiLiveEvent.OutputTranscript("来到直播间", active))
 
-        assertEquals("欢迎来到直播间", coordinator.snapshot().liveSegments.single().translatedText)
+        assertEquals("欢迎来到来到直播间", coordinator.snapshot().liveSegments.single().translatedText)
+    }
+
+    @Test fun repeatedChineseChunkIsAppendedToLiveSubtitle() {
+        val coordinator = SubtitleCoordinator()
+        val pairer = GeminiTranscriptPairer(coordinator) { 1350L }
+        val active = token()
+        pairer.activate(active)
+        pairer.accept(GeminiLiveEvent.OutputTranscript("谢", active))
+        pairer.accept(GeminiLiveEvent.OutputTranscript("谢。", active))
+
+        assertEquals("谢谢。", coordinator.snapshot().liveSegments.single().translatedText)
     }
 
     @Test fun stoppingSessionClearsDraftAndRejectsLateOutput() {
