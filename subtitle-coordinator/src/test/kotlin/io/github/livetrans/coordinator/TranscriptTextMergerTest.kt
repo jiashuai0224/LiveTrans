@@ -26,6 +26,7 @@ class TranscriptTextMergerTest {
             "Uh, medium. Next sentence",
             TranscriptTextMerger.merge("Uh, medium.", "Next sentence"),
         )
+        assertEquals("1,000", TranscriptTextMerger.merge("1,", "000"))
     }
 
     @Test fun removesCompleteLatinWordOverlapButNotPartialWordOverlap() {
