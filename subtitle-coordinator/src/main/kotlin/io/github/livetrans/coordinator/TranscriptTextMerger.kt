@@ -52,7 +52,7 @@ object TranscriptTextMerger {
 
         val beforeOverlap = current.getOrNull(current.length - overlap - 1)
         val afterOverlap = incoming.getOrNull(overlap)
-        return beforeOverlap.isTokenBoundary() && afterOverlap.isTokenBoundary()
+        return isTokenBoundary(beforeOverlap) && isTokenBoundary(afterOverlap)
     }
 
     private fun isTokenBoundary(char: Char?): Boolean =
