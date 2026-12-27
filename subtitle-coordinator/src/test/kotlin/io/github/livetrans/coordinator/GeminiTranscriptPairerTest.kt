@@ -39,12 +39,13 @@ class GeminiTranscriptPairerTest {
         pairer.activate(active)
 
         pairer.accept(GeminiLiveEvent.OutputTranscript("I'm", active))
-        pairer.accept(GeminiLiveEvent.OutputTranscript("mad.", active))
+        pairer.accept(GeminiLiveEvent.OutputTranscript(" mad.", active))
 
         assertEquals(2, chunks.size)
         assertEquals(Triple("I'm", "", "I'm"), chunks[0])
-        assertEquals("mad.", chunks[1].first)
+        assertEquals(" mad.", chunks[1].first)
         assertEquals("I'm", chunks[1].second)
+        assertEquals("I'm mad.", chunks[1].third)
         assertEquals(coordinator.snapshot().liveSegments.single().translatedText, chunks[1].third)
     }
 
