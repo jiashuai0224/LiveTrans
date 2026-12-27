@@ -6,6 +6,7 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.LinkedHashMap
 import java.util.Locale
+import org.json.JSONObject
 
 /**
  * Persists one independent transcript record for every media-session epoch.
@@ -116,8 +117,15 @@ object TranscriptRecordStore {
                     mediaLabel = mediaLabel.ifBlank { "媒体会话" },
                     startedAt = System.currentTimeMillis(),
                 ).also { records[sessionId] = it }
-                if (isSource) record.sourceText = merge(record.sourceText, text)
-                else record.translationText = merge(record.translationText, text)
+                val channel = if (isSource) "source" else "translation"
+                val before = if (isSource) record.sourceText else record.translationText
+                val after = merge(before, text)
+                if (isSource) record.sourceText = after else record.translationText = after
+                DiagnosticLogger.info(
+                    context,
+                    "TranscriptChunk",
+                    "channel=$channel raw=${JSONObject.quote(text)} before=${JSONObject.quote(before)} after=${JSONObject.quote(after)} sessionId=$sessionId"
+                )
                 persist(context)
                 isNewRecord
             }.getOrElse { false }

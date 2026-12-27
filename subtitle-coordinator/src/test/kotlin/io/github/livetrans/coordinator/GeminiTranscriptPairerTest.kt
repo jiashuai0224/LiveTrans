@@ -26,6 +26,28 @@ class GeminiTranscriptPairerTest {
         assertEquals(SegmentStatus.DRAFT, draft.status)
     }
 
+    @Test fun outputChunkDiagnosticReceivesRawChunkAndMergeValues() {
+        val coordinator = SubtitleCoordinator()
+        val chunks = mutableListOf<Triple<String, String, String>>()
+        val pairer = GeminiTranscriptPairer(
+            coordinator = coordinator,
+            onOutputChunkMerged = { raw, before, after ->
+                chunks += Triple(raw, before, after)
+            },
+        ) { 125L }
+        val active = token()
+        pairer.activate(active)
+
+        pairer.accept(GeminiLiveEvent.OutputTranscript("I'm", active))
+        pairer.accept(GeminiLiveEvent.OutputTranscript("mad.", active))
+
+        assertEquals(2, chunks.size)
+        assertEquals(Triple("I'm", "", "I'm"), chunks[0])
+        assertEquals("mad.", chunks[1].first)
+        assertEquals("I'm", chunks[1].second)
+        assertEquals(coordinator.snapshot().liveSegments.single().translatedText, chunks[1].third)
+    }
+
     @Test fun inputTranscriptNeverCreatesOrChangesSubtitle() {
         val coordinator = SubtitleCoordinator()
         val pairer = GeminiTranscriptPairer(coordinator) { 100L }

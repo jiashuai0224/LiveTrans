@@ -15,6 +15,7 @@ import android.os.IBinder
 import android.os.Looper
 import android.os.SystemClock
 import android.util.Log
+import org.json.JSONObject
 import androidx.core.app.NotificationCompat
 import io.github.livetrans.audiocapture.AudioSourceKind
 import io.github.livetrans.audiocapture.CompositePcmAudioSource
@@ -197,7 +198,16 @@ class SubtitleForegroundService : Service() {
             },
         )
         val activeBridge = bridge ?: return
-        pairer = GeminiTranscriptPairer(SubtitleCoordinator()) {
+        pairer = GeminiTranscriptPairer(
+            coordinator = SubtitleCoordinator(),
+            onOutputChunkMerged = { raw, before, after ->
+                DiagnosticLogger.info(
+                    this@SubtitleForegroundService,
+                    "SubtitleChunk",
+                    "channel=translation raw=${JSONObject.quote(raw)} before=${JSONObject.quote(before)} after=${JSONObject.quote(after)}"
+                )
+            },
+        ) {
             activeBridge.latestCaptureTimestampMs()
         }
         overlay = SubtitleOverlayController(

@@ -15,6 +15,8 @@ import io.github.livetrans.engine.gemini.GeminiLiveEvent
  */
 class GeminiTranscriptPairer(
     private val coordinator: SubtitleCoordinator,
+    /** Called for every raw translated chunk before the merge result is applied. */
+    private val onOutputChunkMerged: (raw: String, before: String, after: String) -> Unit = { _, _, _ -> },
     /** Must return the latest monotonic audio-capture timestamp, not wall-clock time. */
     private val audioClockMs: () -> Long,
 ) {
@@ -65,8 +67,10 @@ class GeminiTranscriptPairer(
     }
 
     private fun acceptOutput(text: String): List<CoordinatorEffect> {
-        val merged = merge(outputFull, text)
-        if (merged == outputFull) return emptyList()
+        val before = outputFull
+        val merged = merge(before, text)
+        runCatching { onOutputChunkMerged(text, before, merged) }
+        if (merged == before) return emptyList()
         outputFull = merged
         val effects = processStableClauses()
         effects += emitDraft()
