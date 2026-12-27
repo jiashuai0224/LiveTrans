@@ -40,8 +40,8 @@ object TranscriptTextMerger {
         }
 
         val needsPunctuationSpace =
-            current.lastOrNull()?.let { it in ASCII_WORD_SEPARATORS } == true &&
-                incoming.firstOrNull().isAsciiWordCharacter()
+            current.lastOrNull()?.let { it in SENTENCE_ENDINGS } == true &&
+                incoming.firstOrNull()?.let { it.isLetter() && it.isUpperCase() } == true
 
         return current + (if (needsPunctuationSpace) " " else "") + incoming
     }
@@ -69,8 +69,5 @@ object TranscriptTextMerger {
             }
         }
 
-    private fun Char?.isAsciiWordCharacter(): Boolean =
-        this != null && (this in 'A'..'Z' || this in 'a'..'z' || this in '0'..'9')
-
-    private val ASCII_WORD_SEPARATORS = setOf('.', '!', '?', ';', ',', ':')
+    private val SENTENCE_ENDINGS = setOf('.', '!', '?', ';', '…')
 }
