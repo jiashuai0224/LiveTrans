@@ -31,7 +31,7 @@ class TranscriptTextMergerTest {
 
     @Test fun removesCompleteLatinWordOverlapButNotPartialWordOverlap() {
         assertEquals("Welcome to the room", TranscriptTextMerger.merge("Welcome to", "to the room"))
-        assertEquals("hel lo world", TranscriptTextMerger.merge("hel", "lo world"))
+        assertEquals("welcomecome back", TranscriptTextMerger.merge("welcome", "come back"))
     }
 
     @Test fun removesMultiCharacterCjkOverlap() {
