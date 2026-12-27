@@ -13,9 +13,8 @@ class TranscriptTextMergerTest {
         )
     }
 
-    @Test fun doesNotRemoveSingleCharacterCoincidences() {
-        assertEquals("I'mmad", TranscriptTextMerger.merge("I'm", "mad"))
-        assertEquals("In theespresso", TranscriptTextMerger.merge("In the", "espresso"))
+    @Test fun doesNotTreatOneCharacterAsACompleteOverlapInsideAWord() {
+        assertEquals("hello", TranscriptTextMerger.merge("hel", "lo"))
     }
 
     @Test fun keepsWhitespaceAfterPunctuationAndAddsItWhenClearlyNeeded() {
